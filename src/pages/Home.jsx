@@ -10,13 +10,11 @@ export default function Home({ session, darkMode }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
-  const [lastMonthTx, setLastMonthTx] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0 })
   const [loading, setLoading] = useState(true)
 
-  // クイック入力
   const [showQuickInput, setShowQuickInput] = useState(false)
   const [quickAmount, setQuickAmount] = useState('')
   const [quickType, setQuickType] = useState('expense')
@@ -26,14 +24,13 @@ export default function Home({ session, darkMode }) {
   const [quickDone, setQuickDone] = useState(false)
 
   const monthKey = format(currentDate, 'yyyy-MM')
-  const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
   const nextMonthKey = format(addMonths(currentDate, 1), 'yyyy-MM')
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
   const surface = dm ? '#141720' : '#ffffff'
   const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#5a6070' : '#9a918a'
+  const muted = dm ? '#8892a4' : '#9a918a'
   const border = dm ? '#252a3a' : '#e8e2da'
 
   useEffect(() => { fetchData() }, [currentDate])
@@ -47,7 +44,6 @@ export default function Home({ session, darkMode }) {
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
-      setLastMonthTx(txData.filter(t => t.date?.startsWith(lastMonthKey)))
       setNextMonthCredits(txData.filter(t =>
         (t.is_credit || t.type === 'deferred') &&
         t.billing_month === nextMonthKey &&
@@ -75,18 +71,12 @@ export default function Home({ session, darkMode }) {
   const nextTotal = nextMonthCredits.reduce((s, t) => s + t.amount, 0)
   const savingRateGoal = profile.saving_rate_goal || 30
 
-  // 先月比
-  const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-  const expenseDiff = expense - lastMonthExpense
-
-  // カテゴリ別支出
   const catMap = {}
   transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
     .forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amount })
   const cats = Object.entries(catMap).sort((a, b) => b[1] - a[1]).slice(0, 5)
   const maxCat = cats[0]?.[1] || 1
 
-  // 給料日・クレカ支払日までの日数
   function getDaysTo(day) {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -111,26 +101,19 @@ export default function Home({ session, darkMode }) {
 
   const advice = getAdvice()
 
-  // クイック入力
   async function handleQuickSubmit() {
     if (!quickAmount || parseInt(quickAmount) <= 0) return
     setQuickLoading(true)
     await supabase.from('transactions').insert({
-      user_id: session.user.id,
-      type: quickType,
+      user_id: session.user.id, type: quickType,
       amount: parseInt(quickAmount),
       date: format(new Date(), 'yyyy-MM-dd'),
-      category: quickCategory,
-      memo: quickMemo,
+      category: quickCategory, memo: quickMemo,
     })
     setQuickDone(true)
     setQuickAmount('')
     setQuickMemo('')
-    setTimeout(() => {
-      setQuickDone(false)
-      setShowQuickInput(false)
-      fetchData()
-    }, 800)
+    setTimeout(() => { setQuickDone(false); setShowQuickInput(false); fetchData() }, 800)
     setQuickLoading(false)
   }
 
@@ -146,7 +129,6 @@ export default function Home({ session, darkMode }) {
               <button onClick={() => setShowQuickInput(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
             </div>
 
-            {/* タイプ選択 */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
               {[
                 { key: 'income', label: '＋ 収入', color: '#2d6a4f' },
@@ -169,27 +151,20 @@ export default function Home({ session, darkMode }) {
               ))}
             </div>
 
-            {/* 金額 */}
             <div style={{ marginBottom: '12px' }}>
-              <input
-                type="number"
-                value={quickAmount}
-                onChange={e => setQuickAmount(e.target.value)}
-                placeholder="金額を入力..."
-                autoFocus
+              <input type="number" value={quickAmount} onChange={e => setQuickAmount(e.target.value)}
+                placeholder="金額を入力..." autoFocus
                 style={{
                   width: '100%', padding: '14px 16px',
                   border: `2px solid ${quickType === 'income' ? '#2d6a4f' : quickType === 'saving' ? '#1d4e8f' : '#c8553d'}`,
                   borderRadius: '8px', fontSize: '22px', fontWeight: '700',
-                  background: surface, outline: 'none', color: ink,
-                  textAlign: 'center', ...MONO,
+                  background: surface, outline: 'none', color: ink, textAlign: 'center', ...MONO,
                 }}
               />
             </div>
 
-            {/* カテゴリ */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
-              {categories.filter(c => c.type === (quickType === 'credit' ? 'expense' : quickType)).map(c => (
+              {categories.filter(c => c.type === quickType).map(c => (
                 <button key={c.id} onClick={() => setQuickCategory(c.name)} style={{
                   padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                   border: `1px solid ${quickCategory === c.name ? c.color : border}`,
@@ -201,19 +176,11 @@ export default function Home({ session, darkMode }) {
               ))}
             </div>
 
-            {/* メモ */}
             <div style={{ marginBottom: '14px' }}>
-              <input
-                type="text"
-                value={quickMemo}
-                onChange={e => setQuickMemo(e.target.value)}
+              <input type="text" value={quickMemo} onChange={e => setQuickMemo(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleQuickSubmit()}
                 placeholder="メモ（任意）"
-                style={{
-                  width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
-                  borderRadius: '6px', fontSize: '14px', background: surface,
-                  outline: 'none', color: ink,
-                }}
+                style={{ width: '100%', padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '14px', background: surface, outline: 'none', color: ink }}
               />
             </div>
 
@@ -233,9 +200,7 @@ export default function Home({ session, darkMode }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div>
             <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>MY KAKEIBO</div>
-            <div style={{ fontSize: '22px', fontWeight: '700' }}>
-              {format(currentDate, 'yyyy年M月', { locale: ja })}
-            </div>
+            <div style={{ fontSize: '22px', fontWeight: '700' }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button onClick={() => setCurrentDate(d => subMonths(d, 1))}
@@ -268,9 +233,7 @@ export default function Home({ session, darkMode }) {
           ].map(item => (
             <div key={item.label} style={{ background: '#2a2725', borderRadius: '8px', padding: '10px 12px' }}>
               <div style={{ fontSize: '10px', ...MONO, color: '#888', marginBottom: '4px' }}>{item.label}</div>
-              <div style={{ fontSize: '17px', fontWeight: '700', color: item.color, ...MONO }}>
-                ¥{item.val.toLocaleString()}
-              </div>
+              <div style={{ fontSize: '17px', fontWeight: '700', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
             </div>
           ))}
         </div>
@@ -278,18 +241,7 @@ export default function Home({ session, darkMode }) {
         {/* 残高・貯金バー */}
         <div style={{ background: '#2a2725', borderRadius: '8px', padding: '12px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
-              {lastMonthExpense > 0 && (
-                <span style={{
-                  fontSize: '11px', ...MONO, padding: '2px 6px', borderRadius: '4px',
-                  background: expenseDiff > 0 ? 'rgba(248,113,113,0.15)' : 'rgba(52,211,153,0.15)',
-                  color: expenseDiff > 0 ? '#f87171' : '#34d399',
-                }}>
-                  先月比 {expenseDiff > 0 ? '▲' : '▼'}¥{Math.abs(expenseDiff).toLocaleString()}
-                </span>
-              )}
-            </div>
+            <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
             <span style={{ fontSize: '24px', fontWeight: '900', ...MONO, color: balance >= 0 ? '#34d399' : '#f87171' }}>
               ¥{balance.toLocaleString()}
             </span>
@@ -310,7 +262,7 @@ export default function Home({ session, darkMode }) {
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-        {/* 来月のクレカ・後払い請求 */}
+        {/* 来月の請求 */}
         {nextTotal > 0 && (
           <div style={{ background: '#fdf5f3', border: '2px solid #c8553d', borderRadius: '8px', padding: '14px 16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
