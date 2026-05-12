@@ -354,7 +354,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
           </div>
 
           {/* 目標金額 */}
-          {/* 目標金額 */}
+
           <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>📈 月の目標</div>
 
