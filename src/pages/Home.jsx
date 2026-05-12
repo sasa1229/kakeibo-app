@@ -278,11 +278,12 @@ export default function Home({ session, darkMode }) {
         {/* 残高・貯金バー */}
         <div style={{ background: '#2a2725', borderRadius: '8px', padding: '12px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
               {lastMonthExpense > 0 && (
                 <span style={{
-                  fontSize: '11px', marginLeft: '8px', ...MONO,
+                  fontSize: '11px', ...MONO, padding: '2px 6px', borderRadius: '4px',
+                  background: expenseDiff > 0 ? 'rgba(248,113,113,0.15)' : 'rgba(52,211,153,0.15)',
                   color: expenseDiff > 0 ? '#f87171' : '#34d399',
                 }}>
                   先月比 {expenseDiff > 0 ? '▲' : '▼'}¥{Math.abs(expenseDiff).toLocaleString()}
