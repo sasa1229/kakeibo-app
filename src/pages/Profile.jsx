@@ -13,7 +13,7 @@ const AVATAR_EMOJIS = [
   '💎','👑','🎀','🎸','🎨','📚','✈️','🗼',
 ]
 
-export default function Profile({ session }) {
+export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
   const [loading, setLoading] = useState(true)
   const [avatar, setAvatar] = useState('🐱')
@@ -34,6 +34,16 @@ export default function Profile({ session }) {
   const createdAt = user.created_at ? new Date(user.created_at) : null
   const daysSince = createdAt ? Math.floor((new Date() - createdAt) / (1000 * 60 * 60 * 24)) : 0
   const isGitHub = user.app_metadata?.provider === 'github'
+
+  const dm = darkMode
+  const bg = dm ? '#0d0f14' : '#faf8f5'
+  const surface = dm ? '#141720' : '#ffffff'
+  const surface2 = dm ? '#1c2030' : '#f5f2ee'
+  const ink = dm ? '#e8eaf0' : '#1c1816'
+  const ink2 = dm ? '#a0a8b8' : '#4a4540'
+  const muted = dm ? '#5a6070' : '#9a918a'
+  const border = dm ? '#252a3a' : '#e8e2da'
+  const inputBg = dm ? '#1c2030' : '#faf8f5'
 
   useEffect(() => { fetchAll() }, [])
 
@@ -116,36 +126,41 @@ export default function Profile({ session }) {
   }
 
   const inputStyle = {
-    width: '100%', padding: '10px 12px', border: '1px solid #e8e2da',
-    borderRadius: '4px', fontSize: '14px', background: '#faf8f5', outline: 'none',
+    width: '100%', padding: '10px 12px',
+    border: `1px solid ${border}`,
+    borderRadius: '4px', fontSize: '14px',
+    background: inputBg, outline: 'none', color: ink,
   }
   const sectionStyle = {
-    background: '#fff', border: '1px solid #e8e2da',
+    background: surface, border: `1px solid ${border}`,
     borderRadius: '8px', overflow: 'hidden', marginBottom: '12px',
   }
   const rowStyle = {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '13px 16px', borderBottom: '1px solid #f5f2ee',
+    padding: '13px 16px', borderBottom: `1px solid ${dm ? '#1c2030' : '#f5f2ee'}`,
+  }
+  const sectionHeaderStyle = {
+    padding: '10px 16px', borderBottom: `1px solid ${border}`,
+    fontSize: '11px', ...MONO, color: muted, letterSpacing: '0.1em',
   }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
-          <div style={{ background: '#faf8f5', borderRadius: '12px 12px 0 0', width: '100%', maxWidth: '480px', margin: '0 auto', padding: '20px 16px 32px' }}>
+          <div style={{ background: bg, borderRadius: '12px 12px 0 0', width: '100%', maxWidth: '480px', margin: '0 auto', padding: '20px 16px 32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ fontSize: '15px', fontWeight: '700' }}>アイコンを選ぶ</div>
-              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#9a918a' }}>×</button>
+              <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>
+              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '8px' }}>
               {AVATAR_EMOJIS.map(emoji => (
                 <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{
-                  background: avatar === emoji ? '#1c1816' : '#fff',
-                  border: '1px solid #e8e2da', borderRadius: '8px',
+                  background: avatar === emoji ? '#1c1816' : surface,
+                  border: `1px solid ${border}`, borderRadius: '8px',
                   fontSize: '22px', padding: '8px 4px', cursor: 'pointer',
-                  transition: 'all 0.15s',
                 }}>
                   {emoji}
                 </button>
@@ -160,13 +175,12 @@ export default function Profile({ session }) {
         <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '16px' }}>PROFILE</div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {/* アバター */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <div onClick={() => setShowAvatarPicker(true)} style={{
               width: '64px', height: '64px', borderRadius: '50%',
               background: '#2a2725', display: 'flex', alignItems: 'center',
               justifyContent: 'center', fontSize: '32px', cursor: 'pointer',
-              border: '2px solid #444', transition: 'border-color 0.15s',
+              border: '2px solid #444',
             }}>
               {avatar}
             </div>
@@ -180,7 +194,6 @@ export default function Profile({ session }) {
           </div>
 
           <div style={{ flex: 1 }}>
-            {/* 表示名 */}
             {nameEditing ? (
               <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
                 <input
@@ -210,7 +223,6 @@ export default function Profile({ session }) {
           </div>
         </div>
 
-        {/* 使用期間 */}
         <div style={{ marginTop: '16px', background: '#2a2725', borderRadius: '6px', padding: '10px 14px', display: 'flex', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '2px' }}>登録日</div>
@@ -220,9 +232,7 @@ export default function Profile({ session }) {
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '2px' }}>使用期間</div>
-            <div style={{ fontSize: '13px' }}>
-              {daysSince === 0 ? '今日から！' : `${daysSince}日目`}
-            </div>
+            <div style={{ fontSize: '13px' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>
         </div>
       </div>
@@ -231,20 +241,20 @@ export default function Profile({ session }) {
 
         {/* 統計 */}
         <div style={sectionStyle}>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #f5f2ee', fontSize: '11px', ...MONO, color: '#9a918a', letterSpacing: '0.1em' }}>TOTAL STATS</div>
+          <div style={sectionHeaderStyle}>TOTAL STATS</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
             {[
-              { label: '総取引件数', val: `${stats.totalTx}件`, color: '#1c1816' },
+              { label: '総取引件数', val: `${stats.totalTx}件`, color: ink },
               { label: '累計収入', val: `¥${stats.totalIncome.toLocaleString()}`, color: '#2d6a4f' },
               { label: '累計支出', val: `¥${stats.totalExpense.toLocaleString()}`, color: '#c8553d' },
               { label: '累計貯金', val: `¥${stats.totalSaving.toLocaleString()}`, color: '#1d4e8f' },
             ].map((item, i) => (
               <div key={item.label} style={{
                 padding: '14px 16px',
-                borderBottom: i < 2 ? '1px solid #f5f2ee' : 'none',
-                borderRight: i % 2 === 0 ? '1px solid #f5f2ee' : 'none',
+                borderBottom: i < 2 ? `1px solid ${border}` : 'none',
+                borderRight: i % 2 === 0 ? `1px solid ${border}` : 'none',
               }}>
-                <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>{item.label}</div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>{item.label}</div>
                 <div style={{ fontSize: '16px', fontWeight: '700', ...MONO, color: item.color }}>
                   {loading ? '...' : item.val}
                 </div>
@@ -253,25 +263,51 @@ export default function Profile({ session }) {
           </div>
         </div>
 
+        {/* 表示設定（ダークモード） */}
+        <div style={sectionStyle}>
+          <div style={sectionHeaderStyle}>DISPLAY</div>
+          <div style={{ ...rowStyle, borderBottom: 'none' }}>
+            <div>
+              <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
+              <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
+                {darkMode ? '🌙 ダークモード中' : '☀️ ライトモード中'}
+              </div>
+            </div>
+            <button onClick={toggleDarkMode} style={{
+              width: '48px', height: '26px', borderRadius: '13px',
+              background: darkMode ? '#2d6a4f' : '#e8e2da',
+              border: 'none', cursor: 'pointer', position: 'relative',
+              transition: 'background 0.3s', flexShrink: 0,
+            }}>
+              <div style={{
+                width: '20px', height: '20px', borderRadius: '50%',
+                background: '#fff', position: 'absolute',
+                top: '3px', left: darkMode ? '25px' : '3px',
+                transition: 'left 0.3s',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+              }} />
+            </button>
+          </div>
+        </div>
+
         {/* アカウント */}
         <div style={sectionStyle}>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #f5f2ee', fontSize: '11px', ...MONO, color: '#9a918a', letterSpacing: '0.1em' }}>ACCOUNT</div>
-
+          <div style={sectionHeaderStyle}>ACCOUNT</div>
           <div style={rowStyle}>
             <div>
-              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '2px' }}>メールアドレス</div>
-              <div style={{ fontSize: '14px' }}>{user.email}</div>
+              <div style={{ fontSize: '12px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
+              <div style={{ fontSize: '14px', color: ink }}>{user.email}</div>
             </div>
-            <div style={{ fontSize: '11px', color: '#9a918a', background: '#f5f2ee', padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
+            <div style={{ fontSize: '11px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
           </div>
 
           {!isGitHub && (
-            <div style={{ borderBottom: '1px solid #f5f2ee' }}>
-              <div style={{ ...rowStyle, borderBottom: 'none' }}>
-                <div style={{ fontSize: '14px' }}>パスワード変更</div>
+            <div style={{ borderBottom: `1px solid ${border}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
+                <div style={{ fontSize: '14px', color: ink }}>パスワード変更</div>
                 <button onClick={() => setShowPwForm(!showPwForm)} style={{
-                  background: 'none', border: '1px solid #e8e2da', borderRadius: '4px',
-                  padding: '5px 12px', fontSize: '12px', cursor: 'pointer', color: '#4a4540',
+                  background: 'none', border: `1px solid ${border}`, borderRadius: '4px',
+                  padding: '5px 12px', fontSize: '12px', cursor: 'pointer', color: ink2,
                 }}>
                   {showPwForm ? 'キャンセル' : '変更する'}
                 </button>
@@ -279,11 +315,11 @@ export default function Profile({ session }) {
               {showPwForm && (
                 <div style={{ padding: '0 16px 14px' }}>
                   <div style={{ marginBottom: '8px' }}>
-                    <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
+                    <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
                     <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
                   </div>
                   <div style={{ marginBottom: '10px' }}>
-                    <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>確認</div>
+                    <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>確認</div>
                     <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
                   </div>
                   {pwMessage && (
@@ -305,24 +341,24 @@ export default function Profile({ session }) {
           )}
 
           {isGitHub && (
-            <div style={{ ...rowStyle, borderBottom: 'none' }}>
-              <div style={{ fontSize: '14px', color: '#9a918a' }}>パスワード</div>
-              <div style={{ fontSize: '11px', color: '#9a918a', background: '#f5f2ee', padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
+              <div style={{ fontSize: '14px', color: muted }}>パスワード</div>
+              <div style={{ fontSize: '11px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
             </div>
           )}
         </div>
 
         {/* データ */}
         <div style={sectionStyle}>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #f5f2ee', fontSize: '11px', ...MONO, color: '#9a918a', letterSpacing: '0.1em' }}>DATA</div>
-          <div style={{ ...rowStyle, borderBottom: 'none' }}>
+          <div style={sectionHeaderStyle}>DATA</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
             <div>
-              <div style={{ fontSize: '14px' }}>CSVエクスポート</div>
-              <div style={{ fontSize: '12px', color: '#9a918a', marginTop: '2px' }}>全取引データをCSVで書き出す</div>
+              <div style={{ fontSize: '14px', color: ink }}>CSVエクスポート</div>
+              <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
             </div>
             <button onClick={handleExportCSV} disabled={exportLoading} style={{
-              background: 'none', border: '1px solid #e8e2da', borderRadius: '4px',
-              padding: '5px 12px', fontSize: '12px', cursor: 'pointer', color: '#4a4540',
+              background: 'none', border: `1px solid ${border}`, borderRadius: '4px',
+              padding: '5px 12px', fontSize: '12px', cursor: 'pointer', color: ink2,
             }}>
               {exportLoading ? '...' : '書き出す'}
             </button>
@@ -331,21 +367,21 @@ export default function Profile({ session }) {
 
         {/* アプリ情報 */}
         <div style={sectionStyle}>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #f5f2ee', fontSize: '11px', ...MONO, color: '#9a918a', letterSpacing: '0.1em' }}>APP INFO</div>
+          <div style={sectionHeaderStyle}>APP INFO</div>
           <div style={rowStyle}>
-            <div style={{ fontSize: '14px' }}>バージョン</div>
-            <div style={{ fontSize: '12px', ...MONO, color: '#9a918a' }}>v1.0.0</div>
+            <div style={{ fontSize: '14px', color: ink }}>バージョン</div>
+            <div style={{ fontSize: '12px', ...MONO, color: muted }}>v1.0.0</div>
           </div>
-          <div style={{ ...rowStyle, borderBottom: 'none' }}>
-            <div style={{ fontSize: '14px' }}>制作</div>
-            <div style={{ fontSize: '12px', color: '#9a918a' }}>my-kakeibo · 2026</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
+            <div style={{ fontSize: '14px', color: ink }}>制作</div>
+            <div style={{ fontSize: '12px', color: muted }}>my-kakeibo · 2026</div>
           </div>
         </div>
 
         {/* ログアウト */}
         {!showLogoutConfirm ? (
           <button onClick={() => setShowLogoutConfirm(true)} style={{
-            width: '100%', padding: '13px', background: '#fff',
+            width: '100%', padding: '13px', background: surface,
             border: '1px solid #f5c4b3', borderRadius: '8px',
             fontSize: '14px', cursor: 'pointer', color: '#c8553d', marginBottom: '12px',
           }}>
@@ -357,14 +393,8 @@ export default function Profile({ session }) {
               本当にログアウトしますか？
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <button onClick={handleLogout} style={{
-                flex: 1, padding: '10px', background: '#c8553d', color: '#fff',
-                border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer',
-              }}>ログアウト</button>
-              <button onClick={() => setShowLogoutConfirm(false)} style={{
-                flex: 1, padding: '10px', background: '#f5f2ee', color: '#9a918a',
-                border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer',
-              }}>キャンセル</button>
+              <button onClick={handleLogout} style={{ flex: 1, padding: '10px', background: '#c8553d', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer' }}>ログアウト</button>
+              <button onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
             </div>
           </div>
         )}
