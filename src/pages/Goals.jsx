@@ -206,6 +206,7 @@ export default function Goals({ session }) {
       { data: savData },
       { data: goalData },
       { data: settingData },
+      { data: profileData },
       { data: budgetData },
       { data: challengeData },
       { data: txData },
@@ -213,6 +214,7 @@ export default function Goals({ session }) {
       supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
       supabase.from('user_settings').select('*').eq('user_id', session.user.id).single(),
+      supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
       supabase.from('challenges').select('*').eq('user_id', session.user.id).order('created_at'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
@@ -220,8 +222,9 @@ export default function Goals({ session }) {
 
     if (savData) setSavings(savData)
     if (settingData) {
-    if (settingData.payday) setPayday(settingData.payday)
+  if (settingData.payday) setPayday(settingData.payday)
 }
+if (profileData?.payday) setPayday(profileData.payday)
     if (txData) setTransactions(txData)
 
     if (budgetData) {
