@@ -5,12 +5,20 @@ import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
 
-export default function Calendar({ session }) {
+export default function Calendar({ session, darkMode }) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [categories, setCategories] = useState([])
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  const dm = darkMode
+  const bg = dm ? '#0d0f14' : '#faf8f5'
+  const surface = dm ? '#141720' : '#ffffff'
+  const surface2 = dm ? '#1c2030' : '#f5f2ee'
+  const ink = dm ? '#e8eaf0' : '#1c1816'
+  const muted = dm ? '#8892a4' : '#9a918a'
+  const border = dm ? '#252a3a' : '#e8e2da'
 
   const monthKey = format(currentDate, 'yyyy-MM')
 
@@ -19,11 +27,8 @@ export default function Calendar({ session }) {
   async function fetchData() {
     setLoading(true)
     const [{ data: txData }, { data: catData }] = await Promise.all([
-      supabase.from('transactions').select('*')
-        .eq('user_id', session.user.id)
-        .order('date', { ascending: false }),
-      supabase.from('categories').select('*')
-        .eq('user_id', session.user.id),
+      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
+      supabase.from('categories').select('*').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
@@ -34,7 +39,6 @@ export default function Calendar({ session }) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
 
-  // 日別集計
   const dayMap = {}
   transactions.forEach(t => {
     if (!dayMap[t.date]) dayMap[t.date] = { income: 0, expense: 0, items: [] }
@@ -43,14 +47,12 @@ export default function Calendar({ session }) {
     dayMap[t.date].items.push(t)
   })
 
-  // カレンダーの日付を生成
   const firstDay = startOfMonth(currentDate)
   const lastDay = endOfMonth(currentDate)
   const days = eachDayOfInterval({ start: firstDay, end: lastDay })
   const startPad = getDay(firstDay)
   const blanks = Array(startPad).fill(null)
 
-  // 月次合計
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const totalExpense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const totalSaving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
@@ -59,15 +61,13 @@ export default function Calendar({ session }) {
   const selectedItems = selectedKey ? (dayMap[selectedKey]?.items || []) : []
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
         <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>CALENDAR</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>
-            {format(currentDate, 'yyyy年M月', { locale: ja })}
-          </div>
+          <div style={{ fontSize: '18px', fontWeight: '700' }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }}
               style={{ background: '#333', border: 'none', color: '#faf8f5', width: '32px', height: '32px', borderRadius: '50%', cursor: 'pointer', fontSize: '16px' }}>‹</button>
@@ -76,7 +76,6 @@ export default function Calendar({ session }) {
           </div>
         </div>
 
-        {/* 月次サマリー */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '14px' }}>
           {[
             { label: '収入', val: totalIncome, color: '#34d399' },
@@ -92,14 +91,13 @@ export default function Calendar({ session }) {
       </div>
 
       {/* カレンダー */}
-      <div style={{ padding: '16px', background: '#fff', borderBottom: '1px solid #e8e2da' }}>
-
+      <div style={{ padding: '16px', background: surface, borderBottom: `1px solid ${border}` }}>
         {/* 曜日ヘッダー */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '6px' }}>
           {['日', '月', '火', '水', '木', '金', '土'].map((d, i) => (
             <div key={d} style={{
               textAlign: 'center', fontSize: '11px', ...MONO,
-              color: i === 0 ? '#c8553d' : i === 6 ? '#1d4e8f' : '#9a918a',
+              color: i === 0 ? '#c8553d' : i === 6 ? '#60a5fa' : muted,
               padding: '4px 0',
             }}>{d}</div>
           ))}
@@ -119,13 +117,12 @@ export default function Calendar({ session }) {
               <div key={key} onClick={() => setSelectedDate(isSelected ? null : day)}
                 style={{
                   borderRadius: '6px', padding: '4px 2px', cursor: 'pointer', minHeight: '52px',
-                  background: isSelected ? '#1c1816' : today ? '#f5f2ee' : 'transparent',
-                  border: today && !isSelected ? '1px solid #e8e2da' : '1px solid transparent',
-                  transition: 'background 0.15s',
+                  background: isSelected ? '#1c1816' : today ? surface2 : 'transparent',
+                  border: today && !isSelected ? `1px solid ${border}` : '1px solid transparent',
                 }}>
                 <div style={{
                   textAlign: 'center', fontSize: '12px', fontWeight: today ? '700' : '400',
-                  color: isSelected ? '#faf8f5' : dow === 0 ? '#c8553d' : dow === 6 ? '#1d4e8f' : '#1c1816',
+                  color: isSelected ? '#faf8f5' : dow === 0 ? '#c8553d' : dow === 6 ? '#60a5fa' : ink,
                   marginBottom: '3px',
                 }}>
                   {format(day, 'd')}
@@ -143,7 +140,6 @@ export default function Calendar({ session }) {
                         -{(data.expense / 1000).toFixed(0)}k
                       </div>
                     )}
-                    {/* カテゴリドット */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px', justifyContent: 'center', marginTop: '2px' }}>
                       {data.items.slice(0, 4).map(t => (
                         <div key={t.id} style={{ width: '4px', height: '4px', borderRadius: '50%', background: getCatColor(t.category) }} />
@@ -157,15 +153,15 @@ export default function Calendar({ session }) {
         </div>
       </div>
 
-      {/* 選択した日の取引詳細 */}
+      {/* 選択した日の取引 */}
       {selectedDate && (
         <div style={{ padding: '14px 16px' }}>
-          <div style={{ fontSize: '12px', ...MONO, color: '#9a918a', marginBottom: '10px', letterSpacing: '0.08em' }}>
+          <div style={{ fontSize: '12px', ...MONO, color: muted, marginBottom: '10px', letterSpacing: '0.08em' }}>
             {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
           </div>
 
           {selectedItems.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#9a918a', fontSize: '12px', padding: '20px', background: '#fff', border: '1px solid #e8e2da', borderRadius: '6px' }}>
+            <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '6px' }}>
               この日の取引はありません
             </div>
           ) : selectedItems.map(t => {
@@ -174,14 +170,14 @@ export default function Calendar({ session }) {
             const sign = isIncome ? '+' : '-'
             return (
               <div key={t.id} style={{
-                background: '#fff', border: '1px solid #e8e2da', borderRadius: '6px',
+                background: surface, border: `1px solid ${border}`, borderRadius: '6px',
                 padding: '10px 12px', marginBottom: '6px',
                 display: 'flex', alignItems: 'center', gap: '10px',
               }}>
                 <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '13px', fontWeight: '500' }}>{t.memo || t.category}</div>
-                  <div style={{ fontSize: '10px', color: '#9a918a', marginTop: '2px', display: 'flex', gap: '6px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
+                  <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px' }}>
                     <span>{t.category}</span>
                     {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
                     {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
@@ -195,10 +191,9 @@ export default function Calendar({ session }) {
             )
           })}
 
-          {/* 日次合計 */}
           {selectedItems.length > 0 && (
-            <div style={{ background: '#f5f2ee', borderRadius: '6px', padding: '10px 12px', marginTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '12px', color: '#9a918a' }}>この日の支出合計</span>
+            <div style={{ background: surface2, borderRadius: '6px', padding: '10px 12px', marginTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '12px', color: muted }}>この日の支出合計</span>
               <span style={{ fontSize: '14px', fontWeight: '700', ...MONO, color: '#c8553d' }}>
                 -¥{(dayMap[selectedKey]?.expense || 0).toLocaleString()}
               </span>

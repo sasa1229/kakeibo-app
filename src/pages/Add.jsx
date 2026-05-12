@@ -14,7 +14,7 @@ const TABS = [
   { key: 'recurring', label: '定期' },
 ]
 
-export default function Add({ session }) {
+export default function Add({ session, darkMode }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState('normal')
   const [type, setType] = useState('income')
@@ -174,7 +174,7 @@ export default function Add({ session }) {
     <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto' }}>
 
       {showCatManager && (
-        <CategoryManager session={session} onClose={() => { setShowCatManager(false); fetchCategories() }} />
+        <CategoryManager session={session} darkMode={darkMode} onClose={() => { setShowCatManager(false); fetchCategories() }} />
       )}
 
       {/* ヘッダー */}
