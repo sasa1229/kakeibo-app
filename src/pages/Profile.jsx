@@ -468,7 +468,7 @@ const unitStyle = {
               <input
                 type="text" value={company}
                 onChange={e => setCompany(e.target.value)}
-                placeholder="例：イーネットソリューションズ"
+                placeholder="例：スカイ"
                 style={inputStyle}
               />
             </div>
