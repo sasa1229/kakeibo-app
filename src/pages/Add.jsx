@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { supabase } from './lib/supabase'
+import { supabase } from '../lib/supabase'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import Add from './pages/Add'
@@ -42,7 +42,7 @@ export default function App() {
     }
   }
 
-  // ダークモードのCSS変数
+  // ダークモード�ECSS変数
   useEffect(() => {
     const root = document.documentElement
     if (darkMode) {
