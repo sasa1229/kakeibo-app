@@ -219,7 +219,9 @@ export default function Goals({ session }) {
     ])
 
     if (savData) setSavings(savData)
-    if (settingData) setPayday(settingData.payday)
+    if (settingData) {
+    if (settingData.payday) setPayday(settingData.payday)
+}
     if (txData) setTransactions(txData)
 
     if (budgetData) {
@@ -412,21 +414,9 @@ export default function Goals({ session }) {
           </div>
         </div>
 
-        {editPayday ? (
-          <div style={{ marginTop: '10px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <span style={{ fontSize: '12px', color: '#888' }}>給料日：毎月</span>
-            <input type="number" min={1} max={31} value={payday}
-              onChange={e => setPayday(parseInt(e.target.value) || 25)}
-              style={{ width: '50px', padding: '4px 8px', borderRadius: '4px', border: 'none', fontSize: '13px', textAlign: 'center' }} />
-            <span style={{ fontSize: '12px', color: '#888' }}>日</span>
-            <button onClick={() => savePayday(payday)} style={{ padding: '4px 12px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
-            <button onClick={() => setEditPayday(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: '#888', fontSize: '11px', cursor: 'pointer' }}>×</button>
-          </div>
-        ) : (
-          <button onClick={() => setEditPayday(true)} style={{ marginTop: '8px', background: 'none', border: 'none', color: '#888', fontSize: '11px', cursor: 'pointer', ...MONO }}>
-            ✏️ 給料日を変更する
-          </button>
-        )}
+        <div style={{ fontSize: '11px', color: '#888', marginTop: '6px', ...MONO }}>
+        プロフィールから変更できます
+        </div>
       </div>
 
       {/* タブ */}

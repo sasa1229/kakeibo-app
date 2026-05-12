@@ -82,17 +82,22 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
     setLoading(false)
   }
 
-  async function saveSettings() {
+ async function saveSettings() {
     setSettingSaving(true)
-    await supabase.from('profiles').update({
-      payday,
-      credit_payday: creditPayday,
-      salary_amount: salaryAmount,
-      savings_goal: savingsGoal,
+    const { error } = await supabase.from('profiles').upsert({
+      id: user.id,
+      payday: parseInt(payday) || 25,
+      credit_payday: parseInt(creditPayday) || 25,
+      salary_amount: parseInt(salaryAmount) || 0,
+      savings_goal: parseInt(savingsGoal) || 0,
       job_title: jobTitle,
       company,
-    }).eq('id', user.id)
-    setSettingMessage('保存しました！')
+    }, { onConflict: 'id' })
+    if (error) {
+      setSettingMessage('保存に失敗しました')
+    } else {
+      setSettingMessage('✅ 保存しました！')
+    }
     setTimeout(() => setSettingMessage(''), 2000)
     setSettingSaving(false)
   }
@@ -165,6 +170,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
     padding: '8px 10px', border: `1px solid ${border}`,
     borderRadius: '4px', fontSize: '14px', background: inputBg,
     outline: 'none', color: ink, width: '80px', textAlign: 'center',
+    WebkitAppearance: 'none', MozAppearance: 'textfield',
   }
   const sectionStyle = {
     background: surface, border: `1px solid ${border}`,
@@ -309,23 +315,35 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
                 <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>給料日（毎月何日）</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <input
-                    type="number" min={1} max={31}
+                    type="text" inputMode="numeric"
                     value={payday}
-                    onChange={e => setPayday(parseInt(e.target.value) || 25)}
+                    onChange={e => {
+                        const val = e.target.value.replace(/[^0-9]/g, '')
+                        if (val === '') { setPayday(''); return }
+                        const num = parseInt(val)
+                        if (num >= 1 && num <= 31) setPayday(num)
+                    }}
+                    onBlur={() => { if (!payday || payday < 1) setPayday(25) }}
                     style={numInputStyle}
-                  />
+                    />
                   <span style={{ fontSize: '13px', color: ink2 }}>日</span>
                 </div>
               </div>
               <div>
                 <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>クレカ支払日（毎月何日）</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="number" min={1} max={31}
-                    value={creditPayday}
-                    onChange={e => setCreditPayday(parseInt(e.target.value) || 25)}
-                    style={numInputStyle}
-                  />
+                    <input
+                        type="text" inputMode="numeric"
+                        value={creditPayday}
+                        onChange={e => {
+                            const val = e.target.value.replace(/[^0-9]/g, '')
+                            if (val === '') { setCreditPayday(''); return }
+                            const num = parseInt(val)
+                            if (num >= 1 && num <= 31) setCreditPayday(num)
+                        }}
+                        onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }}
+                        style={numInputStyle}
+                        /> 
                   <span style={{ fontSize: '13px', color: ink2 }}>日</span>
                 </div>
               </div>
