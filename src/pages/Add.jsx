@@ -42,7 +42,7 @@ export default function App() {
     }
   }
 
-  // ダークモード�ECSS変数
+  // ダークモード�ECSS変数
   useEffect(() => {
     const root = document.documentElement
     if (darkMode) {
