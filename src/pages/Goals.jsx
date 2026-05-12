@@ -368,12 +368,14 @@ if (profileData?.payday) setPayday(profileData.payday)
 
   function getDaysToPayday() {
     const today = new Date()
+    today.setHours(0, 0, 0, 0)
     const thisMonth = new Date(today.getFullYear(), today.getMonth(), payday)
+    thisMonth.setHours(0, 0, 0, 0)
     const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, payday)
-    const target = today.getDate() <= payday ? thisMonth : nextMonth
+    nextMonth.setHours(0, 0, 0, 0)
+    const target = today < thisMonth ? thisMonth : nextMonth
     return differenceInDays(target, today)
   }
-
   const thisMonthKey = new Date().toISOString().slice(0, 7)
   const thisMonthTx = transactions.filter(t =>
     t.date?.startsWith(thisMonthKey) &&
