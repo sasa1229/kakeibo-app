@@ -9,6 +9,7 @@ import List from './pages/List'
 import Calendar from './pages/Calendar'
 import Analysis from './pages/Analysis'
 import Goals from './pages/Goals'
+import Profile from './pages/Profile'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/calendar" element={<Calendar session={session} />} />
         <Route path="/analysis" element={<Analysis session={session} />} />
         <Route path="/goals" element={<Goals session={session} />} />
+        <Route path="/profile" element={<Profile session={session} />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
       <BottomNav />
