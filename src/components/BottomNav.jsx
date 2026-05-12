@@ -28,7 +28,8 @@ export default function BottomNav() {
             key={item.path}
             onClick={() => navigate(item.path)}
             style={{
-              flex: 1, padding: '8px 4px 10px',
+              flex: 1,
+              padding: '8px 2px 10px',
               background: 'none', border: 'none', cursor: 'pointer',
               display: 'flex', flexDirection: 'column',
               alignItems: 'center', gap: '3px',
@@ -36,8 +37,8 @@ export default function BottomNav() {
               borderTop: active ? '2px solid #2d6a4f' : '2px solid transparent',
             }}
           >
-            <span style={{ fontSize: '18px', lineHeight: 1 }}>{item.icon}</span>
-            <span style={{ fontSize: '9px', letterSpacing: '0.05em' }}>{item.label}</span>
+            <span style={{ fontSize: '16px', lineHeight: 1 }}>{item.icon}</span>
+            <span style={{ fontSize: '8px', letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>{item.label}</span>
           </button>
         )
       })}
