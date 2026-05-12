@@ -180,8 +180,6 @@ const numInputStyle = {
   ...inputStyle,
   width: '100%',
   textAlign: 'right',
-  fontFamily: 'DM Mono, monospace',
-  fontWeight: '600',
   WebkitAppearance: 'none',
   MozAppearance: 'textfield',
 }

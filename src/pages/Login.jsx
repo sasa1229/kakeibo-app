@@ -13,29 +13,31 @@ export default function Login() {
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('error')
 
-  useEffect(() => {
-    // URLのハッシュからトークンを取得してセッションを確立
-    const hash = window.location.hash
-    if (hash && hash.includes('access_token')) {
-      supabase.auth.getSessionFromUrl({ storeSession: true }).then(({ data, error }) => {
-        if (!error && data?.session) {
-          if (hash.includes('type=recovery')) {
-            setIsResetMode(true)
-          }
-        }
-      })
-    } else if (hash.includes('type=recovery')) {
-      setIsResetMode(true)
-    }
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search)
+  const code = params.get('code')
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setIsResetMode(true)
+  if (code) {
+    supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+      if (!error) {
+        window.history.replaceState({}, document.title, window.location.pathname)
       }
     })
-    return () => subscription.unsubscribe()
-  }, [])
+  }
 
+  const hash = window.location.hash
+  if (hash.includes('type=recovery')) {
+    setIsResetMode(true)
+  }
+
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      setIsResetMode(true)
+    }
+  })
+
+  return () => subscription.unsubscribe()
+}, [])
   const handleAuth = async () => {
     setLoading(true)
     setMessage('')
