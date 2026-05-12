@@ -16,18 +16,32 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      setLoading(false)
-      if (session) fetchDarkMode(session.user.id)
-    })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session)
-      if (session) fetchDarkMode(session.user.id)
-    })
-    return () => subscription.unsubscribe()
-  }, [])
+useEffect(() => {
+  const initAuth = async () => {
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('code')
+
+    if (code) {
+      await supabase.auth.exchangeCodeForSession(code)
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+
+    const { data: { session } } = await supabase.auth.getSession()
+    setSession(session)
+    setLoading(false)
+
+    if (session) fetchDarkMode(session.user.id)
+  }
+
+  initAuth()
+
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    setSession(session)
+    if (session) fetchDarkMode(session.user.id)
+  })
+
+  return () => subscription.unsubscribe()
+}, [])
 
   async function fetchDarkMode(userId) {
     const { data } = await supabase.from('profiles').select('dark_mode').eq('id', userId).single()
