@@ -354,55 +354,63 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
           </div>
 
           {/* 目標金額 */}
+          {/* 目標金額 */}
           <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>📈 月の目標</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月収（手取り）</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
-                  <input
-                    type="number"
-                    value={salaryAmount || ''}
-                    onChange={e => setSalaryAmount(parseInt(e.target.value) || 0)}
-                    placeholder="180000"
-                    style={{ ...numInputStyle, width: '100px' }}
-                  />
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月の貯金目標</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
-                  <input
-                    type="number"
-                    value={savingsGoal || ''}
-                    onChange={e => setSavingsGoal(parseInt(e.target.value) || 0)}
-                    placeholder="50000"
-                    style={{ ...numInputStyle, width: '100px' }}
-                  />
-                </div>
+
+            <div style={{ marginBottom: '10px' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月収（手取り）</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
+                <input
+                  type="text" inputMode="numeric"
+                  value={salaryAmount || ''}
+                  onChange={e => {
+                    const val = e.target.value.replace(/[^0-9]/g, '')
+                    setSalaryAmount(parseInt(val) || 0)
+                  }}
+                  placeholder="180000"
+                  style={{ ...numInputStyle, width: '120px' }}
+                />
               </div>
             </div>
-          </div>
-          <div style={{ marginTop: '12px' }}>
-            <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>貯金率目標（%）</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+
+            <div style={{ marginBottom: '10px' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月の貯金目標</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
                 <input
-                type="text" inputMode="numeric"
-                value={savingRateGoal}
-                onChange={e => {
+                  type="text" inputMode="numeric"
+                  value={savingsGoal || ''}
+                  onChange={e => {
+                    const val = e.target.value.replace(/[^0-9]/g, '')
+                    setSavingsGoal(parseInt(val) || 0)
+                  }}
+                  placeholder="50000"
+                  style={{ ...numInputStyle, width: '120px' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>貯金率目標（%）</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <input
+                  type="text" inputMode="numeric"
+                  value={savingRateGoal}
+                  onChange={e => {
                     const val = e.target.value.replace(/[^0-9]/g, '')
                     if (val === '') { setSavingRateGoal(''); return }
                     const num = parseInt(val)
                     if (num >= 1 && num <= 100) setSavingRateGoal(num)
-                }}
-                style={{ ...numInputStyle, width: '70px' }}
+                  }}
+                  style={{ ...numInputStyle, width: '70px' }}
                 />
                 <span style={{ fontSize: '13px', color: ink2 }}>%</span>
-                <span style={{ fontSize: '11px', color: muted }}>（現在のデフォルト：30%）</span>
+                <span style={{ fontSize: '11px', color: muted }}>現在：{savingRateGoal}%</span>
+              </div>
             </div>
-            </div>
+          </div>
 
           {/* 勤務先・職種 */}
           <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
