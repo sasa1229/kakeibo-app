@@ -30,6 +30,16 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [nameEditing, setNameEditing] = useState(false)
   const [nameSaving, setNameSaving] = useState(false)
 
+  // 設定値
+  const [payday, setPayday] = useState(25)
+  const [creditPayday, setCreditPayday] = useState(25)
+  const [salaryAmount, setSalaryAmount] = useState(0)
+  const [savingsGoal, setSavingsGoal] = useState(50000)
+  const [jobTitle, setJobTitle] = useState('')
+  const [company, setCompany] = useState('')
+  const [settingSaving, setSettingSaving] = useState(false)
+  const [settingMessage, setSettingMessage] = useState('')
+
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
   const daysSince = createdAt ? Math.floor((new Date() - createdAt) / (1000 * 60 * 60 * 24)) : 0
@@ -62,8 +72,29 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
     if (profileData) {
       if (profileData.avatar_emoji) setAvatar(profileData.avatar_emoji)
       if (profileData.display_name) setDisplayName(profileData.display_name)
+      if (profileData.payday) setPayday(profileData.payday)
+      if (profileData.credit_payday) setCreditPayday(profileData.credit_payday)
+      if (profileData.salary_amount) setSalaryAmount(profileData.salary_amount)
+      if (profileData.savings_goal) setSavingsGoal(profileData.savings_goal)
+      if (profileData.job_title) setJobTitle(profileData.job_title)
+      if (profileData.company) setCompany(profileData.company)
     }
     setLoading(false)
+  }
+
+  async function saveSettings() {
+    setSettingSaving(true)
+    await supabase.from('profiles').update({
+      payday,
+      credit_payday: creditPayday,
+      salary_amount: salaryAmount,
+      savings_goal: savingsGoal,
+      job_title: jobTitle,
+      company,
+    }).eq('id', user.id)
+    setSettingMessage('保存しました！')
+    setTimeout(() => setSettingMessage(''), 2000)
+    setSettingSaving(false)
   }
 
   async function handleAvatarSelect(emoji) {
@@ -126,10 +157,14 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   }
 
   const inputStyle = {
-    width: '100%', padding: '10px 12px',
-    border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '14px',
-    background: inputBg, outline: 'none', color: ink,
+    width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
+    borderRadius: '4px', fontSize: '14px', background: inputBg,
+    outline: 'none', color: ink,
+  }
+  const numInputStyle = {
+    padding: '8px 10px', border: `1px solid ${border}`,
+    borderRadius: '4px', fontSize: '14px', background: inputBg,
+    outline: 'none', color: ink, width: '80px', textAlign: 'center',
   }
   const sectionStyle = {
     background: surface, border: `1px solid ${border}`,
@@ -219,6 +254,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
             <div style={{ fontSize: '12px', color: '#888', ...MONO }}>{user.email}</div>
             <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>
               {isGitHub ? 'GitHubでログイン中' : 'メールでログイン中'}
+              {jobTitle && <span style={{ marginLeft: '8px' }}>· {jobTitle}</span>}
             </div>
           </div>
         </div>
@@ -226,9 +262,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
         <div style={{ marginTop: '16px', background: '#2a2725', borderRadius: '6px', padding: '10px 14px', display: 'flex', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '2px' }}>登録日</div>
-            <div style={{ fontSize: '13px' }}>
-              {createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}
-            </div>
+            <div style={{ fontSize: '13px' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '2px' }}>使用期間</div>
@@ -263,10 +297,118 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
           </div>
         </div>
 
+        {/* 個人設定 */}
+        <div style={sectionStyle}>
+          <div style={sectionHeaderStyle}>SETTINGS</div>
+
+          {/* 給料日・クレカ支払日 */}
+          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
+            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>💰 お金の日程</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>給料日（毎月何日）</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="number" min={1} max={31}
+                    value={payday}
+                    onChange={e => setPayday(parseInt(e.target.value) || 25)}
+                    style={numInputStyle}
+                  />
+                  <span style={{ fontSize: '13px', color: ink2 }}>日</span>
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>クレカ支払日（毎月何日）</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="number" min={1} max={31}
+                    value={creditPayday}
+                    onChange={e => setCreditPayday(parseInt(e.target.value) || 25)}
+                    style={numInputStyle}
+                  />
+                  <span style={{ fontSize: '13px', color: ink2 }}>日</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 目標金額 */}
+          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
+            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>📈 月の目標</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月収（手取り）</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
+                  <input
+                    type="number"
+                    value={salaryAmount || ''}
+                    onChange={e => setSalaryAmount(parseInt(e.target.value) || 0)}
+                    placeholder="180000"
+                    style={{ ...numInputStyle, width: '100px' }}
+                  />
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月の貯金目標</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
+                  <input
+                    type="number"
+                    value={savingsGoal || ''}
+                    onChange={e => setSavingsGoal(parseInt(e.target.value) || 0)}
+                    placeholder="50000"
+                    style={{ ...numInputStyle, width: '100px' }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 勤務先・職種 */}
+          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
+            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>💼 勤務先情報（任意）</div>
+            <div style={{ marginBottom: '10px' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>職種・役職</div>
+              <input
+                type="text" value={jobTitle}
+                onChange={e => setJobTitle(e.target.value)}
+                placeholder="例：システムエンジニア"
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>勤務先</div>
+              <input
+                type="text" value={company}
+                onChange={e => setCompany(e.target.value)}
+                placeholder="例：イーネットソリューションズ"
+                style={inputStyle}
+              />
+            </div>
+          </div>
+
+          {/* 保存ボタン */}
+          <div style={{ padding: '14px 16px' }}>
+            {settingMessage && (
+              <div style={{ fontSize: '12px', color: '#2d6a4f', background: '#f2f9f5', padding: '7px 10px', borderRadius: '4px', marginBottom: '8px', textAlign: 'center' }}>
+                {settingMessage}
+              </div>
+            )}
+            <button onClick={saveSettings} disabled={settingSaving} style={{
+              width: '100%', padding: '12px', background: '#1c1816', color: '#fff',
+              border: 'none', borderRadius: '6px', fontSize: '14px', cursor: 'pointer',
+              opacity: settingSaving ? 0.7 : 1,
+            }}>
+              {settingSaving ? '保存中...' : '設定を保存する'}
+            </button>
+          </div>
+        </div>
+
         {/* 表示設定（ダークモード） */}
         <div style={sectionStyle}>
           <div style={sectionHeaderStyle}>DISPLAY</div>
-          <div style={{ ...rowStyle, borderBottom: 'none' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
             <div>
               <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
               <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
