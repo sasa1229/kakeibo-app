@@ -10,22 +10,31 @@ export default function Home({ session, darkMode }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
+  const [lastMonthTx, setLastMonthTx] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
-  const [profile, setProfile] = useState({ payday: 25, credit_payday: 25 })
+  const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0 })
   const [loading, setLoading] = useState(true)
 
+  // クイック入力
+  const [showQuickInput, setShowQuickInput] = useState(false)
+  const [quickAmount, setQuickAmount] = useState('')
+  const [quickType, setQuickType] = useState('expense')
+  const [quickCategory, setQuickCategory] = useState('')
+  const [quickMemo, setQuickMemo] = useState('')
+  const [quickLoading, setQuickLoading] = useState(false)
+  const [quickDone, setQuickDone] = useState(false)
+
   const monthKey = format(currentDate, 'yyyy-MM')
+  const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
   const nextMonthKey = format(addMonths(currentDate, 1), 'yyyy-MM')
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
   const surface = dm ? '#141720' : '#ffffff'
   const ink = dm ? '#e8eaf0' : '#1c1816'
-  const ink2 = dm ? '#a0a8b8' : '#4a4540'
   const muted = dm ? '#5a6070' : '#9a918a'
   const border = dm ? '#252a3a' : '#e8e2da'
-  const cardBg = dm ? '#2a2725' : '#f5f2ee'
 
   useEffect(() => { fetchData() }, [currentDate])
 
@@ -34,17 +43,22 @@ export default function Home({ session, darkMode }) {
     const [{ data: txData }, { data: catData }, { data: profileData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
-      supabase.from('profiles').select('payday, credit_payday').eq('id', session.user.id).single(),
+      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount').eq('id', session.user.id).single(),
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
+      setLastMonthTx(txData.filter(t => t.date?.startsWith(lastMonthKey)))
       setNextMonthCredits(txData.filter(t =>
         (t.is_credit || t.type === 'deferred') &&
         t.billing_month === nextMonthKey &&
         !t.is_paid
       ))
     }
-    if (catData) setCategories(catData)
+    if (catData) {
+      setCategories(catData)
+      const first = catData.find(c => c.type === 'expense')
+      if (first) setQuickCategory(first.name)
+    }
     if (profileData) setProfile(profileData)
     setLoading(false)
   }
@@ -59,6 +73,11 @@ export default function Home({ session, darkMode }) {
   const balance = income - expense - saving
   const savingRate = income > 0 ? Math.round(saving / income * 100) : 0
   const nextTotal = nextMonthCredits.reduce((s, t) => s + t.amount, 0)
+  const savingRateGoal = profile.saving_rate_goal || 30
+
+  // 先月比
+  const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+  const expenseDiff = expense - lastMonthExpense
 
   // カテゴリ別支出
   const catMap = {}
@@ -83,17 +102,131 @@ export default function Home({ session, darkMode }) {
   const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
 
   function getAdvice() {
-    if (income === 0) return { text: '収入を入力して今月の管理を始めよう！', color: muted, bg: dm ? '#1c2030' : '#f5f2ee', border: border }
+    if (income === 0) return { text: '収入を入力して今月の管理を始めよう！', color: muted, bg: dm ? '#1c2030' : '#f5f2ee', border }
     if (balance < 0) return { text: '⚠️ 支出が収入を超えています。使いすぎに注意！', color: '#c8553d', bg: '#fdf5f3', border: '#f5c4b3' }
-    if (savingRate >= 30) return { text: `✅ 貯金率${savingRate}%！目標30%以上達成中。この調子！`, color: '#2d6a4f', bg: '#f2f9f5', border: '#a8d5b5' }
+    if (savingRate >= savingRateGoal) return { text: `✅ 貯金率${savingRate}%！目標${savingRateGoal}%以上達成！この調子！`, color: '#2d6a4f', bg: '#f2f9f5', border: '#a8d5b5' }
     if (expense > income * 0.6) return { text: `💡 支出が多め。残り¥${balance.toLocaleString()}。使いすぎてない？`, color: '#b8860b', bg: '#fdf9ed', border: '#f0d080' }
-    return { text: `貯金率${savingRate}%。目標30%まであと¥${Math.max(0, income * 0.3 - saving).toLocaleString()}。`, color: '#1d4e8f', bg: '#f2f6fd', border: '#b0c8f0' }
+    return { text: `貯金率${savingRate}%。目標${savingRateGoal}%まであと¥${Math.max(0, income * savingRateGoal / 100 - saving).toLocaleString()}。`, color: '#1d4e8f', bg: '#f2f6fd', border: '#b0c8f0' }
   }
 
   const advice = getAdvice()
 
+  // クイック入力
+  async function handleQuickSubmit() {
+    if (!quickAmount || parseInt(quickAmount) <= 0) return
+    setQuickLoading(true)
+    await supabase.from('transactions').insert({
+      user_id: session.user.id,
+      type: quickType,
+      amount: parseInt(quickAmount),
+      date: format(new Date(), 'yyyy-MM-dd'),
+      category: quickCategory,
+      memo: quickMemo,
+    })
+    setQuickDone(true)
+    setQuickAmount('')
+    setQuickMemo('')
+    setTimeout(() => {
+      setQuickDone(false)
+      setShowQuickInput(false)
+      fetchData()
+    }, 800)
+    setQuickLoading(false)
+  }
+
   return (
     <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+
+      {/* クイック入力モーダル */}
+      {showQuickInput && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
+          <div style={{ background: bg, borderRadius: '12px 12px 0 0', width: '100%', maxWidth: '480px', margin: '0 auto', padding: '20px 16px 32px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>⚡ クイック入力</div>
+              <button onClick={() => setShowQuickInput(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
+            </div>
+
+            {/* タイプ選択 */}
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+              {[
+                { key: 'income', label: '＋ 収入', color: '#2d6a4f' },
+                { key: 'expense', label: '－ 支出', color: '#c8553d' },
+                { key: 'saving', label: '貯金', color: '#1d4e8f' },
+              ].map(t => (
+                <button key={t.key} onClick={() => {
+                  setQuickType(t.key)
+                  const first = categories.find(c => c.type === t.key)
+                  if (first) setQuickCategory(first.name)
+                }} style={{
+                  flex: 1, padding: '10px', borderRadius: '6px', fontSize: '13px', cursor: 'pointer',
+                  border: `1px solid ${quickType === t.key ? t.color : border}`,
+                  background: quickType === t.key ? t.color : surface,
+                  color: quickType === t.key ? '#fff' : muted,
+                  fontWeight: quickType === t.key ? '700' : '400',
+                }}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 金額 */}
+            <div style={{ marginBottom: '12px' }}>
+              <input
+                type="number"
+                value={quickAmount}
+                onChange={e => setQuickAmount(e.target.value)}
+                placeholder="金額を入力..."
+                autoFocus
+                style={{
+                  width: '100%', padding: '14px 16px',
+                  border: `2px solid ${quickType === 'income' ? '#2d6a4f' : quickType === 'saving' ? '#1d4e8f' : '#c8553d'}`,
+                  borderRadius: '8px', fontSize: '22px', fontWeight: '700',
+                  background: surface, outline: 'none', color: ink,
+                  textAlign: 'center', ...MONO,
+                }}
+              />
+            </div>
+
+            {/* カテゴリ */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+              {categories.filter(c => c.type === (quickType === 'credit' ? 'expense' : quickType)).map(c => (
+                <button key={c.id} onClick={() => setQuickCategory(c.name)} style={{
+                  padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${quickCategory === c.name ? c.color : border}`,
+                  background: quickCategory === c.name ? c.color : surface,
+                  color: quickCategory === c.name ? '#fff' : muted,
+                }}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+
+            {/* メモ */}
+            <div style={{ marginBottom: '14px' }}>
+              <input
+                type="text"
+                value={quickMemo}
+                onChange={e => setQuickMemo(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleQuickSubmit()}
+                placeholder="メモ（任意）"
+                style={{
+                  width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
+                  borderRadius: '6px', fontSize: '14px', background: surface,
+                  outline: 'none', color: ink,
+                }}
+              />
+            </div>
+
+            <button onClick={handleQuickSubmit} disabled={quickLoading || !quickAmount} style={{
+              width: '100%', padding: '14px', background: '#1c1816', color: '#faf8f5',
+              border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer',
+              fontWeight: '700', opacity: !quickAmount ? 0.5 : 1,
+            }}>
+              {quickDone ? '✅ 追加しました！' : quickLoading ? '追加中...' : '追加する'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 20px' }}>
@@ -145,16 +278,31 @@ export default function Home({ session, darkMode }) {
         {/* 残高・貯金バー */}
         <div style={{ background: '#2a2725', borderRadius: '8px', padding: '12px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
+            <div>
+              <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
+              {lastMonthExpense > 0 && (
+                <span style={{
+                  fontSize: '11px', marginLeft: '8px', ...MONO,
+                  color: expenseDiff > 0 ? '#f87171' : '#34d399',
+                }}>
+                  先月比 {expenseDiff > 0 ? '▲' : '▼'}¥{Math.abs(expenseDiff).toLocaleString()}
+                </span>
+              )}
+            </div>
             <span style={{ fontSize: '24px', fontWeight: '900', ...MONO, color: balance >= 0 ? '#34d399' : '#f87171' }}>
               ¥{balance.toLocaleString()}
             </span>
           </div>
           <div style={{ height: '5px', background: '#333', borderRadius: '3px', overflow: 'hidden', marginBottom: '5px' }}>
-            <div style={{ height: '100%', width: `${Math.min(100, savingRate)}%`, background: '#34d399', borderRadius: '3px', transition: 'width 0.6s ease' }} />
+            <div style={{
+              height: '100%',
+              width: `${Math.min(100, Math.round(savingRate / savingRateGoal * 100))}%`,
+              background: savingRate >= savingRateGoal ? '#34d399' : '#60a5fa',
+              borderRadius: '3px', transition: 'width 0.6s ease',
+            }} />
           </div>
           <div style={{ fontSize: '11px', color: '#888', textAlign: 'right', ...MONO }}>
-            貯金率 {savingRate}%（目標30%）
+            貯金率 {savingRate}%（目標{savingRateGoal}%）
           </div>
         </div>
       </div>
@@ -204,7 +352,7 @@ export default function Home({ session, darkMode }) {
                   <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(cat), flexShrink: 0 }} />
                   <div style={{ fontSize: '13px', width: '90px', flexShrink: 0, color: ink }}>{cat}</div>
                   <div style={{ flex: 1, height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${Math.round(amt / maxCat * 100)}%`, background: getCatColor(cat), borderRadius: '3px', transition: 'width 0.6s ease' }} />
+                    <div style={{ height: '100%', width: `${Math.round(amt / maxCat * 100)}%`, background: getCatColor(cat), borderRadius: '3px' }} />
                   </div>
                   <div style={{ fontSize: '13px', fontWeight: '700', ...MONO, color: getCatColor(cat), minWidth: '75px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
                 </div>
@@ -248,18 +396,25 @@ export default function Home({ session, darkMode }) {
           )}
         </div>
 
-        {/* 追加ボタン */}
-        <button onClick={() => navigate('/add')} style={{
-          width: '100%', padding: '16px', background: '#1c1816', color: '#faf8f5',
-          border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer',
-          fontWeight: '700', letterSpacing: '0.05em',
-        }}>
-          ＋ 収支を追加する
-        </button>
+        {/* ボタン2つ */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <button onClick={() => setShowQuickInput(true)} style={{
+            padding: '14px', background: surface, color: ink,
+            border: `1px solid ${border}`, borderRadius: '8px',
+            fontSize: '14px', cursor: 'pointer', fontWeight: '700',
+          }}>
+            ⚡ クイック入力
+          </button>
+          <button onClick={() => navigate('/add')} style={{
+            padding: '14px', background: '#1c1816', color: '#faf8f5',
+            border: 'none', borderRadius: '8px', fontSize: '14px',
+            cursor: 'pointer', fontWeight: '700',
+          }}>
+            ＋ 詳細入力
+          </button>
+        </div>
 
       </div>
     </div>
   )
 }
-
-

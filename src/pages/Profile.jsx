@@ -39,6 +39,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [company, setCompany] = useState('')
   const [settingSaving, setSettingSaving] = useState(false)
   const [settingMessage, setSettingMessage] = useState('')
+  const [savingRateGoal, setSavingRateGoal] = useState(30)
 
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
@@ -78,6 +79,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       if (profileData.savings_goal) setSavingsGoal(profileData.savings_goal)
       if (profileData.job_title) setJobTitle(profileData.job_title)
       if (profileData.company) setCompany(profileData.company)
+    if (profileData.saving_rate_goal) setSavingRateGoal(profileData.saving_rate_goal)
     }
     setLoading(false)
   }
@@ -90,6 +92,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       credit_payday: parseInt(creditPayday) || 25,
       salary_amount: parseInt(salaryAmount) || 0,
       savings_goal: parseInt(savingsGoal) || 0,
+      saving_rate_goal: parseInt(savingRateGoal) || 30,
       job_title: jobTitle,
       company,
     }, { onConflict: 'id' })
@@ -382,6 +385,24 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
               </div>
             </div>
           </div>
+          <div style={{ marginTop: '12px' }}>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>貯金率目標（%）</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <input
+                type="text" inputMode="numeric"
+                value={savingRateGoal}
+                onChange={e => {
+                    const val = e.target.value.replace(/[^0-9]/g, '')
+                    if (val === '') { setSavingRateGoal(''); return }
+                    const num = parseInt(val)
+                    if (num >= 1 && num <= 100) setSavingRateGoal(num)
+                }}
+                style={{ ...numInputStyle, width: '70px' }}
+                />
+                <span style={{ fontSize: '13px', color: ink2 }}>%</span>
+                <span style={{ fontSize: '11px', color: muted }}>（現在のデフォルト：30%）</span>
+            </div>
+            </div>
 
           {/* 勤務先・職種 */}
           <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
