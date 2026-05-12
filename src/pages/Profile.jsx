@@ -165,16 +165,45 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   }
 
   const inputStyle = {
-    width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '14px', background: inputBg,
-    outline: 'none', color: ink,
-  }
-  const numInputStyle = {
-    padding: '8px 10px', border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '14px', background: inputBg,
-    outline: 'none', color: ink, width: '80px', textAlign: 'center',
-    WebkitAppearance: 'none', MozAppearance: 'textfield',
-  }
+  width: '100%',
+  height: '44px',
+  padding: '0 14px',
+  border: `1px solid ${border}`,
+  borderRadius: '12px',
+  fontSize: '15px',
+  background: inputBg,
+  outline: 'none',
+  color: ink,
+}
+
+const numInputStyle = {
+  ...inputStyle,
+  width: '100%',
+  textAlign: 'right',
+  fontFamily: 'DM Mono, monospace',
+  fontWeight: '600',
+  WebkitAppearance: 'none',
+  MozAppearance: 'textfield',
+}
+
+const fieldStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+}
+
+const unitInputWrapStyle = {
+  display: 'grid',
+  gridTemplateColumns: '1fr auto',
+  alignItems: 'center',
+  gap: '8px',
+}
+
+const unitStyle = {
+  fontSize: '13px',
+  color: ink2,
+  minWidth: '20px',
+}
   const sectionStyle = {
     background: surface, border: `1px solid ${border}`,
     borderRadius: '8px', overflow: 'hidden', marginBottom: '12px',
@@ -310,108 +339,118 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
         <div style={sectionStyle}>
           <div style={sectionHeaderStyle}>SETTINGS</div>
 
-          {/* 給料日・クレカ支払日 */}
-          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
-            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>💰 お金の日程</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>給料日（毎月何日）</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="text" inputMode="numeric"
-                    value={payday}
-                    onChange={e => {
+                      {/* 給料日・クレカ支払日 */}
+            <div style={{ padding: '18px 16px', borderBottom: `1px solid ${border}` }}>
+              <div style={{ fontSize: '14px', color: ink, fontWeight: '700', marginBottom: '14px' }}>
+                💰 お金の日程
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                <div style={fieldStyle}>
+                  <label style={{ fontSize: '12px', color: muted }}>給料日</label>
+                  <div style={unitInputWrapStyle}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={payday}
+                      onChange={e => {
                         const val = e.target.value.replace(/[^0-9]/g, '')
                         if (val === '') { setPayday(''); return }
                         const num = parseInt(val)
                         if (num >= 1 && num <= 31) setPayday(num)
-                    }}
-                    onBlur={() => { if (!payday || payday < 1) setPayday(25) }}
-                    style={numInputStyle}
+                      }}
+                      onBlur={() => { if (!payday || payday < 1) setPayday(25) }}
+                      style={numInputStyle}
                     />
-                  <span style={{ fontSize: '13px', color: ink2 }}>日</span>
+                    <span style={unitStyle}>日</span>
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>クレカ支払日（毎月何日）</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+
+                <div style={fieldStyle}>
+                  <label style={{ fontSize: '12px', color: muted }}>クレカ支払日</label>
+                  <div style={unitInputWrapStyle}>
                     <input
-                        type="text" inputMode="numeric"
-                        value={creditPayday}
-                        onChange={e => {
-                            const val = e.target.value.replace(/[^0-9]/g, '')
-                            if (val === '') { setCreditPayday(''); return }
-                            const num = parseInt(val)
-                            if (num >= 1 && num <= 31) setCreditPayday(num)
-                        }}
-                        onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }}
-                        style={numInputStyle}
-                        /> 
-                  <span style={{ fontSize: '13px', color: ink2 }}>日</span>
+                      type="text"
+                      inputMode="numeric"
+                      value={creditPayday}
+                      onChange={e => {
+                        const val = e.target.value.replace(/[^0-9]/g, '')
+                        if (val === '') { setCreditPayday(''); return }
+                        const num = parseInt(val)
+                        if (num >= 1 && num <= 31) setCreditPayday(num)
+                      }}
+                      onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }}
+                      style={numInputStyle}
+                    />
+                    <span style={unitStyle}>日</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* 目標金額 */}
+            {/* 目標金額 */}
+            <div style={{ padding: '18px 16px', borderBottom: `1px solid ${border}` }}>
+              <div style={{ fontSize: '14px', color: ink, fontWeight: '700', marginBottom: '14px' }}>
+                📈 月の目標
+              </div>
 
-          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
-            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>📈 月の目標</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+                <div style={fieldStyle}>
+                  <label style={{ fontSize: '12px', color: muted }}>月収（手取り）</label>
+                  <div style={unitInputWrapStyle}>
+                    <span style={unitStyle}>¥</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={salaryAmount || ''}
+                      onChange={e => {
+                        const val = e.target.value.replace(/[^0-9]/g, '')
+                        setSalaryAmount(parseInt(val) || 0)
+                      }}
+                      placeholder="180000"
+                      style={numInputStyle}
+                    />
+                  </div>
+                </div>
 
-            <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月収（手取り）</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
-                <input
-                  type="text" inputMode="numeric"
-                  value={salaryAmount || ''}
-                  onChange={e => {
-                    const val = e.target.value.replace(/[^0-9]/g, '')
-                    setSalaryAmount(parseInt(val) || 0)
-                  }}
-                  placeholder="180000"
-                  style={{ ...numInputStyle, width: '120px' }}
-                />
+                <div style={fieldStyle}>
+                  <label style={{ fontSize: '12px', color: muted }}>月の貯金目標</label>
+                  <div style={unitInputWrapStyle}>
+                    <span style={unitStyle}>¥</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={savingsGoal || ''}
+                      onChange={e => {
+                        const val = e.target.value.replace(/[^0-9]/g, '')
+                        setSavingsGoal(parseInt(val) || 0)
+                      }}
+                      placeholder="50000"
+                      style={numInputStyle}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div style={fieldStyle}>
+                <label style={{ fontSize: '12px', color: muted }}>貯金率目標</label>
+                <div style={{ ...unitInputWrapStyle, maxWidth: '160px' }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={savingRateGoal}
+                    onChange={e => {
+                      const val = e.target.value.replace(/[^0-9]/g, '')
+                      if (val === '') { setSavingRateGoal(''); return }
+                      const num = parseInt(val)
+                      if (num >= 1 && num <= 100) setSavingRateGoal(num)
+                    }}
+                    style={numInputStyle}
+                  />
+                  <span style={unitStyle}>%</span>
+                </div>
               </div>
             </div>
-
-            <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>月の貯金目標</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '13px', color: ink2 }}>¥</span>
-                <input
-                  type="text" inputMode="numeric"
-                  value={savingsGoal || ''}
-                  onChange={e => {
-                    const val = e.target.value.replace(/[^0-9]/g, '')
-                    setSavingsGoal(parseInt(val) || 0)
-                  }}
-                  placeholder="50000"
-                  style={{ ...numInputStyle, width: '120px' }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>貯金率目標（%）</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="text" inputMode="numeric"
-                  value={savingRateGoal}
-                  onChange={e => {
-                    const val = e.target.value.replace(/[^0-9]/g, '')
-                    if (val === '') { setSavingRateGoal(''); return }
-                    const num = parseInt(val)
-                    if (num >= 1 && num <= 100) setSavingRateGoal(num)
-                  }}
-                  style={{ ...numInputStyle, width: '70px' }}
-                />
-                <span style={{ fontSize: '13px', color: ink2 }}>%</span>
-                <span style={{ fontSize: '11px', color: muted }}>現在：{savingRateGoal}%</span>
-              </div>
-            </div>
-          </div>
-
           {/* 勤務先・職種 */}
           <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>💼 勤務先情報（任意）</div>
