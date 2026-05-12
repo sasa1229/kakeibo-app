@@ -14,14 +14,21 @@ export default function Login() {
   const [messageType, setMessageType] = useState('error')
 
   useEffect(() => {
-    // パスワードリセットのリンクから来た場合を検出
+    // URLのハッシュからトークンを取得してセッションを確立
     const hash = window.location.hash
-    if (hash.includes('type=recovery')) {
+    if (hash && hash.includes('access_token')) {
+      supabase.auth.getSessionFromUrl({ storeSession: true }).then(({ data, error }) => {
+        if (!error && data?.session) {
+          if (hash.includes('type=recovery')) {
+            setIsResetMode(true)
+          }
+        }
+      })
+    } else if (hash.includes('type=recovery')) {
       setIsResetMode(true)
     }
 
-    // Supabaseのセッション変化を監視
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setIsResetMode(true)
       }
