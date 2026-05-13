@@ -146,6 +146,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
 
  async function saveSettings() {
     setSettingSaving(true)
+    // まず基本設定を保存
     const { error } = await supabase.from('profiles').upsert({
       id: user.id,
       payday: parseInt(payday) || 25,
@@ -153,9 +154,16 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       salary_amount: parseInt(salaryAmount) || 0,
       savings_goal: parseInt(savingsGoal) || 0,
       saving_rate_goal: parseInt(savingRateGoal) || 30,
-      show_credit_info: showCreditInfo,
-      carryover_enabled: carryoverEnabled,
     }, { onConflict: 'id' })
+
+    // show_credit_info/carryover_enabledは別途（カラムがない場合もある）
+    if (!error) {
+      await supabase.from('profiles').update({
+        show_credit_info: showCreditInfo,
+        carryover_enabled: carryoverEnabled,
+      }).eq('id', user.id).then(() => {})
+    }
+
     if (error) {
       setSettingMessage('保存に失敗しました')
     } else {

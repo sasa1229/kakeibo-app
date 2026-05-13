@@ -11,6 +11,7 @@ export default function Home({ session, darkMode }) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
+  const [thisMonthCredits, setThisMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
@@ -44,10 +45,15 @@ export default function Home({ session, darkMode }) {
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
+      // 来月支払い予定（先月以前に使ったクレカで来月請求）
       setNextMonthCredits(txData.filter(t =>
         (t.is_credit || t.type === 'deferred') &&
-        t.billing_month === nextMonthKey &&
-        !t.is_paid
+        t.billing_month === nextMonthKey
+      ))
+      // 今月使ったクレカ（今月の取引でクレカ利用）
+      setThisMonthCredits(txData.filter(t =>
+        (t.is_credit || t.type === 'deferred') &&
+        t.date?.startsWith(monthKey)
       ))
     }
     if (catData) {
@@ -69,6 +75,8 @@ export default function Home({ session, darkMode }) {
   const balance = income - expense - saving
   const savingRate = income > 0 ? Math.round(saving / income * 100) : 0
   const nextTotal = nextMonthCredits.reduce((s, t) => s + t.amount, 0)
+  const nextUnpaidTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0)
+  const thisMonthCreditTotal = thisMonthCredits.reduce((s, t) => s + t.amount, 0)
   const savingRateGoal = profile.saving_rate_goal || 30
 
   const catMap = {}
@@ -296,13 +304,15 @@ export default function Home({ session, darkMode }) {
           {/* 左カラム */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-            {/* 来月の請求 */}
+            {/* 来月の請求（先月以前のクレカ） */}
             {nextTotal > 0 && (
               <div style={{ background: dm ? '#1a1210' : '#fdf5f3', border: `1px solid ${dm ? '#5a2a20' : '#f5c4b3'}`, borderRadius: '8px', padding: '14px 16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                   <span style={{ fontSize: '15px' }}>⚠️</span>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: '#c8553d' }}>来月の請求予定</div>
-                  <span style={{ fontSize: '11px', ...MONO, color: '#c8553d', marginLeft: 'auto' }}>-¥{nextTotal.toLocaleString()}</span>
+                  <span style={{ fontSize: '12px', ...MONO, color: nextUnpaidTotal > 0 ? '#c8553d' : '#2d6a4f', marginLeft: 'auto', fontWeight: '700' }}>
+                    {nextUnpaidTotal > 0 ? `-¥${nextUnpaidTotal.toLocaleString()} 未払い` : '✅ 全て支払済'}
+                  </span>
                 </div>
                 {nextMonthCredits.map(t => (
                   <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '8px', alignItems: 'center' }}>
@@ -323,8 +333,24 @@ export default function Home({ session, darkMode }) {
                       }}>
                         {t.is_paid ? '✅ 支払済' : '未払い'}
                       </button>
-                      <span style={{ ...MONO, color: '#c8553d', fontWeight: '700' }}>-¥{t.amount.toLocaleString()}</span>
+                      <span style={{ ...MONO, color: t.is_paid ? muted : '#c8553d', fontWeight: '700', textDecoration: t.is_paid ? 'line-through' : 'none' }}>-¥{t.amount.toLocaleString()}</span>
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 今月使ったクレカ（小さめ表示） */}
+            {showCredit && thisMonthCreditTotal > 0 && (
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '10px 14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '11px', ...MONO, color: muted, letterSpacing: '0.08em' }}>今月のクレカ利用</span>
+                  <span style={{ fontSize: '12px', ...MONO, color: muted, fontWeight: '700' }}>-¥{thisMonthCreditTotal.toLocaleString()}</span>
+                </div>
+                {thisMonthCredits.map(t => (
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: muted, marginBottom: '3px' }}>
+                    <span>{t.memo || t.category}</span>
+                    <span style={{ ...MONO }}>-¥{t.amount.toLocaleString()}</span>
                   </div>
                 ))}
               </div>
