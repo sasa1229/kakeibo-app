@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
@@ -9,6 +10,8 @@ import Calendar from './pages/Calendar'
 import Analysis from './pages/Analysis'
 import Goals from './pages/Goals'
 import Profile from './pages/Profile'
+import Friends from './pages/Friends'
+import InviteAccept from './pages/InviteAccept'
 import BottomNav from './components/BottomNav'
 
 export default function App() {
@@ -88,6 +91,8 @@ useEffect(() => {
         <Route path="/analysis" element={<Analysis session={session} darkMode={darkMode} />} />
         <Route path="/goals" element={<Goals session={session} darkMode={darkMode} />} />
         <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />} />
+        <Route path="/friends" element={<Friends session={session} darkMode={darkMode} />} />
+        <Route path="/invite/:token" element={<InviteAccept session={session} />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
       <BottomNav darkMode={darkMode} />

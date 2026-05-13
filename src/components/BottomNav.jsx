@@ -7,6 +7,7 @@ const navItems = [
   { path: '/calendar', label: 'カレンダー', icon: '📅' },
   { path: '/analysis', label: '分析', icon: '📊' },
   { path: '/goals', label: '目標', icon: '🎯' },
+  { path: '/friends', label: 'フレンド', icon: '👥' },
   { path: '/profile', label: 'プロフィール', icon: '👤' },
 ]
 
