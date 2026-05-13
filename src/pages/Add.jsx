@@ -171,7 +171,7 @@ export default function Add({ session, darkMode }) {
   )
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto' }}>
 
       {showCatManager && (
         <CategoryManager session={session} darkMode={darkMode} onClose={() => { setShowCatManager(false); fetchCategories() }} />

@@ -95,7 +95,7 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
   const tooltipStyle = { background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, color: ink, fontSize: '12px' }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <style>{`
         @media (min-width: 768px) {
           .analysis-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }

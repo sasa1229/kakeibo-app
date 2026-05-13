@@ -74,7 +74,7 @@ export default function List({ session, darkMode }) {
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <style>{`
         @media (min-width: 768px) {
           .list-grid { display: grid !important; grid-template-columns: 300px 1fr; gap: 0; align-items: start; }

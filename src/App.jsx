@@ -56,6 +56,13 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
 useEffect(() => {
   const initAuth = async () => {
@@ -125,16 +132,15 @@ useEffect(() => {
 
   return (
     <BrowserRouter>
-      {/* PC: サイドナビ＋メイン、スマホ: ボトムナビ */}
+      {/* PC: サイドナビ＋メイン、スマホ: 下バー or 左バー */}
       <style>{`
         @media (min-width: 768px) {
-          .bottom-nav { display: none !important; }
           .side-nav { display: flex !important; }
           .main-content { margin-left: 220px; }
         }
         @media (max-width: 767px) {
           .side-nav { display: none !important; }
-          .main-content { margin-left: 0; }
+          .main-content { margin-left: ${navStyle === 'side' ? '64px' : '0'}; }
         }
       `}</style>
 
@@ -168,10 +174,8 @@ useEffect(() => {
         </Routes>
       </div>
 
-      {/* ボトムナビ (スマホ) */}
-      <div className="bottom-nav">
-        <BottomNav darkMode={darkMode} />
-      </div>
+      {/* ナビ（スマホ:左サイド / PC:非表示） */}
+      <BottomNav darkMode={darkMode} />
     </BrowserRouter>
   )
 }

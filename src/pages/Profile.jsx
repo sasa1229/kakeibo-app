@@ -284,7 +284,7 @@ const unitStyle = {
   }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (

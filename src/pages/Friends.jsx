@@ -217,7 +217,7 @@ export default function Friends({ session, darkMode }) {
   if (selectedFriend) {
     const f = selectedFriend
     return (
-      <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
         <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
           <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false) }} style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '14px', marginBottom: '8px', padding: 0 }}>← 戻る</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -406,7 +406,7 @@ export default function Friends({ session, darkMode }) {
   const normalFriends = friends.filter(f => !f.isClose)
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
         <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>FRIENDS</div>
         <div style={{ fontSize: '18px', fontWeight: '700' }}>フレンド</div>

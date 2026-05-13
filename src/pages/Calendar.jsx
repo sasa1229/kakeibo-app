@@ -61,7 +61,7 @@ export default function Calendar({ session, darkMode }) {
   const selectedItems = selectedKey ? (dayMap[selectedKey]?.items || []) : []
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <style>{`
         @media (min-width: 768px) {
           .cal-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0; align-items: start; }
@@ -221,6 +221,6 @@ export default function Calendar({ session, darkMode }) {
         </div>{/* 右カラム end */}
 
       </div>{/* cal-grid end */}
-      </div>
+    </div>
   )
 }
