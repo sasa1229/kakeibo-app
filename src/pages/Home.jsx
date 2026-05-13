@@ -110,17 +110,13 @@ export default function Home({ session, darkMode }) {
       .then(({ data }) => {
         if (!data) return
         const prev = data.filter(t => t.date?.startsWith(prevMonthKey))
-        // 収入
         const pi = prev.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-        // 現金支出のみ（クレカ・後払いは除く）
         const pe = prev.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-        // 先月が支払月のクレカ（実際に引き落とされた分）
         const pc = data.filter(t => (t.is_credit || t.type === 'deferred') && t.billing_month === prevMonthKey).reduce((s, t) => s + t.amount, 0)
-        // 貯金
         const ps = prev.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
         setPrevBalance(pi - pe - pc - ps)
       })
-  }, [profile.carryover_enabled, prevMonthKey])
+  }, [profile.carryover_enabled, prevMonthKey, loading])
 
   const effectiveBalance = profile.carryover_enabled ? balance + prevBalance : balance
 

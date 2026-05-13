@@ -601,8 +601,9 @@ const unitStyle = {
             </button>
           </div>
 
-          {/* ナビスタイル切り替え（スマホのみ） */}
-          <div style={{ padding: '13px 16px' }}>
+          {/* ナビスタイル切り替え（スマホのみ表示） */}
+          <div style={{ padding: '13px 16px' }} className="nav-style-setting">
+            <style>{`.nav-style-setting { display: block; } @media (min-width: 768px) { .nav-style-setting { display: none !important; } }`}</style>
             <div style={{ fontSize: '14px', color: ink, marginBottom: '8px' }}>ナビゲーション（スマホ）</div>
             <div style={{ display: 'flex', gap: '8px' }}>
               {[
