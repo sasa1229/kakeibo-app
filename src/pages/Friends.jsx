@@ -4,22 +4,27 @@ import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
-
 const STAMPS = ['👍','❤️','🎉','💪','✨','😊','🔥','🌸','💰','🐱']
 
 export default function Friends({ session, darkMode }) {
-  const [tab, setTab] = useState('friends') // friends / invite
+  const [tab, setTab] = useState('friends')
   const [friends, setFriends] = useState([])
   const [pendingReceived, setPendingReceived] = useState([])
+  const [closeRequestsReceived, setCloseRequestsReceived] = useState([])
   const [selectedFriend, setSelectedFriend] = useState(null)
-  const [friendStats, setFriendStats] = useState(null)
-  const [comments, setComments] = useState([])
-  const [newComment, setNewComment] = useState('')
+  const [friendDetail, setFriendDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [inviteLink, setInviteLink] = useState('')
+  const [inviteInput, setInviteInput] = useState('')
+  const [inviteInputMsg, setInviteInputMsg] = useState('')
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteCopied, setInviteCopied] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [comments, setComments] = useState([])
+  const [newComment, setNewComment] = useState('')
   const [sendingComment, setSendingComment] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [showCloseRequest, setShowCloseRequest] = useState(false)
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -29,93 +34,108 @@ export default function Friends({ session, darkMode }) {
   const ink2 = dm ? '#c8d0e0' : '#4a4540'
   const muted = dm ? '#8892a4' : '#9a918a'
   const border = dm ? '#252a3a' : '#e8e2da'
-
   const userId = session.user.id
 
-  useEffect(() => { fetchFriends() }, [])
+  useEffect(() => { fetchAll() }, [])
 
-  async function fetchFriends() {
+  async function fetchAll() {
     setLoading(true)
     // 承認済みフレンド
     const { data: accepted } = await supabase
-      .from('friendships')
-      .select('*')
-      .eq('status', 'accepted')
+      .from('friendships').select('*').eq('status', 'accepted')
+      .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
+    // フレンド申請受信
+    const { data: pending } = await supabase
+      .from('friendships').select('*').eq('status', 'pending').eq('receiver_id', userId)
+    // 親しい人申請受信
+    const { data: closeReqs } = await supabase
+      .from('friendships').select('*').eq('close_status', 'pending').eq('close_request_by', userId).not('close_request_by', 'eq', userId)
+
+    // 親しい人申請で自分が受け取った側
+    const { data: closeReceived } = await supabase
+      .from('friendships').select('*').eq('close_status', 'pending')
       .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
 
-    // 受け取った申請（pending）
-    const { data: pending } = await supabase
-      .from('friendships')
-      .select('*')
-      .eq('status', 'pending')
-      .eq('receiver_id', userId)
+    const myCloseReceived = (closeReceived || []).filter(f => f.close_request_by !== userId)
+    setCloseRequestsReceived(myCloseReceived)
+
+    // プロフィール取得
+    const allIds = [
+      ...(accepted || []).map(f => f.requester_id === userId ? f.receiver_id : f.requester_id),
+      ...(pending || []).map(p => p.requester_id),
+    ].filter(Boolean)
+
+    const { data: profiles } = allIds.length > 0
+      ? await supabase.from('profiles').select('id, display_name, avatar_emoji').in('id', allIds)
+      : { data: [] }
 
     if (accepted) {
-      // 相手のuser_idを取得
-      const friendIds = accepted.map(f =>
-        f.requester_id === userId ? f.receiver_id : f.requester_id
-      )
-      // プロフィール取得
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, display_name, avatar')
-        .in('id', friendIds)
       setFriends(accepted.map(f => {
         const fid = f.requester_id === userId ? f.receiver_id : f.requester_id
-        const profile = profiles?.find(p => p.id === fid) || {}
-        return { ...f, friendId: fid, displayName: profile.display_name || 'ユーザー', avatar: profile.avatar || '🐱' }
+        const p = profiles?.find(p => p.id === fid) || {}
+        // 自分からの親しい人申請状況
+        const closeStatus = f.close_request_by === userId ? f.close_status :
+          f.close_status === 'accepted' ? 'accepted' : 'none'
+        return {
+          ...f, friendId: fid,
+          displayName: p.display_name || 'ユーザー',
+          avatar: p.avatar_emoji || '🐱',
+          isClose: f.close_status === 'accepted',
+          myCloseStatus: f.close_request_by === userId ? f.close_status : (f.close_status === 'accepted' ? 'accepted' : 'none'),
+          theyRequestedClose: f.close_request_by !== userId && f.close_status === 'pending',
+        }
       }))
     }
-
     if (pending) {
-      const requesterIds = pending.map(p => p.requester_id)
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, display_name, avatar')
-        .in('id', requesterIds)
       setPendingReceived(pending.map(p => {
-        const profile = profiles?.find(pr => pr.id === p.requester_id) || {}
-        return { ...p, displayName: profile.display_name || 'ユーザー', avatar: profile.avatar || '🐱' }
+        const pr = profiles?.find(pr => pr.id === p.requester_id) || {}
+        return { ...p, displayName: pr.display_name || 'ユーザー', avatar: pr.avatar_emoji || '🐱' }
       }))
     }
     setLoading(false)
   }
 
-  async function handleAccept(friendshipId) {
-    await supabase.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId)
-    fetchFriends()
+  async function handleAccept(id) {
+    await supabase.from('friendships').update({ status: 'accepted' }).eq('id', id)
+    fetchAll()
   }
-
-  async function handleReject(friendshipId) {
-    await supabase.from('friendships').delete().eq('id', friendshipId)
-    fetchFriends()
+  async function handleReject(id) {
+    await supabase.from('friendships').delete().eq('id', id)
+    fetchAll()
   }
-
-  async function handleRemoveFriend(friendshipId) {
-    if (!confirm('フレンドを解除しますか？')) return
-    await supabase.from('friendships').delete().eq('id', friendshipId)
+  async function handleDelete() {
+    if (!selectedFriend) return
+    await supabase.from('friendships').delete().eq('id', selectedFriend.id)
     setSelectedFriend(null)
-    fetchFriends()
+    setShowDeleteConfirm(false)
+    fetchAll()
+  }
+
+  async function requestClose(friend) {
+    await supabase.from('friendships')
+      .update({ close_status: 'pending', close_request_by: userId })
+      .eq('id', friend.id)
+    setShowCloseRequest(false)
+    fetchAll()
+  }
+  async function acceptClose(id) {
+    await supabase.from('friendships').update({ close_status: 'accepted', friend_group: 'close' }).eq('id', id)
+    fetchAll()
+  }
+  async function rejectClose(id) {
+    await supabase.from('friendships').update({ close_status: 'none', close_request_by: null }).eq('id', id)
+    fetchAll()
+  }
+  async function cancelClose(friend) {
+    await supabase.from('friendships').update({ close_status: 'none', close_request_by: null, friend_group: 'friends' }).eq('id', friend.id)
+    fetchAll()
   }
 
   async function generateInviteLink() {
     setInviteLoading(true)
-    // 既存の未使用トークンを削除
-    await supabase.from('invite_tokens')
-      .delete()
-      .eq('created_by', userId)
-      .is('used_by', null)
-
-    // 新しいトークン発行
-    const { data } = await supabase.from('invite_tokens')
-      .insert({ created_by: userId })
-      .select()
-      .single()
-
-    if (data) {
-      const link = `${window.location.origin}/invite/${data.token}`
-      setInviteLink(link)
-    }
+    await supabase.from('invite_tokens').delete().eq('created_by', userId).is('used_by', null)
+    const { data } = await supabase.from('invite_tokens').insert({ created_by: userId }).select().single()
+    if (data) setInviteLink(`${window.location.origin}/invite/${data.token}`)
     setInviteLoading(false)
   }
 
@@ -125,252 +145,350 @@ export default function Friends({ session, darkMode }) {
     setTimeout(() => setInviteCopied(false), 2000)
   }
 
+  async function handleInviteInput() {
+    setInviteInputMsg('')
+    const input = inviteInput.trim()
+    if (!input) return
+    // URLからトークン抽出
+    const token = input.includes('/invite/') ? input.split('/invite/')[1] : input
+    const { data: tokenData } = await supabase.from('invite_tokens').select('*').eq('token', token).single()
+    if (!tokenData) { setInviteInputMsg('❌ リンクが無効か期限切れです'); return }
+    if (tokenData.used_by) { setInviteInputMsg('❌ このリンクは使用済みです'); return }
+    if (new Date(tokenData.expires_at) < new Date()) { setInviteInputMsg('❌ リンクの有効期限が切れています'); return }
+    if (tokenData.created_by === userId) { setInviteInputMsg('❌ 自分のリンクは使えません'); return }
+    const { data: existing } = await supabase.from('friendships').select('*')
+      .or(`and(requester_id.eq.${userId},receiver_id.eq.${tokenData.created_by}),and(requester_id.eq.${tokenData.created_by},receiver_id.eq.${userId})`)
+    if (existing && existing.length > 0) { setInviteInputMsg('✅ すでにフレンドです！'); return }
+    await supabase.from('friendships').insert({ requester_id: userId, receiver_id: tokenData.created_by, status: 'pending' })
+    await supabase.from('invite_tokens').update({ used_by: userId, used_at: new Date().toISOString() }).eq('token', token)
+    setInviteInputMsg('🎉 申請を送りました！相手の承認を待ってね')
+    setInviteInput('')
+    fetchAll()
+  }
+
   async function openFriendDetail(friend) {
     setSelectedFriend(friend)
-    // 今月の収支取得
+    setFriendDetail(null)
+    setDetailLoading(true)
     const monthKey = format(new Date(), 'yyyy-MM')
-    const { data: txData } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', friend.friendId)
-      .gte('date', `${monthKey}-01`)
-    if (txData) {
-      const income = txData.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const expense = txData.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-      const saving = txData.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      setFriendStats({ income, expense, saving, balance: income - expense - saving })
+    const isClose = friend.isClose
+
+    if (isClose) {
+      // 親しい人：全部取得
+      const [{ data: txAll }, { data: txMonth }, { data: goals }, { data: challenges }] = await Promise.all([
+        supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(50),
+        supabase.from('transactions').select('*').eq('user_id', friend.friendId).gte('date', `${monthKey}-01`),
+        supabase.from('goals').select('*').eq('user_id', friend.friendId),
+        supabase.from('challenges').select('*').eq('user_id', friend.friendId),
+      ])
+      const income = (txMonth || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+      setFriendDetail({ type: 'close', income, expense, saving, balance: income - expense - saving, txAll: txAll || [], goals: goals || [], challenges: challenges || [] })
+    } else {
+      // 友達：最新5件＋残高
+      const { data: txData } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(5)
+      const { data: allTx } = await supabase.from('transactions').select('amount,type').eq('user_id', friend.friendId)
+      const income = (allTx || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const expense = (allTx || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const saving = (allTx || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+      setFriendDetail({ type: 'friends', balance: income - expense - saving, recentTx: txData || [] })
     }
+
     // コメント取得
-    const { data: commentData } = await supabase
-      .from('friend_comments')
-      .select('*')
+    const { data: commentData } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${friend.friendId}),and(from_user_id.eq.${friend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: false })
-      .limit(20)
-    if (commentData) setComments(commentData)
+      .order('created_at', { ascending: false }).limit(20)
+    setComments(commentData || [])
+    setDetailLoading(false)
   }
 
   async function sendComment(content) {
     if (!content.trim() || !selectedFriend) return
     setSendingComment(true)
-    await supabase.from('friend_comments').insert({
-      from_user_id: userId,
-      to_user_id: selectedFriend.friendId,
-      content,
-    })
+    await supabase.from('friend_comments').insert({ from_user_id: userId, to_user_id: selectedFriend.friendId, content })
     setNewComment('')
-    // コメント再取得
-    const { data } = await supabase
-      .from('friend_comments')
-      .select('*')
+    const { data } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${selectedFriend.friendId}),and(from_user_id.eq.${selectedFriend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: false })
-      .limit(20)
-    if (data) setComments(data)
+      .order('created_at', { ascending: false }).limit(20)
+    setComments(data || [])
     setSendingComment(false)
   }
 
-  async function sendStamp(stamp) {
-    await sendComment(stamp)
-  }
-
-  const sectionStyle = {
-    background: surface, borderRadius: '8px', border: `1px solid ${border}`,
-    marginBottom: '12px', overflow: 'hidden',
-  }
+  const sectionStyle = { background: surface, borderRadius: '8px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }
+  const sectionHeaderStyle = { fontSize: '10px', fontFamily: 'monospace', color: muted, letterSpacing: '0.1em', padding: '12px 16px 8px' }
 
   // フレンド詳細画面
   if (selectedFriend) {
+    const f = selectedFriend
     return (
       <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
-        {/* ヘッダー */}
         <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
-          <button onClick={() => setSelectedFriend(null)} style={{
-            background: 'none', border: 'none', color: '#888', cursor: 'pointer',
-            fontSize: '14px', marginBottom: '8px', padding: 0,
-          }}>← 戻る</button>
+          <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false) }} style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '14px', marginBottom: '8px', padding: 0 }}>← 戻る</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ fontSize: '36px' }}>{selectedFriend.avatar}</div>
-            <div>
-              <div style={{ fontSize: '18px', fontWeight: '700' }}>{selectedFriend.displayName}</div>
-              <div style={{ fontSize: '11px', color: '#888', ...MONO }}>FRIEND</div>
+            <div style={{ fontSize: '36px' }}>{f.avatar}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '18px', fontWeight: '700' }}>{f.displayName}</div>
+              <div style={{ fontSize: '11px', ...MONO, color: f.isClose ? '#f0c27f' : '#888' }}>
+                {f.isClose ? '⭐ 親しい人' : '👥 友達'}
+              </div>
             </div>
           </div>
         </div>
 
         <div style={{ padding: '16px' }}>
-          {/* 今月の収支 */}
-          <div style={sectionStyle}>
-            <div style={{ padding: '12px 16px 8px', fontSize: '10px', ...MONO, color: muted, letterSpacing: '0.1em' }}>
-              {format(new Date(), 'yyyy年M月', { locale: ja })}の収支
+          {/* 親しい人申請バナー */}
+          {f.myCloseStatus === 'pending' && (
+            <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '6px' }}>⏳ 親しい人の承認待ち</div>
+              <div style={{ fontSize: '11px', color: '#888' }}>相手が承認するまで友達として表示されます</div>
+              <button onClick={() => cancelClose(f)} style={{ marginTop: '8px', fontSize: '11px', color: '#888', background: 'none', border: '1px solid #444', borderRadius: '4px', padding: '4px 10px', cursor: 'pointer' }}>申請を取り消す</button>
             </div>
-            {friendStats ? (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1px', background: border }}>
-                {[
-                  { label: '収入', val: friendStats.income, color: '#34d399' },
-                  { label: '支出', val: friendStats.expense, color: '#f87171' },
-                  { label: '貯金', val: friendStats.saving, color: '#60a5fa' },
-                  { label: '手元残高', val: friendStats.balance, color: friendStats.balance >= 0 ? '#34d399' : '#f87171' },
-                ].map(item => (
-                  <div key={item.label} style={{ background: surface, padding: '14px 16px' }}>
-                    <div style={{ fontSize: '10px', color: muted, marginBottom: '4px' }}>{item.label}</div>
-                    <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, ...MONO }}>
-                      ¥{item.val.toLocaleString()}
+          )}
+          {f.theyRequestedClose && (
+            <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '8px' }}>⭐ 「親しい人」の申請が届いてる！</div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={() => acceptClose(f.id)} style={{ flex: 1, padding: '8px', background: '#f0c27f', color: '#1c1816', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer', fontWeight: '700' }}>承認する</button>
+                <button onClick={() => rejectClose(f.id)} style={{ flex: 1, padding: '8px', background: 'none', color: '#888', border: '1px solid #444', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>断る</button>
+              </div>
+            </div>
+          )}
+
+          {/* データ表示 */}
+          {detailLoading ? (
+            <div style={{ textAlign: 'center', padding: '32px', color: muted, fontSize: '13px' }}>読み込み中...</div>
+          ) : friendDetail ? (
+            <>
+              {friendDetail.type === 'close' ? (
+                <>
+                  {/* 収支サマリー */}
+                  <div style={sectionStyle}>
+                    <div style={sectionHeaderStyle}>{format(new Date(), 'yyyy年M月', { locale: ja })}の収支</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1px', background: border }}>
+                      {[
+                        { label: '収入', val: friendDetail.income, color: '#34d399' },
+                        { label: '支出', val: friendDetail.expense, color: '#f87171' },
+                        { label: '貯金', val: friendDetail.saving, color: '#60a5fa' },
+                        { label: '手元残高', val: friendDetail.balance, color: friendDetail.balance >= 0 ? '#34d399' : '#f87171' },
+                      ].map(item => (
+                        <div key={item.label} style={{ background: surface, padding: '14px 16px' }}>
+                          <div style={{ fontSize: '10px', color: muted, marginBottom: '4px', ...MONO }}>{item.label}</div>
+                          <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
-            )}
-          </div>
+                  {/* 明細 */}
+                  <div style={sectionStyle}>
+                    <div style={sectionHeaderStyle}>最近の取引</div>
+                    {friendDetail.txAll.slice(0, 10).map(t => (
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 16px', borderTop: `1px solid ${border}`, fontSize: '13px' }}>
+                        <div>
+                          <div style={{ color: ink }}>{t.memo || t.category}</div>
+                          <div style={{ fontSize: '10px', color: muted }}>{t.date} · {t.category}</div>
+                        </div>
+                        <div style={{ ...MONO, fontWeight: '700', color: t.type === 'income' ? '#34d399' : '#f87171' }}>
+                          {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {/* 目標 */}
+                  {friendDetail.goals.length > 0 && (
+                    <div style={sectionStyle}>
+                      <div style={sectionHeaderStyle}>貯金目標</div>
+                      {friendDetail.goals.map(g => (
+                        <div key={g.id} style={{ padding: '10px 16px', borderTop: `1px solid ${border}` }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                            <div style={{ fontSize: '13px', color: ink }}>{g.label}</div>
+                            <div style={{ fontSize: '12px', color: muted, ...MONO }}>¥{(g.current_amount || 0).toLocaleString()} / ¥{g.target_amount.toLocaleString()}</div>
+                          </div>
+                          <div style={{ background: border, borderRadius: '4px', height: '4px' }}>
+                            <div style={{ background: '#60a5fa', borderRadius: '4px', height: '4px', width: `${Math.min(100, ((g.current_amount || 0) / g.target_amount) * 100)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* チャレンジ */}
+                  {friendDetail.challenges.length > 0 && (
+                    <div style={sectionStyle}>
+                      <div style={sectionHeaderStyle}>チャレンジ</div>
+                      {friendDetail.challenges.map(c => (
+                        <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 16px', borderTop: `1px solid ${border}` }}>
+                          <div style={{ fontSize: '16px' }}>{c.done ? '✅' : '⬜'}</div>
+                          <div style={{ fontSize: '13px', color: c.done ? muted : ink, textDecoration: c.done ? 'line-through' : 'none' }}>{c.label}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                // 友達：最新5件＋残高
+                <>
+                  <div style={sectionStyle}>
+                    <div style={sectionHeaderStyle}>手元残高</div>
+                    <div style={{ padding: '16px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '28px', fontWeight: '700', color: friendDetail.balance >= 0 ? '#34d399' : '#f87171', ...MONO }}>
+                        ¥{friendDetail.balance.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={sectionStyle}>
+                    <div style={sectionHeaderStyle}>最新5件の取引</div>
+                    {friendDetail.recentTx.length === 0 ? (
+                      <div style={{ padding: '16px', textAlign: 'center', color: muted, fontSize: '13px' }}>取引なし</div>
+                    ) : friendDetail.recentTx.map(t => (
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 16px', borderTop: `1px solid ${border}`, fontSize: '13px' }}>
+                        <div>
+                          <div style={{ color: ink }}>{t.memo || t.category}</div>
+                          <div style={{ fontSize: '10px', color: muted }}>{t.date} · {t.category}</div>
+                        </div>
+                        <div style={{ ...MONO, fontWeight: '700', color: t.type === 'income' ? '#34d399' : '#f87171' }}>
+                          {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {/* 親しい人申請ボタン */}
+                  {f.myCloseStatus === 'none' && !f.theyRequestedClose && (
+                    <button onClick={() => setShowCloseRequest(true)} style={{ width: '100%', padding: '12px', background: 'none', border: '1px solid #f0c27f', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: '#f0c27f', marginBottom: '12px' }}>
+                      ⭐ 親しい人として申請する
+                    </button>
+                  )}
+                  {showCloseRequest && (
+                    <div style={{ background: surface2, border: `1px solid ${border}`, borderRadius: '8px', padding: '16px', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '13px', color: ink, marginBottom: '8px' }}>「親しい人」にすると相手の明細・目標も見れるよ。相手も承認が必要です。</div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button onClick={() => requestClose(f)} style={{ flex: 1, padding: '10px', background: '#f0c27f', color: '#1c1816', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer', fontWeight: '700' }}>申請する</button>
+                        <button onClick={() => setShowCloseRequest(false)} style={{ flex: 1, padding: '10px', background: 'none', color: muted, border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>キャンセル</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : null}
 
           {/* コメント */}
           <div style={sectionStyle}>
-            <div style={{ padding: '12px 16px 8px', fontSize: '10px', ...MONO, color: muted, letterSpacing: '0.1em' }}>
-              コメント
-            </div>
-            {/* スタンプ */}
+            <div style={sectionHeaderStyle}>コメント</div>
             <div style={{ padding: '8px 16px', display: 'flex', gap: '6px', flexWrap: 'wrap', borderBottom: `1px solid ${border}` }}>
               {STAMPS.map(s => (
-                <button key={s} onClick={() => sendStamp(s)} style={{
-                  background: 'none', border: `1px solid ${border}`, borderRadius: '20px',
-                  padding: '4px 8px', fontSize: '18px', cursor: 'pointer',
-                }}>{s}</button>
+                <button key={s} onClick={() => sendComment(s)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '20px', padding: '4px 8px', fontSize: '18px', cursor: 'pointer' }}>{s}</button>
               ))}
             </div>
-            {/* コメント一覧 */}
-            <div style={{ maxHeight: '200px', overflowY: 'auto', padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ maxHeight: '180px', overflowY: 'auto', padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {comments.length === 0 ? (
                 <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '12px' }}>まだコメントがないよ！</div>
               ) : comments.map(c => (
-                <div key={c.id} style={{
-                  display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row',
-                  gap: '8px', alignItems: 'flex-end',
-                }}>
-                  <div style={{
-                    background: c.from_user_id === userId ? '#1c1816' : surface2,
-                    color: c.from_user_id === userId ? '#faf8f5' : ink,
-                    padding: '8px 12px', borderRadius: '16px',
-                    fontSize: '14px', maxWidth: '70%',
-                  }}>{c.content}</div>
-                  <div style={{ fontSize: '10px', color: muted }}>
-                    {format(new Date(c.created_at), 'M/d HH:mm')}
-                  </div>
+                <div key={c.id} style={{ display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row', gap: '8px', alignItems: 'flex-end' }}>
+                  <div style={{ background: c.from_user_id === userId ? '#1c1816' : surface2, color: c.from_user_id === userId ? '#faf8f5' : ink, padding: '8px 12px', borderRadius: '16px', fontSize: '14px', maxWidth: '70%' }}>{c.content}</div>
+                  <div style={{ fontSize: '10px', color: muted }}>{format(new Date(c.created_at), 'M/d HH:mm')}</div>
                 </div>
               ))}
             </div>
-            {/* コメント入力 */}
             <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px' }}>
-              <input
-                value={newComment}
-                onChange={e => setNewComment(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendComment(newComment)}
-                placeholder="コメントを送る..."
-                style={{
-                  flex: 1, padding: '8px 12px', border: `1px solid ${border}`,
-                  borderRadius: '20px', fontSize: '13px', background: surface2,
-                  outline: 'none', color: ink,
-                }}
-              />
-              <button onClick={() => sendComment(newComment)} disabled={sendingComment || !newComment.trim()} style={{
-                background: '#1c1816', color: '#fff', border: 'none',
-                borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer',
-              }}>送信</button>
+              <input value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendComment(newComment)} placeholder="コメントを送る..." style={{ flex: 1, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
+              <button onClick={() => sendComment(newComment)} disabled={sendingComment || !newComment.trim()} style={{ background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer' }}>送信</button>
             </div>
           </div>
 
-          {/* フレンド解除 */}
-          <button onClick={() => handleRemoveFriend(selectedFriend.id)} style={{
-            width: '100%', padding: '12px', background: 'none',
-            border: `1px solid ${border}`, borderRadius: '8px',
-            fontSize: '13px', cursor: 'pointer', color: muted,
-          }}>
-            フレンドを解除する
-          </button>
+          {/* フレンド削除 */}
+          {!showDeleteConfirm ? (
+            <button onClick={() => setShowDeleteConfirm(true)} style={{ width: '100%', padding: '12px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: muted }}>フレンドを削除する</button>
+          ) : (
+            <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '8px', padding: '16px' }}>
+              <div style={{ fontSize: '14px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当に削除しますか？</div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={handleDelete} style={{ flex: 1, padding: '10px', background: '#c8553d', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer' }}>削除する</button>
+                <button onClick={() => setShowDeleteConfirm(false)} style={{ flex: 1, padding: '10px', background: '#f5f2ee', color: '#888', border: 'none', borderRadius: '4px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     )
   }
 
+  // フレンド一覧
+  const closeFriends = friends.filter(f => f.isClose)
+  const normalFriends = friends.filter(f => !f.isClose)
+
   return (
     <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
-      {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
         <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>FRIENDS</div>
         <div style={{ fontSize: '18px', fontWeight: '700' }}>フレンド</div>
       </div>
 
-      {/* タブ */}
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {[{ key: 'friends', label: 'フレンド一覧' }, { key: 'invite', label: '招待する' }].map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)} style={{
-            flex: 1, padding: '12px', border: 'none', cursor: 'pointer',
-            background: 'none', fontSize: '13px', fontWeight: tab === t.key ? '700' : '400',
-            color: tab === t.key ? ink : muted,
-            borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent',
-          }}>{t.label}</button>
+          <button key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, padding: '12px', border: 'none', cursor: 'pointer', background: 'none', fontSize: '13px', fontWeight: tab === t.key ? '700' : '400', color: tab === t.key ? ink : muted, borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent' }}>{t.label}</button>
         ))}
       </div>
 
       <div style={{ padding: '16px' }}>
         {tab === 'friends' && (
           <>
-            {/* 承認待ち */}
+            {/* フレンド申請受信 */}
             {pendingReceived.length > 0 && (
               <div style={sectionStyle}>
-                <div style={{ padding: '12px 16px 8px', fontSize: '10px', ...MONO, color: '#f87171', letterSpacing: '0.1em' }}>
-                  フレンド申請 ({pendingReceived.length})
-                </div>
+                <div style={{ ...sectionHeaderStyle, color: '#f87171' }}>フレンド申請 ({pendingReceived.length})</div>
                 {pendingReceived.map(p => (
-                  <div key={p.id} style={{
-                    display: 'flex', alignItems: 'center', gap: '12px',
-                    padding: '12px 16px', borderTop: `1px solid ${border}`,
-                  }}>
+                  <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: `1px solid ${border}` }}>
                     <div style={{ fontSize: '28px' }}>{p.avatar}</div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{p.displayName}</div>
-                      <div style={{ fontSize: '11px', color: muted }}>フレンド申請が届いています</div>
+                      <div style={{ fontSize: '11px', color: muted }}>フレンド申請が届いてるよ</div>
                     </div>
                     <div style={{ display: 'flex', gap: '6px' }}>
-                      <button onClick={() => handleAccept(p.id)} style={{
-                        background: '#1c1816', color: '#fff', border: 'none',
-                        borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer',
-                      }}>承認</button>
-                      <button onClick={() => handleReject(p.id)} style={{
-                        background: 'none', border: `1px solid ${border}`, color: muted,
-                        borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer',
-                      }}>拒否</button>
+                      <button onClick={() => handleAccept(p.id)} style={{ background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }}>承認</button>
+                      <button onClick={() => handleReject(p.id)} style={{ background: 'none', border: `1px solid ${border}`, color: muted, borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }}>拒否</button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* フレンド一覧 */}
-            <div style={sectionStyle}>
-              <div style={{ padding: '12px 16px 8px', fontSize: '10px', ...MONO, color: muted, letterSpacing: '0.1em' }}>
-                フレンド ({friends.length})
+            {/* 親しい人 */}
+            {closeFriends.length > 0 && (
+              <div style={sectionStyle}>
+                <div style={{ ...sectionHeaderStyle, color: '#f0c27f' }}>⭐ 親しい人 ({closeFriends.length})</div>
+                {closeFriends.map(f => (
+                  <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: `1px solid ${border}`, background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
+                    <div style={{ fontSize: '28px' }}>{f.avatar}</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
+                      <div style={{ fontSize: '11px', color: muted }}>収支・明細・目標を見れる →</div>
+                    </div>
+                  </button>
+                ))}
               </div>
+            )}
+
+            {/* 友達 */}
+            <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}>👥 友達 ({normalFriends.length})</div>
               {loading ? (
                 <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
-              ) : friends.length === 0 ? (
+              ) : normalFriends.length === 0 && closeFriends.length === 0 ? (
                 <div style={{ padding: '24px 16px', textAlign: 'center' }}>
                   <div style={{ fontSize: '32px', marginBottom: '8px' }}>👥</div>
                   <div style={{ fontSize: '13px', color: muted }}>まだフレンドがいないよ！</div>
                   <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>「招待する」タブから友達を招待しよう</div>
                 </div>
-              ) : friends.map(f => (
-                <button key={f.id} onClick={() => openFriendDetail(f)} style={{
-                  width: '100%', display: 'flex', alignItems: 'center', gap: '12px',
-                  padding: '12px 16px', borderTop: `1px solid ${border}`,
-                  background: 'none', border: 'none', borderTop: `1px solid ${border}`,
-                  cursor: 'pointer', textAlign: 'left',
-                }}>
+              ) : normalFriends.length === 0 ? (
+                <div style={{ padding: '16px', textAlign: 'center', color: muted, fontSize: '13px' }}>友達カテゴリのフレンドはいないよ</div>
+              ) : normalFriends.map(f => (
+                <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: `1px solid ${border}`, background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
                   <div style={{ fontSize: '28px' }}>{f.avatar}</div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
-                    <div style={{ fontSize: '11px', color: muted }}>タップして収支を見る →</div>
+                    <div style={{ fontSize: '11px', color: f.myCloseStatus === 'pending' ? '#f0c27f' : muted }}>
+                      {f.myCloseStatus === 'pending' ? '⏳ 親しい人の承認待ち' : '残高・最新5件を見れる →'}
+                    </div>
                   </div>
                 </button>
               ))}
@@ -379,50 +497,42 @@ export default function Friends({ session, darkMode }) {
         )}
 
         {tab === 'invite' && (
-          <div style={sectionStyle}>
-            <div style={{ padding: '20px 16px' }}>
-              <div style={{ fontSize: '32px', textAlign: 'center', marginBottom: '12px' }}>🔗</div>
-              <div style={{ fontSize: '15px', fontWeight: '700', color: ink, textAlign: 'center', marginBottom: '6px' }}>
-                招待リンクを発行する
+          <>
+            {/* リンク入力して申請 */}
+            <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}>招待リンクを入力して申請</div>
+              <div style={{ padding: '0 16px 16px' }}>
+                <div style={{ fontSize: '12px', color: muted, marginBottom: '10px' }}>友達から受け取ったリンクを貼り付けてね</div>
+                <input value={inviteInput} onChange={e => setInviteInput(e.target.value)} placeholder="https://... または トークンを貼り付け"
+                  style={{ width: '100%', padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '13px', background: surface2, outline: 'none', color: ink, marginBottom: '8px', boxSizing: 'border-box' }} />
+                {inviteInputMsg && (
+                  <div style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '4px', marginBottom: '8px', background: inviteInputMsg.includes('🎉') ? '#f2f9f5' : '#fdf5f3', color: inviteInputMsg.includes('🎉') ? '#2d6a4f' : '#c8553d' }}>{inviteInputMsg}</div>
+                )}
+                <button onClick={handleInviteInput} style={{ width: '100%', padding: '10px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '14px', cursor: 'pointer' }}>申請する</button>
               </div>
-              <div style={{ fontSize: '12px', color: muted, textAlign: 'center', marginBottom: '20px', lineHeight: '1.6' }}>
-                リンクは1回使い切り・24時間で期限切れ{'\n'}
-                LINEなどで直接友達に送ってね
-              </div>
-
-              {!inviteLink ? (
-                <button onClick={generateInviteLink} disabled={inviteLoading} style={{
-                  width: '100%', padding: '13px', background: '#1c1816', color: '#fff',
-                  border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer',
-                }}>
-                  {inviteLoading ? '発行中...' : '招待リンクを発行する'}
-                </button>
-              ) : (
-                <div>
-                  <div style={{
-                    background: surface2, border: `1px solid ${border}`, borderRadius: '6px',
-                    padding: '12px', fontSize: '11px', color: muted, wordBreak: 'break-all',
-                    marginBottom: '10px', ...MONO,
-                  }}>{inviteLink}</div>
-                  <button onClick={copyLink} style={{
-                    width: '100%', padding: '13px',
-                    background: inviteCopied ? '#2d6a4f' : '#1c1816',
-                    color: '#fff', border: 'none', borderRadius: '8px',
-                    fontSize: '14px', cursor: 'pointer', marginBottom: '8px',
-                  }}>
-                    {inviteCopied ? '✅ コピーしました！' : 'リンクをコピーする'}
-                  </button>
-                  <button onClick={() => setInviteLink('')} style={{
-                    width: '100%', padding: '10px', background: 'none',
-                    border: `1px solid ${border}`, borderRadius: '8px',
-                    fontSize: '13px', cursor: 'pointer', color: muted,
-                  }}>
-                    新しいリンクを発行し直す
-                  </button>
-                </div>
-              )}
             </div>
-          </div>
+
+            {/* リンク発行 */}
+            <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}>自分の招待リンクを発行</div>
+              <div style={{ padding: '0 16px 16px' }}>
+                <div style={{ fontSize: '12px', color: muted, marginBottom: '12px' }}>リンクは1回使い切り・24時間有効。LINEなどで直接送ってね</div>
+                {!inviteLink ? (
+                  <button onClick={generateInviteLink} disabled={inviteLoading} style={{ width: '100%', padding: '12px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}>
+                    {inviteLoading ? '発行中...' : '招待リンクを発行する'}
+                  </button>
+                ) : (
+                  <>
+                    <div style={{ background: surface2, border: `1px solid ${border}`, borderRadius: '6px', padding: '12px', fontSize: '11px', color: muted, wordBreak: 'break-all', marginBottom: '10px', ...MONO }}>{inviteLink}</div>
+                    <button onClick={copyLink} style={{ width: '100%', padding: '12px', background: inviteCopied ? '#2d6a4f' : '#1c1816', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', marginBottom: '8px' }}>
+                      {inviteCopied ? '✅ コピーしました！' : 'リンクをコピーする'}
+                    </button>
+                    <button onClick={() => setInviteLink('')} style={{ width: '100%', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: muted }}>新しいリンクを発行し直す</button>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>
