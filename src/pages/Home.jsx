@@ -47,12 +47,12 @@ export default function Home({ session, darkMode }) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
       // 今月支払い予定（先月以前に使ったクレカで今月請求）
       setNextMonthCredits(txData.filter(t =>
-        (t.is_credit || t.type === 'deferred') &&
+        (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
         t.billing_month === monthKey
       ))
       // 来月請求予定（今月使ったクレカ）
       setThisMonthCredits(txData.filter(t =>
-        (t.is_credit || t.type === 'deferred') &&
+        (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
         t.date?.startsWith(monthKey)
       ))
     }
@@ -112,7 +112,7 @@ export default function Home({ session, darkMode }) {
         const prev = data.filter(t => t.date?.startsWith(prevMonthKey))
         const pi = prev.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
         const pe = prev.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-        const pc = data.filter(t => (t.is_credit || t.type === 'deferred') && t.billing_month === prevMonthKey).reduce((s, t) => s + t.amount, 0)
+        const pc = data.filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.billing_month === prevMonthKey).reduce((s, t) => s + t.amount, 0)
         const ps = prev.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
         setPrevBalance(pi - pe - pc - ps)
       })
