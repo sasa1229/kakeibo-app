@@ -26,6 +26,7 @@ export default function Friends({ session, darkMode }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showCloseRequest, setShowCloseRequest] = useState(false)
   const commentEndRef = useRef(null)
+  const inputRef = useRef(null)
   const [pressedBtn, setPressedBtn] = useState('')
 
   const btnPress = (key) => { setPressedBtn(key); setTimeout(() => setPressedBtn(''), 150) }
@@ -208,7 +209,7 @@ export default function Friends({ session, darkMode }) {
     // コメント取得
     const { data: commentData } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${friend.friendId}),and(from_user_id.eq.${friend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: true }).limit(20)
+      .order('created_at', { ascending: true }).limit(100)
     setComments(commentData || [])
     setDetailLoading(false)
   }
@@ -220,9 +221,10 @@ export default function Friends({ session, darkMode }) {
     setNewComment('')
     const { data } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${selectedFriend.friendId}),and(from_user_id.eq.${selectedFriend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: true }).limit(20)
+      .order('created_at', { ascending: true }).limit(100)
     setComments(data || [])
     setSendingComment(false)
+    if (inputRef.current) inputRef.current.focus()
   }
 
   const sectionStyle = { background: surface, borderRadius: '8px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }
@@ -401,7 +403,7 @@ export default function Friends({ session, darkMode }) {
               <div ref={commentEndRef} />
             </div>
             <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px' }}>
-              <input value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendComment(newComment)} placeholder="コメントを送る..." style={{ flex: 1, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
+              <input ref={inputRef} value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && newComment.trim()) { e.preventDefault(); sendComment(newComment) } }} placeholder="コメントを送る..." style={{ flex: 1, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
               <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer' })}>送信</button>
             </div>
           </div>
