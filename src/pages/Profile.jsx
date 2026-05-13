@@ -18,6 +18,11 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [loading, setLoading] = useState(true)
   const [avatar, setAvatar] = useState('🐱')
   const [displayName, setDisplayName] = useState('')
+  // フレンド関連
+  const [friends, setFriends] = useState([])
+  const [selectedFriend, setSelectedFriend] = useState(null)
+  const [friendStats, setFriendStats] = useState(null)
+  const [friendModalLoading, setFriendModalLoading] = useState(false)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -56,7 +61,48 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const inputBg = dm ? '#1c2030' : '#faf8f5'
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { fetchAll(); fetchFriends() }, [])
+
+  async function fetchFriends() {
+    const userId = user.id
+    const { data: accepted } = await supabase
+      .from('friendships')
+      .select('*')
+      .eq('status', 'accepted')
+      .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
+    if (!accepted) return
+    const friendIds = accepted.map(f => f.requester_id === userId ? f.receiver_id : f.requester_id)
+    if (friendIds.length === 0) return
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id, display_name, avatar_emoji')
+      .in('id', friendIds)
+    setFriends(accepted.map(f => {
+      const fid = f.requester_id === userId ? f.receiver_id : f.requester_id
+      const p = profiles?.find(p => p.id === fid) || {}
+      return { ...f, friendId: fid, displayName: p.display_name || 'ユーザー', avatar: p.avatar_emoji || '🐱' }
+    }))
+  }
+
+  async function openFriendStats(friend) {
+    setSelectedFriend(friend)
+    setFriendStats(null)
+    setFriendModalLoading(true)
+    const monthKey = new Date().toISOString().slice(0, 7)
+    const { data: txData } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', friend.friendId)
+      .gte('date', `${monthKey}-01`)
+    if (txData) {
+      const income = txData.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const expense = txData.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const saving = txData.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+      setFriendStats({ income, expense, saving, balance: income - expense - saving })
+    }
+    setFriendModalLoading(false)
+  }
+
 
   async function fetchAll() {
     setLoading(true)
@@ -573,6 +619,101 @@ const unitStyle = {
             </div>
           )}
         </div>
+
+        {/* フレンド */}
+        <div style={sectionStyle}>
+          <div style={sectionHeaderStyle}>FRIENDS</div>
+          {friends.length === 0 ? (
+            <div style={{ padding: '16px', textAlign: 'center' }}>
+              <div style={{ fontSize: '24px', marginBottom: '6px' }}>👥</div>
+              <div style={{ fontSize: '12px', color: muted }}>フレンドがいないよ</div>
+              <button onClick={() => window.location.href = '/friends'} style={{
+                marginTop: '10px', padding: '6px 16px', background: 'none',
+                border: `1px solid ${border}`, borderRadius: '4px',
+                fontSize: '12px', cursor: 'pointer', color: ink2,
+              }}>招待する</button>
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: '12px', padding: '12px 16px', flexWrap: 'wrap' }}>
+                {friends.map(f => (
+                  <button key={f.id} onClick={() => openFriendStats(f)} style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px',
+                    background: 'none', border: 'none', cursor: 'pointer', padding: '4px',
+                  }}>
+                    <div style={{
+                      width: '48px', height: '48px', borderRadius: '50%',
+                      background: surface2, border: `1px solid ${border}`,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px',
+                    }}>{f.avatar}</div>
+                    <div style={{ fontSize: '10px', color: ink2, maxWidth: '56px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.displayName}</div>
+                  </button>
+                ))}
+              </div>
+              <div style={{ padding: '0 16px 12px' }}>
+                <button onClick={() => window.location.href = '/friends'} style={{
+                  width: '100%', padding: '8px', background: 'none',
+                  border: `1px solid ${border}`, borderRadius: '4px',
+                  fontSize: '12px', cursor: 'pointer', color: muted,
+                }}>フレンド管理 →</button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* フレンド収支モーダル */}
+        {selectedFriend && (
+          <div style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+            display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+            zIndex: 200,
+          }} onClick={() => setSelectedFriend(null)}>
+            <div onClick={e => e.stopPropagation()} style={{
+              background: surface, borderRadius: '16px 16px 0 0',
+              padding: '20px', width: '100%', maxWidth: '480px',
+              maxHeight: '80vh', overflowY: 'auto',
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ fontSize: '32px' }}>{selectedFriend.avatar}</div>
+                  <div>
+                    <div style={{ fontSize: '16px', fontWeight: '700', color: ink }}>{selectedFriend.displayName}</div>
+                    <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace' }}>
+                      {new Date().getFullYear()}年{new Date().getMonth()+1}月の収支
+                    </div>
+                  </div>
+                </div>
+                <button onClick={() => setSelectedFriend(null)} style={{
+                  background: 'none', border: 'none', color: muted, fontSize: '20px', cursor: 'pointer',
+                }}>×</button>
+              </div>
+              {friendModalLoading ? (
+                <div style={{ textAlign: 'center', padding: '24px', color: muted, fontSize: '13px' }}>読み込み中...</div>
+              ) : friendStats ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  {[
+                    { label: '収入', val: friendStats.income, color: '#34d399' },
+                    { label: '支出', val: friendStats.expense, color: '#f87171' },
+                    { label: '貯金', val: friendStats.saving, color: '#60a5fa' },
+                    { label: '手元残高', val: friendStats.balance, color: friendStats.balance >= 0 ? '#34d399' : '#f87171' },
+                  ].map(item => (
+                    <div key={item.label} style={{
+                      background: surface2, borderRadius: '8px', padding: '14px 16px',
+                      border: `1px solid ${border}`,
+                    }}>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '4px', fontFamily: 'monospace' }}>{item.label}</div>
+                      <div style={{ fontSize: '18px', fontWeight: '700', color: item.color, fontFamily: 'monospace' }}>
+                        ¥{item.val.toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ textAlign: 'center', padding: '24px', color: muted, fontSize: '13px' }}>データなし</div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* データ */}
         <div style={sectionStyle}>

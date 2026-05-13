@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -6,6 +7,7 @@ import { ja } from 'date-fns/locale'
 const MONO = { fontFamily: 'monospace' }
 
 export default function List({ session, darkMode }) {
+  const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -76,7 +78,19 @@ export default function List({ session, darkMode }) {
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
-        <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>TRANSACTIONS</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+          <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888' }}>TRANSACTIONS</div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button onClick={() => navigate('/calendar')} style={{
+              background: '#2a2725', border: 'none', color: '#aaa', cursor: 'pointer',
+              fontSize: '10px', ...MONO, padding: '4px 10px', borderRadius: '4px', letterSpacing: '0.05em',
+            }}>CALENDAR</button>
+            <button onClick={() => navigate('/analysis')} style={{
+              background: '#2a2725', border: 'none', color: '#aaa', cursor: 'pointer',
+              fontSize: '10px', ...MONO, padding: '4px 10px', borderRadius: '4px', letterSpacing: '0.05em',
+            }}>ANALYSIS</button>
+          </div>
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontSize: '18px', fontWeight: '700' }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
           <div style={{ display: 'flex', gap: '8px' }}>
