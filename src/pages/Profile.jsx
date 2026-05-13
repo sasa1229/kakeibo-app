@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -14,6 +15,7 @@ const AVATAR_EMOJIS = [
 ]
 
 export default function Profile({ session, darkMode, toggleDarkMode }) {
+  const navigate = useNavigate()
   const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
   const [loading, setLoading] = useState(true)
   const [avatar, setAvatar] = useState('🐱')
@@ -45,6 +47,8 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [settingSaving, setSettingSaving] = useState(false)
   const [settingMessage, setSettingMessage] = useState('')
   const [savingRateGoal, setSavingRateGoal] = useState(30)
+  const [showCreditInfo, setShowCreditInfo] = useState(true)
+  const [carryoverEnabled, setCarryoverEnabled] = useState(false)
 
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
@@ -133,7 +137,9 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       if (profileData.savings_goal) setSavingsGoal(profileData.savings_goal)
       if (profileData.job_title) setJobTitle(profileData.job_title)
       if (profileData.company) setCompany(profileData.company)
-    if (profileData.saving_rate_goal) setSavingRateGoal(profileData.saving_rate_goal)
+      if (profileData.saving_rate_goal) setSavingRateGoal(profileData.saving_rate_goal)
+      if (profileData.show_credit_info !== undefined) setShowCreditInfo(profileData.show_credit_info !== false)
+      if (profileData.carryover_enabled !== undefined) setCarryoverEnabled(!!profileData.carryover_enabled)
     }
     setLoading(false)
   }
@@ -147,8 +153,8 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       salary_amount: parseInt(salaryAmount) || 0,
       savings_goal: parseInt(savingsGoal) || 0,
       saving_rate_goal: parseInt(savingRateGoal) || 30,
-      job_title: jobTitle,
-      company,
+      show_credit_info: showCreditInfo,
+      carryover_enabled: carryoverEnabled,
     }, { onConflict: 'id' })
     if (error) {
       setSettingMessage('保存に失敗しました')
@@ -442,11 +448,42 @@ const unitStyle = {
                         if (num >= 1 && num <= 31) setCreditPayday(num)
                       }}
                       onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }}
-                      style={numInputStyle}
+                      style={{ ...numInputStyle, opacity: showCreditInfo ? 1 : 0.4 }}
+                      disabled={!showCreditInfo}
                     />
                     <span style={unitStyle}>日</span>
                   </div>
                 </div>
+              </div>
+
+              {/* クレカ使用設定 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
+                <div>
+                  <div style={{ fontSize: '13px', color: ink }}>クレジットカードを使う</div>
+                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
+                </div>
+                <button onClick={() => setShowCreditInfo(v => !v)} style={{
+                  width: '48px', height: '26px', borderRadius: '13px',
+                  background: showCreditInfo ? '#2d6a4f' : '#e8e2da',
+                  border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,
+                }}>
+                  <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: showCreditInfo ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+                </button>
+              </div>
+
+              {/* 前月繰越設定 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
+                <div>
+                  <div style={{ fontSize: '13px', color: ink }}>前月残高を繰り越す</div>
+                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>ONにすると前月の残高をホームに表示</div>
+                </div>
+                <button onClick={() => setCarryoverEnabled(v => !v)} style={{
+                  width: '48px', height: '26px', borderRadius: '13px',
+                  background: carryoverEnabled ? '#2d6a4f' : '#e8e2da',
+                  border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,
+                }}>
+                  <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: carryoverEnabled ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+                </button>
               </div>
             </div>
 
@@ -513,29 +550,6 @@ const unitStyle = {
                 </div>
               </div>
             </div>
-          {/* 勤務先・職種 */}
-          <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
-            <div style={{ fontSize: '13px', color: ink, fontWeight: '600', marginBottom: '12px' }}>💼 勤務先情報（任意）</div>
-            <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>職種・役職</div>
-              <input
-                type="text" value={jobTitle}
-                onChange={e => setJobTitle(e.target.value)}
-                placeholder="例：システムエンジニア"
-                style={inputStyle}
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>勤務先</div>
-              <input
-                type="text" value={company}
-                onChange={e => setCompany(e.target.value)}
-                placeholder="例：スカイ"
-                style={inputStyle}
-              />
-            </div>
-          </div>
-
           {/* 保存ボタン */}
           <div style={{ padding: '14px 16px' }}>
             {settingMessage && (
@@ -556,7 +570,7 @@ const unitStyle = {
         {/* 表示設定（ダークモード） */}
         <div style={sectionStyle}>
           <div style={sectionHeaderStyle}>DISPLAY</div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }}>
             <div>
               <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
               <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
@@ -577,6 +591,32 @@ const unitStyle = {
                 boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
               }} />
             </button>
+          </div>
+
+          {/* ナビスタイル切り替え（スマホのみ） */}
+          <div style={{ padding: '13px 16px' }}>
+            <div style={{ fontSize: '14px', color: ink, marginBottom: '8px' }}>ナビゲーション（スマホ）</div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {[
+                { key: 'bottom', label: '⬇️ 下バー' },
+                { key: 'side', label: '◀️ 左バー' },
+              ].map(opt => {
+                const current = localStorage.getItem('navStyle') || 'bottom'
+                const active = current === opt.key
+                return (
+                  <button key={opt.key} onClick={() => {
+                    localStorage.setItem('navStyle', opt.key)
+                    window.dispatchEvent(new Event('navStyleChange'))
+                  }} style={{
+                    flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px', cursor: 'pointer',
+                    border: `1px solid ${active ? ink : border}`,
+                    background: active ? ink : surface,
+                    color: active ? (dm ? '#0d0f14' : '#fff') : muted,
+                    fontWeight: active ? '700' : '400',
+                  }}>{opt.label}</button>
+                )
+              })}
+            </div>
           </div>
         </div>
 
@@ -650,7 +690,7 @@ const unitStyle = {
             <div style={{ padding: '16px', textAlign: 'center' }}>
               <div style={{ fontSize: '24px', marginBottom: '6px' }}>👥</div>
               <div style={{ fontSize: '12px', color: muted }}>フレンドがいないよ</div>
-              <button onClick={() => window.location.href = '/friends'} style={{
+              <button onClick={() => navigate('/friends')} style={{
                 marginTop: '10px', padding: '6px 16px', background: 'none',
                 border: `1px solid ${border}`, borderRadius: '4px',
                 fontSize: '12px', cursor: 'pointer', color: ink2,
@@ -660,7 +700,7 @@ const unitStyle = {
             <>
               <div style={{ display: 'flex', gap: '12px', padding: '12px 16px', flexWrap: 'wrap' }}>
                 {friends.map(f => (
-                  <button key={f.id} onClick={() => openFriendStats(f)} style={{
+                  <button key={f.id} onClick={() => navigate('/friends')} style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px',
                     background: 'none', border: 'none', cursor: 'pointer', padding: '4px',
                   }}>
@@ -674,7 +714,7 @@ const unitStyle = {
                 ))}
               </div>
               <div style={{ padding: '0 16px 12px' }}>
-                <button onClick={() => window.location.href = '/friends'} style={{
+                <button onClick={() => navigate('/friends')} style={{
                   width: '100%', padding: '8px', background: 'none',
                   border: `1px solid ${border}`, borderRadius: '4px',
                   fontSize: '12px', cursor: 'pointer', color: muted,

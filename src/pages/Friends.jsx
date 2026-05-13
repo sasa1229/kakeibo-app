@@ -98,37 +98,37 @@ export default function Friends({ session, darkMode }) {
 
   async function handleAccept(id) {
     await supabase.from('friendships').update({ status: 'accepted' }).eq('id', id)
-    fetchAll()
+    await fetchAll()
   }
   async function handleReject(id) {
     await supabase.from('friendships').delete().eq('id', id)
-    fetchAll()
+    await fetchAll()
   }
   async function handleDelete() {
     if (!selectedFriend) return
     await supabase.from('friendships').delete().eq('id', selectedFriend.id)
     setSelectedFriend(null)
     setShowDeleteConfirm(false)
-    fetchAll()
+    await fetchAll()
   }
   async function requestClose(friend) {
     await supabase.from('friendships')
       .update({ close_status: 'pending', close_request_by: userId })
       .eq('id', friend.id)
     setShowCloseRequest(false)
-    fetchAll()
+    await fetchAll()
   }
   async function acceptClose(id) {
     await supabase.from('friendships').update({ close_status: 'accepted', friend_group: 'close' }).eq('id', id)
-    fetchAll()
+    await fetchAll()
   }
   async function rejectClose(id) {
     await supabase.from('friendships').update({ close_status: 'none', close_request_by: null }).eq('id', id)
-    fetchAll()
+    await fetchAll()
   }
   async function cancelClose(friend) {
     await supabase.from('friendships').update({ close_status: 'none', close_request_by: null, friend_group: 'friends' }).eq('id', friend.id)
-    fetchAll()
+    await fetchAll()
   }
 
   async function generateInviteLink() {

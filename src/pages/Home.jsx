@@ -12,7 +12,7 @@ export default function Home({ session, darkMode }) {
   const [transactions, setTransactions] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
-  const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0 })
+  const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
 
   const [showQuickInput, setShowQuickInput] = useState(false)
@@ -40,7 +40,7 @@ export default function Home({ session, darkMode }) {
     const [{ data: txData }, { data: catData }, { data: profileData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
-      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount').eq('id', session.user.id).single(),
+      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled').eq('id', session.user.id).single(),
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
@@ -90,6 +90,26 @@ export default function Home({ session, darkMode }) {
 
   const daysToPayday = getDaysTo(profile.payday || 25)
   const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
+  const showCredit = profile.show_credit_info !== false
+
+  // 前月繰越残高
+  const prevMonthKey = format(addMonths(currentDate, -1), 'yyyy-MM')
+  const [prevBalance, setPrevBalance] = useState(0)
+  useEffect(() => {
+    if (!profile.carryover_enabled) return
+    const userId = session.user.id
+    supabase.from('transactions').select('amount,type').eq('user_id', userId)
+      .then(({ data }) => {
+        if (!data) return
+        const prev = data.filter(t => t.date?.startsWith(prevMonthKey))
+        const pi = prev.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+        const pe = prev.filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+        const ps = prev.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+        setPrevBalance(pi - pe - ps)
+      })
+  }, [profile.carryover_enabled, prevMonthKey])
+
+  const effectiveBalance = profile.carryover_enabled ? balance + prevBalance : balance
 
   function getAdvice() {
     if (income === 0) return { text: '収入を入力して今月の管理を始めよう！', color: muted, bg: dm ? '#1c2030' : '#f5f2ee', border }
@@ -211,17 +231,19 @@ export default function Home({ session, darkMode }) {
         </div>
 
         {/* 給料日・クレカ支払日 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: showCredit ? '1fr 1fr' : '1fr', gap: '8px', marginBottom: '16px' }}>
           <div style={{ background: '#2a2725', borderRadius: '8px', padding: '10px 12px' }}>
             <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '3px' }}>給料日まで</div>
             <div style={{ fontSize: '20px', fontWeight: '900', color: '#fbbf24', ...MONO }}>あと{daysToPayday}日</div>
             <div style={{ fontSize: '10px', color: '#666', marginTop: '2px' }}>毎月{profile.payday}日</div>
           </div>
-          <div style={{ background: '#2a2725', borderRadius: '8px', padding: '10px 12px' }}>
-            <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '3px' }}>クレカ支払日まで</div>
-            <div style={{ fontSize: '20px', fontWeight: '900', color: '#f87171', ...MONO }}>あと{daysToCreditPayday}日</div>
-            <div style={{ fontSize: '10px', color: '#666', marginTop: '2px' }}>毎月{profile.credit_payday}日</div>
-          </div>
+          {showCredit && (
+            <div style={{ background: '#2a2725', borderRadius: '8px', padding: '10px 12px' }}>
+              <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '3px' }}>クレカ支払日まで</div>
+              <div style={{ fontSize: '20px', fontWeight: '900', color: '#f87171', ...MONO }}>あと{daysToCreditPayday}日</div>
+              <div style={{ fontSize: '10px', color: '#666', marginTop: '2px' }}>毎月{profile.credit_payday}日</div>
+            </div>
+          )}
         </div>
 
         {/* 収支サマリー */}
@@ -241,9 +263,11 @@ export default function Home({ session, darkMode }) {
         {/* 残高・貯金バー */}
         <div style={{ background: '#2a2725', borderRadius: '8px', padding: '12px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', color: '#888' }}>手元残高</span>
-            <span style={{ fontSize: '24px', fontWeight: '900', ...MONO, color: balance >= 0 ? '#34d399' : '#f87171' }}>
-              ¥{balance.toLocaleString()}
+            <span style={{ fontSize: '12px', color: '#888' }}>
+              手元残高{profile.carryover_enabled ? <span style={{ fontSize: '10px', marginLeft: '4px', color: '#60a5fa' }}>（繰越込）</span> : ''}
+            </span>
+            <span style={{ fontSize: '24px', fontWeight: '900', ...MONO, color: effectiveBalance >= 0 ? '#34d399' : '#f87171' }}>
+              ¥{effectiveBalance.toLocaleString()}
             </span>
           </div>
           <div style={{ height: '5px', background: '#333', borderRadius: '3px', overflow: 'hidden', marginBottom: '5px' }}>
@@ -274,26 +298,35 @@ export default function Home({ session, darkMode }) {
 
             {/* 来月の請求 */}
             {nextTotal > 0 && (
-              <div style={{ background: '#fdf5f3', border: '2px solid #c8553d', borderRadius: '8px', padding: '14px 16px' }}>
+              <div style={{ background: dm ? '#1a1210' : '#fdf5f3', border: `1px solid ${dm ? '#5a2a20' : '#f5c4b3'}`, borderRadius: '8px', padding: '14px 16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '16px' }}>⚠️</span>
+                  <span style={{ fontSize: '15px' }}>⚠️</span>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: '#c8553d' }}>来月の請求予定</div>
+                  <span style={{ fontSize: '11px', ...MONO, color: '#c8553d', marginLeft: 'auto' }}>-¥{nextTotal.toLocaleString()}</span>
                 </div>
                 {nextMonthCredits.map(t => (
-                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px', alignItems: 'center' }}>
-                    <div>
-                      <span style={{ color: '#4a4540' }}>{t.memo || t.category}</span>
-                      <span style={{ fontSize: '11px', color: '#c8553d', marginLeft: '6px', background: '#fdf5f3', border: '1px solid #f5c4b3', padding: '1px 6px', borderRadius: '3px' }}>
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '8px', alignItems: 'center' }}>
+                    <div style={{ flex: 1 }}>
+                      <span style={{ color: dm ? '#e8e2da' : '#4a4540' }}>{t.memo || t.category}</span>
+                      <span style={{ fontSize: '11px', color: '#c8553d', marginLeft: '6px', padding: '1px 6px', borderRadius: '3px', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', border: '1px solid #f5c4b3' }}>
                         {t.type === 'deferred' ? t.credit_card : 'クレカ'}
                       </span>
                     </div>
-                    <span style={{ ...MONO, color: '#c8553d', fontWeight: '700' }}>-¥{t.amount.toLocaleString()}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button onClick={async () => {
+                        await supabase.from('transactions').update({ is_paid: !t.is_paid }).eq('id', t.id)
+                        fetchData()
+                      }} style={{
+                        fontSize: '11px', padding: '2px 8px', borderRadius: '4px', cursor: 'pointer', border: 'none',
+                        background: t.is_paid ? (dm ? 'rgba(45,106,79,0.2)' : '#f2f9f5') : (dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3'),
+                        color: t.is_paid ? '#2d6a4f' : '#c8553d',
+                      }}>
+                        {t.is_paid ? '✅ 支払済' : '未払い'}
+                      </button>
+                      <span style={{ ...MONO, color: '#c8553d', fontWeight: '700' }}>-¥{t.amount.toLocaleString()}</span>
+                    </div>
                   </div>
                 ))}
-                <div style={{ borderTop: '1px solid #f5c4b3', marginTop: '8px', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontWeight: '700' }}>
-                  <span style={{ fontSize: '13px', color: '#c8553d' }}>合計</span>
-                  <span style={{ ...MONO, color: '#c8553d', fontSize: '16px' }}>-¥{nextTotal.toLocaleString()}</span>
-                </div>
               </div>
             )}
 
