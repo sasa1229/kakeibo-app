@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -25,6 +25,11 @@ export default function Friends({ session, darkMode }) {
   const [sendingComment, setSendingComment] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showCloseRequest, setShowCloseRequest] = useState(false)
+  const commentEndRef = useRef(null)
+  const [pressedBtn, setPressedBtn] = useState('')
+
+  const btnPress = (key) => { setPressedBtn(key); setTimeout(() => setPressedBtn(''), 150) }
+  const btnStyle = (key, base) => ({ ...base, transform: pressedBtn === key ? 'scale(0.94)' : 'scale(1)', transition: 'transform 0.1s, background 0.1s', })
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -37,6 +42,11 @@ export default function Friends({ session, darkMode }) {
   const userId = session.user.id
 
   useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    if (commentEndRef.current) {
+      commentEndRef.current.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [comments])
 
   async function fetchAll() {
     setLoading(true)
@@ -154,7 +164,7 @@ export default function Friends({ session, darkMode }) {
     const { data: tokenData } = await supabase.from('invite_tokens').select('*').eq('token', token).single()
     if (!tokenData) { setInviteInputMsg('❌ リンクが無効か期限切れです'); return }
     if (tokenData.used_by) { setInviteInputMsg('❌ このリンクは使用済みです'); return }
-    if (new Date(tokenData.expires_at) < new Date()) { setInviteInputMsg('❌ リンクの有効期限が切れています'); return }
+    if (new Date(tokenData.expires_at + 'Z') < new Date()) { setInviteInputMsg('❌ リンクの有効期限が切れています'); return }
     if (tokenData.created_by === userId) { setInviteInputMsg('❌ 自分のリンクは使えません'); return }
     const { data: existing } = await supabase.from('friendships').select('*')
       .or(`and(requester_id.eq.${userId},receiver_id.eq.${tokenData.created_by}),and(requester_id.eq.${tokenData.created_by},receiver_id.eq.${userId})`)
@@ -198,7 +208,7 @@ export default function Friends({ session, darkMode }) {
     // コメント取得
     const { data: commentData } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${friend.friendId}),and(from_user_id.eq.${friend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: false }).limit(20)
+      .order('created_at', { ascending: true }).limit(20)
     setComments(commentData || [])
     setDetailLoading(false)
   }
@@ -210,7 +220,7 @@ export default function Friends({ session, darkMode }) {
     setNewComment('')
     const { data } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${selectedFriend.friendId}),and(from_user_id.eq.${selectedFriend.friendId},to_user_id.eq.${userId})`)
-      .order('created_at', { ascending: false }).limit(20)
+      .order('created_at', { ascending: true }).limit(20)
     setComments(data || [])
     setSendingComment(false)
   }
@@ -379,7 +389,7 @@ export default function Friends({ session, darkMode }) {
                 <button key={s} onClick={() => sendComment(s)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '20px', padding: '4px 8px', fontSize: '18px', cursor: 'pointer' }}>{s}</button>
               ))}
             </div>
-            <div style={{ maxHeight: '180px', overflowY: 'auto', padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div id='comment-list' style={{ maxHeight: '220px', overflowY: 'auto', padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {comments.length === 0 ? (
                 <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '12px' }}>まだコメントがないよ！</div>
               ) : comments.map(c => (
@@ -388,16 +398,25 @@ export default function Friends({ session, darkMode }) {
                   <div style={{ fontSize: '10px', color: muted }}>{format(new Date(c.created_at), 'M/d HH:mm')}</div>
                 </div>
               ))}
+              <div ref={commentEndRef} />
             </div>
             <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px' }}>
               <input value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendComment(newComment)} placeholder="コメントを送る..." style={{ flex: 1, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
-              <button onClick={() => sendComment(newComment)} disabled={sendingComment || !newComment.trim()} style={{ background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer' }}>送信</button>
+              <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer' })}>送信</button>
             </div>
           </div>
 
+          {/* 親しい人をやめる */}
+          {f.isClose && (
+            <button
+              onClick={() => { btnPress('cancelclose'); cancelClose(f) }}
+              style={btnStyle('cancelclose', { width: '100%', padding: '12px', background: 'none', border: '1px solid #f0c27f', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: '#f0c27f', marginBottom: '8px' })}
+            >⭐ 親しい人をやめる</button>
+          )}
+
           {/* フレンド削除 */}
           {!showDeleteConfirm ? (
-            <button onClick={() => setShowDeleteConfirm(true)} style={{ width: '100%', padding: '12px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: muted }}>フレンドを削除する</button>
+            <button onClick={() => { btnPress('delete'); setShowDeleteConfirm(true) }} style={btnStyle('delete', { width: '100%', padding: '12px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: muted })}>フレンドを削除する</button>
           ) : (
             <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '8px', padding: '16px' }}>
               <div style={{ fontSize: '14px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当に削除しますか？</div>
@@ -444,8 +463,8 @@ export default function Friends({ session, darkMode }) {
                       <div style={{ fontSize: '11px', color: muted }}>フレンド申請が届いてるよ</div>
                     </div>
                     <div style={{ display: 'flex', gap: '6px' }}>
-                      <button onClick={() => handleAccept(p.id)} style={{ background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }}>承認</button>
-                      <button onClick={() => handleReject(p.id)} style={{ background: 'none', border: `1px solid ${border}`, color: muted, borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }}>拒否</button>
+                      <button onClick={() => { btnPress('accept'+p.id); handleAccept(p.id) }} style={btnStyle('accept'+p.id, { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' })}>承認</button>
+                      <button onClick={() => { btnPress('reject'+p.id); handleReject(p.id) }} style={btnStyle('reject'+p.id, { background: 'none', border: `1px solid ${border}`, color: muted, borderRadius: '4px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' })}>拒否</button>
                     </div>
                   </div>
                 ))}
