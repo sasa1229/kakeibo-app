@@ -48,7 +48,15 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
 
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
-  const daysSince = createdAt ? Math.floor((new Date() - createdAt) / (1000 * 60 * 60 * 24)) : 0
+  const daysSince = createdAt ? (() => {
+    const toJSTDate = (d) => {
+      const jst = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }))
+      return new Date(jst.getFullYear(), jst.getMonth(), jst.getDate())
+    }
+    const createdJST = toJSTDate(createdAt)
+    const todayJST = toJSTDate(new Date())
+    return Math.floor((todayJST - createdJST) / (1000 * 60 * 60 * 24))
+  })() : 0
   const isGitHub = user.app_metadata?.provider === 'github'
 
   const dm = darkMode

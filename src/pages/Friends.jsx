@@ -397,7 +397,7 @@ export default function Friends({ session, darkMode }) {
               ) : comments.map(c => (
                 <div key={c.id} style={{ display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row', gap: '8px', alignItems: 'flex-end' }}>
                   <div style={{ background: c.from_user_id === userId ? '#1c1816' : surface2, color: c.from_user_id === userId ? '#faf8f5' : ink, padding: '8px 12px', borderRadius: '16px', fontSize: '14px', maxWidth: '70%' }}>{c.content}</div>
-                  <div style={{ fontSize: '10px', color: muted }}>{format(new Date(c.created_at), 'M/d HH:mm')}</div>
+                  <div style={{ fontSize: '10px', color: muted }}>{format(new Date(new Date(c.created_at).toLocaleString('en-US', { timeZone: 'Asia/Tokyo' })), 'M/d HH:mm')}</div>
                 </div>
               ))}
               <div ref={commentEndRef} />
