@@ -61,7 +61,13 @@ export default function Calendar({ session, darkMode }) {
   const selectedItems = selectedKey ? (dayMap[selectedKey]?.items || []) : []
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <style>{`
+        @media (min-width: 768px) {
+          .cal-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0; align-items: start; }
+          .cal-left { position: sticky; top: 0; border-right: 1px solid ${border}; }
+        }
+      `}</style>
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
@@ -90,8 +96,12 @@ export default function Calendar({ session, darkMode }) {
         </div>
       </div>
 
-      {/* カレンダー */}
-      <div style={{ padding: '16px', background: surface, borderBottom: `1px solid ${border}` }}>
+      <div className="cal-grid" style={{ display: 'block' }}>
+
+        {/* 左：カレンダー */}
+        <div className="cal-left">
+          {/* カレンダー */}
+          <div style={{ padding: '16px', background: surface, borderBottom: `1px solid ${border}` }}>
         {/* 曜日ヘッダー */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '6px' }}>
           {['日', '月', '火', '水', '木', '金', '土'].map((d, i) => (
@@ -153,54 +163,64 @@ export default function Calendar({ session, darkMode }) {
         </div>
       </div>
 
-      {/* 選択した日の取引 */}
-      {selectedDate && (
-        <div style={{ padding: '14px 16px' }}>
-          <div style={{ fontSize: '12px', ...MONO, color: muted, marginBottom: '10px', letterSpacing: '0.08em' }}>
-            {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
-          </div>
 
-          {selectedItems.length === 0 ? (
-            <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '6px' }}>
-              この日の取引はありません
-            </div>
-          ) : selectedItems.map(t => {
-            const isIncome = t.type === 'income'
-            const color = isIncome ? '#2d6a4f' : t.type === 'saving' ? '#1d4e8f' : '#c8553d'
-            const sign = isIncome ? '+' : '-'
-            return (
-              <div key={t.id} style={{
-                background: surface, border: `1px solid ${border}`, borderRadius: '6px',
-                padding: '10px 12px', marginBottom: '6px',
-                display: 'flex', alignItems: 'center', gap: '10px',
-              }}>
-                <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '13px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                  <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px' }}>
-                    <span>{t.category}</span>
-                    {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
-                    {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
-                    {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}
-                  </div>
-                </div>
-                <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color }}>
-                  {sign}¥{t.amount.toLocaleString()}
-                </div>
+        </div>{/* 左カラム end */}
+
+        {/* 右：取引一覧 */}
+        <div>
+          {/* 選択した日の取引 */}
+          {selectedDate ? (
+            <div style={{ padding: '14px 16px' }}>
+              <div style={{ fontSize: '12px', ...MONO, color: muted, marginBottom: '10px', letterSpacing: '0.08em' }}>
+                {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
               </div>
-            )
-          })}
-
-          {selectedItems.length > 0 && (
-            <div style={{ background: surface2, borderRadius: '6px', padding: '10px 12px', marginTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '12px', color: muted }}>この日の支出合計</span>
-              <span style={{ fontSize: '14px', fontWeight: '700', ...MONO, color: '#c8553d' }}>
-                -¥{(dayMap[selectedKey]?.expense || 0).toLocaleString()}
-              </span>
+              {selectedItems.length === 0 ? (
+                <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '6px' }}>
+                  この日の取引はありません
+                </div>
+              ) : selectedItems.map(t => {
+                const isIncome = t.type === 'income'
+                const color = isIncome ? '#2d6a4f' : t.type === 'saving' ? '#1d4e8f' : '#c8553d'
+                const sign = isIncome ? '+' : '-'
+                return (
+                  <div key={t.id} style={{
+                    background: surface, border: `1px solid ${border}`, borderRadius: '6px',
+                    padding: '10px 12px', marginBottom: '6px',
+                    display: 'flex', alignItems: 'center', gap: '10px',
+                  }}>
+                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '13px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
+                      <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px' }}>
+                        <span>{t.category}</span>
+                        {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
+                        {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
+                        {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color }}>
+                      {sign}¥{t.amount.toLocaleString()}
+                    </div>
+                  </div>
+                )
+              })}
+              {selectedItems.length > 0 && (
+                <div style={{ background: surface2, borderRadius: '6px', padding: '10px 12px', marginTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '12px', color: muted }}>この日の支出合計</span>
+                  <span style={{ fontSize: '14px', fontWeight: '700', ...MONO, color: '#c8553d' }}>
+                    -¥{(dayMap[selectedKey]?.expense || 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ padding: '40px 16px', textAlign: 'center', color: muted, fontSize: '13px' }}>
+              日付を選択すると取引が表示されます
             </div>
           )}
-        </div>
-      )}
-    </div>
+        </div>{/* 右カラム end */}
+
+      </div>{/* cal-grid end */}
+      </div>
   )
 }

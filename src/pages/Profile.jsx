@@ -369,6 +369,8 @@ const unitStyle = {
 
       <div style={{ padding: '14px 16px' }}>
         <div className="profile-grid" style={{ display: 'flex', flexDirection: 'column' }}>
+
+        {/* 左カラム：STATS + SETTINGS */}
         <div>
 
         {/* 統計 */}
@@ -394,11 +396,6 @@ const unitStyle = {
             ))}
           </div>
         </div>
-
-        </div>
-
-        {/* 右カラム */}
-        <div>
 
         {/* 個人設定 */}
         <div style={sectionStyle}>
@@ -639,7 +636,12 @@ const unitStyle = {
               <div style={{ fontSize: '11px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
             </div>
           )}
-        </div>
+        </div>{/* SETTINGSセクション end */}
+
+        </div>{/* 左カラム end */}
+
+        {/* 右カラム：FRIENDS + DATA + ログアウト */}
+        <div>
 
         {/* フレンド */}
         <div style={sectionStyle}>

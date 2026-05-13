@@ -299,7 +299,12 @@ export default function Goals({ session, darkMode }) {
   const inputStyle = { width: '100%', padding: '8px 10px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <style>{`
+        @media (min-width: 768px) {
+          .goals-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+        }
+      `}</style>
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
@@ -336,7 +341,8 @@ export default function Goals({ session, darkMode }) {
         ))}
       </div>
 
-      <div style={{ padding: '14px 16px' }}>
+      <div style={{ padding: '14px 16px', maxWidth: '640px', margin: '0 auto' }}>
+        <div>
 
         {/* 貯金目標タブ */}
         {activeTab === 'goals' && (
@@ -518,6 +524,7 @@ export default function Goals({ session, darkMode }) {
           </>
         )}
 
+      </div>
       </div>
     </div>
   )

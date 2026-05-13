@@ -95,7 +95,12 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
   const tooltipStyle = { background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, color: ink, fontSize: '12px' }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <style>{`
+        @media (min-width: 768px) {
+          .analysis-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+        }
+      `}</style>
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
@@ -143,7 +148,10 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
         ))}
       </div>
 
-      <div style={{ padding: '16px' }}>
+      <div className="analysis-grid" style={{ display: 'block', padding: '16px' }}>
+
+        {/* 左：カテゴリ・AI分析 */}
+        <div>
 
         {/* カテゴリタブ */}
         {activeTab === 'category' && (
@@ -205,8 +213,38 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
           </>
         )}
 
-        {/* 推移タブ */}
-        {activeTab === 'trend' && (
+        {/* AI分析タブ */}
+        {activeTab === 'ai' && (
+          <div>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '14px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '8px' }}>AI分析について</div>
+              <div style={{ fontSize: '13px', color: ink, lineHeight: '1.7' }}>
+                今月の支出データを分析して、節約のアドバイスを表示します。
+              </div>
+            </div>
+            <button onClick={handleAiAnalysis} disabled={catData.length === 0} style={{
+              width: '100%', padding: '14px',
+              background: catData.length === 0 ? (dm ? '#1c2030' : '#f5f2ee') : '#1c1816',
+              color: catData.length === 0 ? muted : '#faf8f5',
+              border: 'none', borderRadius: '6px', fontSize: '14px',
+              cursor: catData.length === 0 ? 'not-allowed' : 'pointer',
+              marginBottom: '12px', fontWeight: '700',
+            }}>
+              {catData.length === 0 ? '支出データがありません' : '🤖 分析する'}
+            </button>
+            {aiResult && (
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '16px' }}>
+                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '10px', letterSpacing: '0.1em' }}>分析結果</div>
+                <div style={{ fontSize: '13px', color: ink, lineHeight: '1.8', whiteSpace: 'pre-wrap' }}>{aiResult}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        </div>{/* 左カラム end */}
+
+        {/* 右：推移グラフ（常に表示） */}
+        <div>
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '16px' }}>
             <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '16px' }}>過去6ヶ月の推移</div>
             <ResponsiveContainer width="100%" height={220}>
@@ -228,41 +266,14 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
               ))}
             </div>
           </div>
-        )}
 
-        {/* AI分析タブ */}
-        {activeTab === 'ai' && (
-          <div>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '14px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '8px' }}>AI分析について</div>
-              <div style={{ fontSize: '13px', color: ink, lineHeight: '1.7' }}>
-                今月の支出データを分析して、節約のアドバイスを表示します。
-              </div>
-            </div>
+          {/* 推移タブ（スマホ用・PC右には常にグラフ表示済みなので非表示） */}
+          {activeTab === 'trend' && (
+            <style>{`.trend-sp { display: none; }`}</style>
+          )}
+        </div>{/* 右カラム end */}
 
-            <button onClick={handleAiAnalysis} disabled={catData.length === 0} style={{
-              width: '100%', padding: '14px',
-              background: catData.length === 0 ? (dm ? '#1c2030' : '#f5f2ee') : '#1c1816',
-              color: catData.length === 0 ? muted : '#faf8f5',
-              border: 'none', borderRadius: '6px', fontSize: '14px',
-              cursor: catData.length === 0 ? 'not-allowed' : 'pointer',
-              marginBottom: '12px', fontWeight: '700',
-            }}>
-              {catData.length === 0 ? '支出データがありません' : '🤖 分析する'}
-            </button>
-
-            {aiResult && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '16px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '10px', letterSpacing: '0.1em' }}>分析結果</div>
-                <div style={{ fontSize: '13px', color: ink, lineHeight: '1.8', whiteSpace: 'pre-wrap' }}>
-                  {aiResult}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-      </div>
+      </div>{/* analysis-grid end */}
     </div>
   )
 }

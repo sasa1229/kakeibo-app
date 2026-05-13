@@ -74,7 +74,13 @@ export default function List({ session, darkMode }) {
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <style>{`
+        @media (min-width: 768px) {
+          .list-grid { display: grid !important; grid-template-columns: 300px 1fr; gap: 0; align-items: start; }
+          .list-sidebar { position: sticky; top: 0; }
+        }
+      `}</style>
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
@@ -82,12 +88,12 @@ export default function List({ session, darkMode }) {
           <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888' }}>TRANSACTIONS</div>
           <div style={{ display: 'flex', gap: '6px' }}>
             <button onClick={() => navigate('/calendar')} style={{
-              background: '#f0c27f', border: 'none', color: '#1c1816', cursor: 'pointer',
-              fontSize: '13px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
+              background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#faf8f5', cursor: 'pointer',
+              fontSize: '12px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
             }}>📅 カレンダー</button>
             <button onClick={() => navigate('/analysis')} style={{
-              background: '#f0c27f', border: 'none', color: '#1c1816', cursor: 'pointer',
-              fontSize: '13px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
+              background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#faf8f5', cursor: 'pointer',
+              fontSize: '12px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
             }}>📊 分析</button>
           </div>
         </div>
@@ -115,111 +121,119 @@ export default function List({ session, darkMode }) {
         </div>
       </div>
 
-      {/* 検索・フィルター */}
-      <div style={{ padding: '12px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="🔍 メモ・カテゴリで検索..."
-          style={{ width: '100%', padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: inputBg, outline: 'none', color: ink, marginBottom: '8px' }}
-        />
-        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
-          {[
-            { key: 'all', label: 'すべて' },
-            { key: 'income', label: '収入' },
-            { key: 'expense', label: '支出' },
-            { key: 'saving', label: '貯金' },
-            { key: 'credit', label: 'クレカ' },
-            { key: 'deferred', label: '後払い' },
-          ].map(f => (
-            <button key={f.key} onClick={() => setFilterType(f.key)} style={{
-              padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
-              border: `1px solid ${filterType === f.key ? ink : border}`,
-              background: filterType === f.key ? ink : surface,
-              color: filterType === f.key ? (dm ? '#0d0f14' : '#fff') : muted,
-              whiteSpace: 'nowrap', flexShrink: 0,
-            }}>
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* PC: サイドバー(検索+サマリー) + メイン(取引一覧) */}
+      <div className="list-grid" style={{ display: 'block' }}>
 
-      {/* 取引一覧 */}
-      <div style={{ padding: '12px 16px' }}>
-        {loading ? (
-          <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div>
-        ) : sortedDates.length === 0 ? (
-          <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>
-            {search || filterType !== 'all' ? '該当する取引がありません' : 'まだ記録がありません'}
-          </div>
-        ) : sortedDates.map(date => (
-          <div key={date} style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '6px', letterSpacing: '0.08em' }}>
-              {format(new Date(date), 'M月d日（EEE）', { locale: ja })}
-            </div>
-
-            {grouped[date].map(t => {
-              const isIncome = t.type === 'income'
-              const isSaving = t.type === 'saving'
-              const color = isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
-              const sign = isIncome ? '+' : '-'
-              const catColor = getCatColor(t.category)
-
-              return (
-                <div key={t.id} style={{
-                  background: surface, border: `1px solid ${border}`, borderRadius: '6px',
-                  padding: '10px 12px', marginBottom: '6px',
-                  display: 'flex', alignItems: 'center', gap: '10px',
-                  opacity: t.is_paid ? 0.5 : 1,
+        {/* サイドバー：検索・フィルター */}
+        <div className="list-sidebar">
+          {/* 検索・フィルター */}
+          <div style={{ padding: '12px 16px', background: surface, borderBottom: `1px solid ${border}`, borderRight: `1px solid ${border}` }}>
+            <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="🔍 メモ・カテゴリで検索..."
+              style={{ width: '100%', padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: inputBg, outline: 'none', color: ink, marginBottom: '8px', boxSizing: 'border-box' }}
+            />
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', paddingBottom: '2px' }}>
+              {[
+                { key: 'all', label: 'すべて' },
+                { key: 'income', label: '収入' },
+                { key: 'expense', label: '支出' },
+                { key: 'saving', label: '貯金' },
+                { key: 'credit', label: 'クレカ' },
+                { key: 'deferred', label: '後払い' },
+              ].map(f => (
+                <button key={f.key} onClick={() => setFilterType(f.key)} style={{
+                  padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
+                  border: `1px solid ${filterType === f.key ? ink : border}`,
+                  background: filterType === f.key ? ink : surface,
+                  color: filterType === f.key ? (dm ? '#0d0f14' : '#fff') : muted,
+                  whiteSpace: 'nowrap',
                 }}>
-                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '13px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.memo || t.category}
-                    </div>
-                    <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      <span>{t.category}</span>
-                      {t.is_credit && (
-                        <span style={{ color: '#c8553d', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', padding: '1px 5px', borderRadius: '3px' }}>
-                          クレカ · {t.billing_month?.replace('-', '年')}月請求
-                        </span>
-                      )}
-                      {t.type === 'deferred' && (
-                        <span style={{ color: '#c8553d', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', padding: '1px 5px', borderRadius: '3px' }}>
-                          {t.credit_card} · {t.billing_month?.replace('-', '年')}月請求
-                        </span>
-                      )}
-                      {t.is_recurring && (
-                        <span style={{ color: '#b8860b', background: dm ? 'rgba(184,134,11,0.15)' : '#fdf9ed', padding: '1px 5px', borderRadius: '3px' }}>定期</span>
-                      )}
-                      {(t.is_credit || t.type === 'deferred') && (
-                        <button onClick={() => handleTogglePaid(t)} style={{
-                          fontSize: '10px', padding: '1px 6px', borderRadius: '3px', cursor: 'pointer', border: 'none',
-                          background: t.is_paid ? (dm ? 'rgba(45,106,79,0.2)' : '#f2f9f5') : (dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3'),
-                          color: t.is_paid ? '#2d6a4f' : '#c8553d',
-                        }}>
-                          {t.is_paid ? '✅ 支払済' : '未払い'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color, flexShrink: 0 }}>
-                    {sign}¥{t.amount.toLocaleString()}
-                  </div>
-
-                  <button onClick={() => handleDelete(t.id)} style={{
-                    background: 'none', border: 'none', color: muted, cursor: 'pointer',
-                    fontSize: '16px', padding: '2px 4px', flexShrink: 0,
-                  }}
-                    onMouseEnter={e => e.target.style.color = '#c8553d'}
-                    onMouseLeave={e => e.target.style.color = muted}
-                  >×</button>
-                </div>
-              )
-            })}
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
-        ))}
+        </div>
+
+        {/* メイン：取引一覧 */}
+        <div>
+          {/* 取引一覧 */}
+          <div style={{ padding: '12px 16px' }}>
+            {loading ? (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div>
+            ) : sortedDates.length === 0 ? (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>
+                {search || filterType !== 'all' ? '該当する取引がありません' : 'まだ記録がありません'}
+              </div>
+            ) : sortedDates.map(date => (
+              <div key={date} style={{ marginBottom: '16px' }}>
+                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '6px', letterSpacing: '0.08em' }}>
+                  {format(new Date(date), 'M月d日（EEE）', { locale: ja })}
+                </div>
+
+                {grouped[date].map(t => {
+                  const isIncome = t.type === 'income'
+                  const isSaving = t.type === 'saving'
+                  const color = isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
+                  const sign = isIncome ? '+' : '-'
+                  const catColor = getCatColor(t.category)
+
+                  return (
+                    <div key={t.id} style={{
+                      background: surface, border: `1px solid ${border}`, borderRadius: '6px',
+                      padding: '10px 12px', marginBottom: '6px',
+                      display: 'flex', alignItems: 'center', gap: '10px',
+                      opacity: t.is_paid ? 0.5 : 1,
+                    }}>
+                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '13px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {t.memo || t.category}
+                        </div>
+                        <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{t.category}</span>
+                          {t.is_credit && (
+                            <span style={{ color: '#c8553d', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', padding: '1px 5px', borderRadius: '3px' }}>
+                              クレカ · {t.billing_month?.replace('-', '年')}月請求
+                            </span>
+                          )}
+                          {t.type === 'deferred' && (
+                            <span style={{ color: '#c8553d', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', padding: '1px 5px', borderRadius: '3px' }}>
+                              {t.credit_card} · {t.billing_month?.replace('-', '年')}月請求
+                            </span>
+                          )}
+                          {t.is_recurring && (
+                            <span style={{ color: '#b8860b', background: dm ? 'rgba(184,134,11,0.15)' : '#fdf9ed', padding: '1px 5px', borderRadius: '3px' }}>定期</span>
+                          )}
+                          {(t.is_credit || t.type === 'deferred') && (
+                            <button onClick={() => handleTogglePaid(t)} style={{
+                              fontSize: '10px', padding: '1px 6px', borderRadius: '3px', cursor: 'pointer', border: 'none',
+                              background: t.is_paid ? (dm ? 'rgba(45,106,79,0.2)' : '#f2f9f5') : (dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3'),
+                              color: t.is_paid ? '#2d6a4f' : '#c8553d',
+                            }}>
+                              {t.is_paid ? '✅ 支払済' : '未払い'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color, flexShrink: 0 }}>
+                        {sign}¥{t.amount.toLocaleString()}
+                      </div>
+                      <button onClick={() => handleDelete(t.id)} style={{
+                        background: 'none', border: 'none', color: muted, cursor: 'pointer',
+                        fontSize: '16px', padding: '2px 4px', flexShrink: 0,
+                      }}
+                        onMouseEnter={e => e.target.style.color = '#c8553d'}
+                        onMouseLeave={e => e.target.style.color = muted}
+                      >×</button>
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+
       </div>
     </div>
   )

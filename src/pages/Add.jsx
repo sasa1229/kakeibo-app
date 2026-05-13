@@ -5,7 +5,7 @@ import { format, addMonths } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 
 const MONO = { fontFamily: 'monospace' }
-const CARDS = ['楽天カード', 'PayPayカード', 'epos', 'その他クレカ']
+const CARDS = ['三井住友カード', 'PayPayカード', 'epos', 'その他クレカ']
 const DEFERRED = ['ペイディ', 'バンドルカード', 'その他後払い']
 const TABS = [
   { key: 'normal', label: '通常' },
@@ -171,7 +171,7 @@ export default function Add({ session, darkMode }) {
   )
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '960px', margin: '0 auto' }}>
 
       {showCatManager && (
         <CategoryManager session={session} darkMode={darkMode} onClose={() => { setShowCatManager(false); fetchCategories() }} />
@@ -206,7 +206,7 @@ export default function Add({ session, darkMode }) {
         ))}
       </div>
 
-      <div style={{ padding: '16px' }}>
+      <div style={{ padding: '16px', maxWidth: '600px', margin: '0 auto' }}>
 
         {/* 通常タブ */}
         {tab === 'normal' && (
