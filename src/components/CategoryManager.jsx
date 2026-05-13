@@ -77,7 +77,7 @@ export default function CategoryManager({ session, onClose, darkMode }) {
 
   async function handleDelete(id) {
     if (!confirm('このカテゴリを削除しますか？')) return
-    await supabase.from('categories').delete().eq('id', id)
+    await supabase.from('categories').delete().eq('id', id).eq('user_id', session.user.id)
     fetchCategories()
   }
 

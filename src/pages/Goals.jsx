@@ -201,7 +201,7 @@ export default function Goals({ session, darkMode }) {
 
   async function handleDeleteGoal(id) {
     if (!confirm('この目標を削除しますか？')) return
-    await supabase.from('goals').delete().eq('id', id)
+    await supabase.from('goals').delete().eq('id', id).eq('user_id', session.user.id)
     fetchAll()
   }
 
@@ -238,7 +238,7 @@ export default function Goals({ session, darkMode }) {
   }
 
   async function deleteChallenge(id) {
-    await supabase.from('challenges').delete().eq('id', id)
+    await supabase.from('challenges').delete().eq('id', id).eq('user_id', session.user.id)
     setChallenges(p => p.filter(c => c.id !== id))
   }
 

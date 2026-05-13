@@ -40,7 +40,7 @@ export default function List({ session, darkMode }) {
 
   async function handleDelete(id) {
     if (!confirm('この取引を削除しますか？')) return
-    await supabase.from('transactions').delete().eq('id', id)
+    await supabase.from('transactions').delete().eq('id', id).eq('user_id', session.user.id)
     fetchData()
   }
 
