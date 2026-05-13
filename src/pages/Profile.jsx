@@ -270,7 +270,7 @@ const unitStyle = {
   }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
@@ -361,7 +361,15 @@ const unitStyle = {
         </div>
       </div>
 
+      <style>{`
+        @media (min-width: 768px) {
+          .profile-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+        }
+      `}</style>
+
       <div style={{ padding: '14px 16px' }}>
+        <div className="profile-grid" style={{ display: 'flex', flexDirection: 'column' }}>
+        <div>
 
         {/* 統計 */}
         <div style={sectionStyle}>
@@ -386,6 +394,11 @@ const unitStyle = {
             ))}
           </div>
         </div>
+
+        </div>
+
+        {/* 右カラム */}
+        <div>
 
         {/* 個人設定 */}
         <div style={sectionStyle}>
@@ -774,6 +787,8 @@ const unitStyle = {
           </div>
         )}
 
+        </div>{/* 右カラム end */}
+        </div>{/* profile-grid end */}
       </div>
     </div>
   )

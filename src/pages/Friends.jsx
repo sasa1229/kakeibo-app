@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { format } from 'date-fns'
-import { TZDate } from 'date-fns/tz'
 import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
@@ -31,7 +30,7 @@ export default function Friends({ session, darkMode }) {
   const [pressedBtn, setPressedBtn] = useState('')
 
   const btnPress = (key) => { setPressedBtn(key); setTimeout(() => setPressedBtn(''), 150) }
-  const btnStyle = (key, base) => ({ ...base, transform: pressedBtn === key ? 'scale(0.94)' : 'scale(1)', transition: 'transform 0.1s, background 0.1s', })
+  const btnStyle = (key, base) => ({ ...base, transform: pressedBtn === key ? 'scale(0.94)' : 'scale(1)', transition: 'transform 0.1s, background 0.1s' })
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -52,26 +51,19 @@ export default function Friends({ session, darkMode }) {
 
   async function fetchAll() {
     setLoading(true)
-    // 承認済みフレンド
     const { data: accepted } = await supabase
       .from('friendships').select('*').eq('status', 'accepted')
       .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
-    // フレンド申請受信
     const { data: pending } = await supabase
       .from('friendships').select('*').eq('status', 'pending').eq('receiver_id', userId)
-    // 親しい人申請受信
     const { data: closeReqs } = await supabase
       .from('friendships').select('*').eq('close_status', 'pending').eq('close_request_by', userId).not('close_request_by', 'eq', userId)
-
-    // 親しい人申請で自分が受け取った側
     const { data: closeReceived } = await supabase
       .from('friendships').select('*').eq('close_status', 'pending')
       .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
-
     const myCloseReceived = (closeReceived || []).filter(f => f.close_request_by !== userId)
     setCloseRequestsReceived(myCloseReceived)
 
-    // プロフィール取得
     const allIds = [
       ...(accepted || []).map(f => f.requester_id === userId ? f.receiver_id : f.requester_id),
       ...(pending || []).map(p => p.requester_id),
@@ -85,9 +77,6 @@ export default function Friends({ session, darkMode }) {
       setFriends(accepted.map(f => {
         const fid = f.requester_id === userId ? f.receiver_id : f.requester_id
         const p = profiles?.find(p => p.id === fid) || {}
-        // 自分からの親しい人申請状況
-        const closeStatus = f.close_request_by === userId ? f.close_status :
-          f.close_status === 'accepted' ? 'accepted' : 'none'
         return {
           ...f, friendId: fid,
           displayName: p.display_name || 'ユーザー',
@@ -122,7 +111,6 @@ export default function Friends({ session, darkMode }) {
     setShowDeleteConfirm(false)
     fetchAll()
   }
-
   async function requestClose(friend) {
     await supabase.from('friendships')
       .update({ close_status: 'pending', close_request_by: userId })
@@ -161,7 +149,6 @@ export default function Friends({ session, darkMode }) {
     setInviteInputMsg('')
     const input = inviteInput.trim()
     if (!input) return
-    // URLからトークン抽出
     const token = input.includes('/invite/') ? input.split('/invite/')[1] : input
     const { data: tokenData } = await supabase.from('invite_tokens').select('*').eq('token', token).single()
     if (!tokenData) { setInviteInputMsg('❌ リンクが無効か期限切れです'); return }
@@ -183,10 +170,8 @@ export default function Friends({ session, darkMode }) {
     setFriendDetail(null)
     setDetailLoading(true)
     const monthKey = format(new Date(), 'yyyy-MM')
-    const isClose = friend.isClose
 
-    if (isClose) {
-      // 親しい人：全部取得
+    if (friend.isClose) {
       const [{ data: txAll }, { data: txMonth }, { data: goals }, { data: challenges }] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(50),
         supabase.from('transactions').select('*').eq('user_id', friend.friendId).gte('date', `${monthKey}-01`),
@@ -198,7 +183,6 @@ export default function Friends({ session, darkMode }) {
       const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
       setFriendDetail({ type: 'close', income, expense, saving, balance: income - expense - saving, txAll: txAll || [], goals: goals || [], challenges: challenges || [] })
     } else {
-      // 友達：最新5件＋残高
       const { data: txData } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(5)
       const { data: allTx } = await supabase.from('transactions').select('amount,type').eq('user_id', friend.friendId)
       const income = (allTx || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -207,7 +191,6 @@ export default function Friends({ session, darkMode }) {
       setFriendDetail({ type: 'friends', balance: income - expense - saving, recentTx: txData || [] })
     }
 
-    // コメント取得
     const { data: commentData } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${friend.friendId}),and(from_user_id.eq.${friend.friendId},to_user_id.eq.${userId})`)
       .order('created_at', { ascending: true }).limit(100)
@@ -231,11 +214,10 @@ export default function Friends({ session, darkMode }) {
   const sectionStyle = { background: surface, borderRadius: '8px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }
   const sectionHeaderStyle = { fontSize: '10px', fontFamily: 'monospace', color: muted, letterSpacing: '0.1em', padding: '12px 16px 8px' }
 
-  // フレンド詳細画面
   if (selectedFriend) {
     const f = selectedFriend
     return (
-      <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
         <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
           <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false) }} style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '14px', marginBottom: '8px', padding: 0 }}>← 戻る</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -250,7 +232,6 @@ export default function Friends({ session, darkMode }) {
         </div>
 
         <div style={{ padding: '16px' }}>
-          {/* 親しい人申請バナー */}
           {f.myCloseStatus === 'pending' && (
             <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
               <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '6px' }}>⏳ 親しい人の承認待ち</div>
@@ -268,14 +249,12 @@ export default function Friends({ session, darkMode }) {
             </div>
           )}
 
-          {/* データ表示 */}
           {detailLoading ? (
             <div style={{ textAlign: 'center', padding: '32px', color: muted, fontSize: '13px' }}>読み込み中...</div>
           ) : friendDetail ? (
             <>
               {friendDetail.type === 'close' ? (
                 <>
-                  {/* 収支サマリー */}
                   <div style={sectionStyle}>
                     <div style={sectionHeaderStyle}>{format(new Date(), 'yyyy年M月', { locale: ja })}の収支</div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1px', background: border }}>
@@ -292,7 +271,6 @@ export default function Friends({ session, darkMode }) {
                       ))}
                     </div>
                   </div>
-                  {/* 明細 */}
                   <div style={sectionStyle}>
                     <div style={sectionHeaderStyle}>最近の取引</div>
                     {friendDetail.txAll.slice(0, 10).map(t => (
@@ -307,7 +285,6 @@ export default function Friends({ session, darkMode }) {
                       </div>
                     ))}
                   </div>
-                  {/* 目標 */}
                   {friendDetail.goals.length > 0 && (
                     <div style={sectionStyle}>
                       <div style={sectionHeaderStyle}>貯金目標</div>
@@ -324,7 +301,6 @@ export default function Friends({ session, darkMode }) {
                       ))}
                     </div>
                   )}
-                  {/* チャレンジ */}
                   {friendDetail.challenges.length > 0 && (
                     <div style={sectionStyle}>
                       <div style={sectionHeaderStyle}>チャレンジ</div>
@@ -338,7 +314,6 @@ export default function Friends({ session, darkMode }) {
                   )}
                 </>
               ) : (
-                // 友達：最新5件＋残高
                 <>
                   <div style={sectionStyle}>
                     <div style={sectionHeaderStyle}>手元残高</div>
@@ -364,7 +339,6 @@ export default function Friends({ session, darkMode }) {
                       </div>
                     ))}
                   </div>
-                  {/* 親しい人申請ボタン */}
                   {f.myCloseStatus === 'none' && !f.theyRequestedClose && (
                     <button onClick={() => setShowCloseRequest(true)} style={{ width: '100%', padding: '12px', background: 'none', border: '1px solid #f0c27f', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: '#f0c27f', marginBottom: '12px' }}>
                       ⭐ 親しい人として申請する
@@ -384,7 +358,6 @@ export default function Friends({ session, darkMode }) {
             </>
           ) : null}
 
-          {/* コメント */}
           <div style={sectionStyle}>
             <div style={sectionHeaderStyle}>コメント</div>
             <div style={{ padding: '8px 16px', display: 'flex', gap: '6px', flexWrap: 'wrap', borderBottom: `1px solid ${border}` }}>
@@ -398,7 +371,7 @@ export default function Friends({ session, darkMode }) {
               ) : comments.map(c => (
                 <div key={c.id} style={{ display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row', gap: '8px', alignItems: 'flex-end' }}>
                   <div style={{ background: c.from_user_id === userId ? '#1c1816' : surface2, color: c.from_user_id === userId ? '#faf8f5' : ink, padding: '8px 12px', borderRadius: '16px', fontSize: '14px', maxWidth: '70%' }}>{c.content}</div>
-                  <div style={{ fontSize: '10px', color: muted }}>{format(new TZDate(c.created_at, 'Asia/Tokyo'), 'M/d HH:mm')}</div>
+                  <div style={{ fontSize: '10px', color: muted }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at))}</div>
                 </div>
               ))}
               <div ref={commentEndRef} />
@@ -409,15 +382,10 @@ export default function Friends({ session, darkMode }) {
             </div>
           </div>
 
-          {/* 親しい人をやめる */}
           {f.isClose && (
-            <button
-              onClick={() => { btnPress('cancelclose'); cancelClose(f) }}
-              style={btnStyle('cancelclose', { width: '100%', padding: '12px', background: 'none', border: '1px solid #f0c27f', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: '#f0c27f', marginBottom: '8px' })}
-            >⭐ 親しい人をやめる</button>
+            <button onClick={() => { btnPress('cancelclose'); cancelClose(f) }} style={btnStyle('cancelclose', { width: '100%', padding: '12px', background: 'none', border: '1px solid #f0c27f', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: '#f0c27f', marginBottom: '8px' })}>⭐ 親しい人をやめる</button>
           )}
 
-          {/* フレンド削除 */}
           {!showDeleteConfirm ? (
             <button onClick={() => { btnPress('delete'); setShowDeleteConfirm(true) }} style={btnStyle('delete', { width: '100%', padding: '12px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', cursor: 'pointer', color: muted })}>フレンドを削除する</button>
           ) : (
@@ -434,12 +402,11 @@ export default function Friends({ session, darkMode }) {
     )
   }
 
-  // フレンド一覧
   const closeFriends = friends.filter(f => f.isClose)
   const normalFriends = friends.filter(f => !f.isClose)
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
         <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>FRIENDS</div>
         <div style={{ fontSize: '18px', fontWeight: '700' }}>フレンド</div>
@@ -454,7 +421,6 @@ export default function Friends({ session, darkMode }) {
       <div style={{ padding: '16px' }}>
         {tab === 'friends' && (
           <>
-            {/* フレンド申請受信 */}
             {pendingReceived.length > 0 && (
               <div style={sectionStyle}>
                 <div style={{ ...sectionHeaderStyle, color: '#f87171' }}>フレンド申請 ({pendingReceived.length})</div>
@@ -474,12 +440,11 @@ export default function Friends({ session, darkMode }) {
               </div>
             )}
 
-            {/* 親しい人 */}
             {closeFriends.length > 0 && (
               <div style={sectionStyle}>
                 <div style={{ ...sectionHeaderStyle, color: '#f0c27f' }}>⭐ 親しい人 ({closeFriends.length})</div>
                 {closeFriends.map(f => (
-                  <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: `1px solid ${border}`, background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
+                  <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
                     <div style={{ fontSize: '28px' }}>{f.avatar}</div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
@@ -490,7 +455,6 @@ export default function Friends({ session, darkMode }) {
               </div>
             )}
 
-            {/* 友達 */}
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}>👥 友達 ({normalFriends.length})</div>
               {loading ? (
@@ -504,7 +468,7 @@ export default function Friends({ session, darkMode }) {
               ) : normalFriends.length === 0 ? (
                 <div style={{ padding: '16px', textAlign: 'center', color: muted, fontSize: '13px' }}>友達カテゴリのフレンドはいないよ</div>
               ) : normalFriends.map(f => (
-                <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: `1px solid ${border}`, background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
+                <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
                   <div style={{ fontSize: '28px' }}>{f.avatar}</div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
@@ -520,7 +484,6 @@ export default function Friends({ session, darkMode }) {
 
         {tab === 'invite' && (
           <>
-            {/* リンク入力して申請 */}
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}>招待リンクを入力して申請</div>
               <div style={{ padding: '0 16px 16px' }}>
@@ -534,7 +497,6 @@ export default function Friends({ session, darkMode }) {
               </div>
             </div>
 
-            {/* リンク発行 */}
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}>自分の招待リンクを発行</div>
               <div style={{ padding: '0 16px 16px' }}>

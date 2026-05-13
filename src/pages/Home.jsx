@@ -118,12 +118,12 @@ export default function Home({ session, darkMode }) {
   }
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '480px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* クイック入力モーダル */}
       {showQuickInput && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
-          <div style={{ background: bg, borderRadius: '12px 12px 0 0', width: '100%', maxWidth: '480px', margin: '0 auto', padding: '20px 16px 32px' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', margin: '0 20px', padding: '20px 16px 32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>⚡ クイック入力</div>
               <button onClick={() => setShowQuickInput(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
@@ -260,113 +260,119 @@ export default function Home({ session, darkMode }) {
         </div>
       </div>
 
-      <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* PC: 2カラム / スマホ: 1カラム */}
+      <div style={{ padding: '14px 16px' }}>
+        <style>{`
+          @media (min-width: 768px) {
+            .home-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+          }
+        `}</style>
+        <div className="home-grid" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-        {/* 来月の請求 */}
-        {nextTotal > 0 && (
-          <div style={{ background: '#fdf5f3', border: '2px solid #c8553d', borderRadius: '8px', padding: '14px 16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-              <span style={{ fontSize: '16px' }}>⚠️</span>
-              <div style={{ fontSize: '13px', fontWeight: '700', color: '#c8553d' }}>来月の請求予定</div>
-            </div>
-            {nextMonthCredits.map(t => (
-              <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px', alignItems: 'center' }}>
-                <div>
-                  <span style={{ color: '#4a4540' }}>{t.memo || t.category}</span>
-                  <span style={{ fontSize: '11px', color: '#c8553d', marginLeft: '6px', background: '#fdf5f3', border: '1px solid #f5c4b3', padding: '1px 6px', borderRadius: '3px' }}>
-                    {t.type === 'deferred' ? t.credit_card : 'クレカ'}
-                  </span>
+          {/* 左カラム */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+
+            {/* 来月の請求 */}
+            {nextTotal > 0 && (
+              <div style={{ background: '#fdf5f3', border: '2px solid #c8553d', borderRadius: '8px', padding: '14px 16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                  <span style={{ fontSize: '16px' }}>⚠️</span>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#c8553d' }}>来月の請求予定</div>
                 </div>
-                <span style={{ ...MONO, color: '#c8553d', fontWeight: '700' }}>-¥{t.amount.toLocaleString()}</span>
-              </div>
-            ))}
-            <div style={{ borderTop: '1px solid #f5c4b3', marginTop: '8px', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontWeight: '700' }}>
-              <span style={{ fontSize: '13px', color: '#c8553d' }}>合計</span>
-              <span style={{ ...MONO, color: '#c8553d', fontSize: '16px' }}>-¥{nextTotal.toLocaleString()}</span>
-            </div>
-          </div>
-        )}
-
-        {/* アドバイス */}
-        <div style={{ background: advice.bg, border: `1px solid ${advice.border}`, borderLeft: `4px solid ${advice.color}`, borderRadius: '6px', padding: '12px 14px', fontSize: '13px', color: advice.color, lineHeight: '1.7' }}>
-          {advice.text}
-        </div>
-
-        {/* カテゴリ別支出 */}
-        {cats.length > 0 && (
-          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', overflow: 'hidden' }}>
-            <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', ...MONO, color: muted, letterSpacing: '0.1em' }}>カテゴリ別支出</span>
-              <span style={{ fontSize: '13px', fontWeight: '700', ...MONO, color: '#c8553d' }}>¥{expense.toLocaleString()}</span>
-            </div>
-            <div style={{ padding: '12px 16px' }}>
-              {cats.map(([cat, amt]) => (
-                <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(cat), flexShrink: 0 }} />
-                  <div style={{ fontSize: '13px', width: '90px', flexShrink: 0, color: ink }}>{cat}</div>
-                  <div style={{ flex: 1, height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${Math.round(amt / maxCat * 100)}%`, background: getCatColor(cat), borderRadius: '3px' }} />
-                  </div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', ...MONO, color: getCatColor(cat), minWidth: '75px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* 最近の取引 */}
-        <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', overflow: 'hidden' }}>
-          <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '12px', ...MONO, color: muted, letterSpacing: '0.1em' }}>最近の取引</span>
-            <button onClick={() => navigate('/list')} style={{ fontSize: '12px', color: '#2d6a4f', background: 'none', border: 'none', cursor: 'pointer', fontWeight: '700' }}>すべて見る →</button>
-          </div>
-          {loading ? (
-            <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
-          ) : transactions.length === 0 ? (
-            <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
-          ) : (
-            transactions.slice(0, 5).map(t => {
-              const isIncome = t.type === 'income'
-              const isSaving = t.type === 'saving'
-              const color = isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
-              const sign = isIncome ? '+' : '-'
-              return (
-                <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: `1px solid ${dm ? '#1c2030' : '#f5f2ee'}` }}>
-                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '14px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
-                    <div style={{ fontSize: '11px', color: muted, marginTop: '2px', ...MONO, display: 'flex', gap: '6px' }}>
-                      <span>{t.category}</span>
-                      {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
-                      {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
-                      {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}
+                {nextMonthCredits.map(t => (
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px', alignItems: 'center' }}>
+                    <div>
+                      <span style={{ color: '#4a4540' }}>{t.memo || t.category}</span>
+                      <span style={{ fontSize: '11px', color: '#c8553d', marginLeft: '6px', background: '#fdf5f3', border: '1px solid #f5c4b3', padding: '1px 6px', borderRadius: '3px' }}>
+                        {t.type === 'deferred' ? t.credit_card : 'クレカ'}
+                      </span>
                     </div>
+                    <span style={{ ...MONO, color: '#c8553d', fontWeight: '700' }}>-¥{t.amount.toLocaleString()}</span>
                   </div>
-                  <div style={{ fontSize: '16px', fontWeight: '700', ...MONO, color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                ))}
+                <div style={{ borderTop: '1px solid #f5c4b3', marginTop: '8px', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontWeight: '700' }}>
+                  <span style={{ fontSize: '13px', color: '#c8553d' }}>合計</span>
+                  <span style={{ ...MONO, color: '#c8553d', fontSize: '16px' }}>-¥{nextTotal.toLocaleString()}</span>
                 </div>
-              )
-            })
-          )}
-        </div>
+              </div>
+            )}
 
-        {/* ボタン2つ */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-          <button onClick={() => setShowQuickInput(true)} style={{
-            padding: '14px', background: surface, color: ink,
-            border: `1px solid ${border}`, borderRadius: '8px',
-            fontSize: '14px', cursor: 'pointer', fontWeight: '700',
-          }}>
-            ⚡ クイック入力
-          </button>
-          <button onClick={() => navigate('/add')} style={{
-            padding: '14px', background: '#1c1816', color: '#faf8f5',
-            border: 'none', borderRadius: '8px', fontSize: '14px',
-            cursor: 'pointer', fontWeight: '700',
-          }}>
-            ＋ 詳細入力
-          </button>
-        </div>
+            {/* アドバイス */}
+            <div style={{ background: advice.bg, border: `1px solid ${advice.border}`, borderLeft: `4px solid ${advice.color}`, borderRadius: '6px', padding: '12px 14px', fontSize: '13px', color: advice.color, lineHeight: '1.7' }}>
+              {advice.text}
+            </div>
 
+            {/* カテゴリ別支出 */}
+            {cats.length > 0 && (
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', overflow: 'hidden' }}>
+                <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12px', ...MONO, color: muted, letterSpacing: '0.1em' }}>カテゴリ別支出</span>
+                  <span style={{ fontSize: '13px', fontWeight: '700', ...MONO, color: '#c8553d' }}>¥{expense.toLocaleString()}</span>
+                </div>
+                <div style={{ padding: '12px 16px' }}>
+                  {cats.map(([cat, amt]) => (
+                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(cat), flexShrink: 0 }} />
+                      <div style={{ fontSize: '13px', width: '90px', flexShrink: 0, color: ink }}>{cat}</div>
+                      <div style={{ flex: 1, height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${Math.round(amt / maxCat * 100)}%`, background: getCatColor(cat), borderRadius: '3px' }} />
+                      </div>
+                      <div style={{ fontSize: '13px', fontWeight: '700', ...MONO, color: getCatColor(cat), minWidth: '75px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ボタン2つ */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <button onClick={() => setShowQuickInput(true)} style={{ padding: '14px', background: surface, color: ink, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '14px', cursor: 'pointer', fontWeight: '700' }}>
+                ⚡ クイック入力
+              </button>
+              <button onClick={() => navigate('/add')} style={{ padding: '14px', background: '#1c1816', color: '#faf8f5', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', fontWeight: '700' }}>
+                ＋ 詳細入力
+              </button>
+            </div>
+          </div>
+
+          {/* 右カラム（最近の取引） */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', overflow: 'hidden' }}>
+              <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', ...MONO, color: muted, letterSpacing: '0.1em' }}>最近の取引</span>
+                <button onClick={() => navigate('/list')} style={{ fontSize: '12px', color: '#2d6a4f', background: 'none', border: 'none', cursor: 'pointer', fontWeight: '700' }}>すべて見る →</button>
+              </div>
+              {loading ? (
+                <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
+              ) : transactions.length === 0 ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
+              ) : (
+                transactions.slice(0, 10).map(t => {
+                  const isIncome = t.type === 'income'
+                  const isSaving = t.type === 'saving'
+                  const color = isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
+                  const sign = isIncome ? '+' : '-'
+                  return (
+                    <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: `1px solid ${dm ? '#1c2030' : '#f5f2ee'}` }}>
+                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: '14px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
+                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px', ...MONO, display: 'flex', gap: '6px' }}>
+                          <span>{t.category}</span>
+                          {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
+                          {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
+                          {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '16px', fontWeight: '700', ...MONO, color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+
+        </div>
       </div>
     </div>
   )
