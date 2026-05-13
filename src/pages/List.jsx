@@ -82,13 +82,13 @@ export default function List({ session, darkMode }) {
           <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888' }}>TRANSACTIONS</div>
           <div style={{ display: 'flex', gap: '6px' }}>
             <button onClick={() => navigate('/calendar')} style={{
-              background: '#2a2725', border: 'none', color: '#aaa', cursor: 'pointer',
-              fontSize: '10px', ...MONO, padding: '4px 10px', borderRadius: '4px', letterSpacing: '0.05em',
-            }}>CALENDAR</button>
+              background: '#f0c27f', border: 'none', color: '#1c1816', cursor: 'pointer',
+              fontSize: '13px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
+            }}>📅 カレンダー</button>
             <button onClick={() => navigate('/analysis')} style={{
-              background: '#2a2725', border: 'none', color: '#aaa', cursor: 'pointer',
-              fontSize: '10px', ...MONO, padding: '4px 10px', borderRadius: '4px', letterSpacing: '0.05em',
-            }}>ANALYSIS</button>
+              background: '#f0c27f', border: 'none', color: '#1c1816', cursor: 'pointer',
+              fontSize: '13px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
+            }}>📊 分析</button>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
