@@ -146,11 +146,17 @@ export default function Add({ session, darkMode }) {
     setLoading(false)
   }
 
+  const dm = darkMode
+  const bg = dm ? '#0d0f14' : '#faf8f5'
+  const surface = dm ? '#141720' : '#ffffff'
+  const ink = dm ? '#e8eaf0' : '#1c1816'
+  const muted = dm ? '#8892a4' : '#9a918a'
+  const border = dm ? '#252a3a' : '#e8e2da'
   const inputStyle = {
-    width: '100%', padding: '10px 12px', border: '1px solid #e8e2da',
-    borderRadius: '4px', fontSize: '14px', background: '#faf8f5', outline: 'none',
+    width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
+    borderRadius: '4px', fontSize: '14px', background: surface, outline: 'none', color: ink,
   }
-  const labelStyle = { fontSize: '11px', color: '#9a918a', marginBottom: '5px', display: 'block', ...MONO }
+  const labelStyle = { fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }
   const sectionStyle = { marginBottom: '14px' }
 
   const CatButtons = ({ catType }) => (
@@ -159,8 +165,8 @@ export default function Add({ session, darkMode }) {
         <button key={c.id} onClick={() => setCategory(c.name)} style={{
           padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
           border: `1px solid ${category === c.name ? c.color : '#e8e2da'}`,
-          background: category === c.name ? c.color : '#faf8f5',
-          color: category === c.name ? '#fff' : '#4a4540',
+          background: category === c.name ? c.color : surface,
+          color: category === c.name ? '#fff' : ink,
           display: 'flex', alignItems: 'center', gap: '5px',
         }}>
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: category === c.name ? '#fff' : c.color, display: 'inline-block', flexShrink: 0 }} />
@@ -171,7 +177,7 @@ export default function Add({ session, darkMode }) {
   )
 
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, color: ink, minHeight: '100vh' }}>
 
       {showCatManager && (
         <CategoryManager session={session} darkMode={darkMode} onClose={() => { setShowCatManager(false); fetchCategories() }} />
@@ -192,11 +198,11 @@ export default function Add({ session, darkMode }) {
       </div>
 
       {/* タブ */}
-      <div style={{ display: 'flex', background: '#fff', borderBottom: '1px solid #e8e2da' }}>
+      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {TABS.map(t => (
           <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
             flex: 1, padding: '10px 4px', background: 'none', border: 'none',
-            borderBottom: tab === t.key ? '2px solid #1c1816' : '2px solid transparent',
+            borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent',
             fontSize: '13px', cursor: 'pointer',
             color: tab === t.key ? '#1c1816' : '#9a918a',
             fontWeight: tab === t.key ? '700' : '400',
@@ -220,7 +226,7 @@ export default function Add({ session, darkMode }) {
                 <button key={t.key} onClick={() => handleTypeChange(t.key)} style={{
                   flex: 1, padding: '10px 4px', borderRadius: '4px', fontSize: '13px', cursor: 'pointer',
                   border: `1px solid ${type === t.key ? t.color : '#e8e2da'}`,
-                  background: type === t.key ? t.color : '#faf8f5',
+                  background: type === t.key ? t.color : surface,
                   color: type === t.key ? '#fff' : '#9a918a',
                   fontWeight: type === t.key ? '700' : '400',
                 }}>
@@ -281,7 +287,7 @@ export default function Add({ session, darkMode }) {
                   <button key={c} onClick={() => setCardName(c)} style={{
                     padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
                     border: `1px solid ${cardName === c ? '#c8553d' : '#e8e2da'}`,
-                    background: cardName === c ? '#c8553d' : '#faf8f5',
+                    background: cardName === c ? '#c8553d' : surface,
                     color: cardName === c ? '#fff' : '#4a4540',
                   }}>
                     {c}
@@ -334,7 +340,7 @@ export default function Add({ session, darkMode }) {
                   <button key={c} onClick={() => setDeferredService(c)} style={{
                     padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
                     border: `1px solid ${deferredService === c ? '#c8553d' : '#e8e2da'}`,
-                    background: deferredService === c ? '#c8553d' : '#faf8f5',
+                    background: deferredService === c ? '#c8553d' : surface,
                     color: deferredService === c ? '#fff' : '#4a4540',
                   }}>
                     {c}
@@ -390,7 +396,7 @@ export default function Add({ session, darkMode }) {
                   <button key={c.id} onClick={() => setRecurringCategory(c.name)} style={{
                     padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
                     border: `1px solid ${recurringCategory === c.name ? c.color : '#e8e2da'}`,
-                    background: recurringCategory === c.name ? c.color : '#faf8f5',
+                    background: recurringCategory === c.name ? c.color : surface,
                     color: recurringCategory === c.name ? '#fff' : '#4a4540',
                     display: 'flex', alignItems: 'center', gap: '5px',
                   }}>
@@ -408,7 +414,7 @@ export default function Add({ session, darkMode }) {
                   <button key={opt.val} onClick={() => setRecurringMonths(opt.val)} style={{
                     flex: 1, padding: '8px 4px', borderRadius: '4px', fontSize: '13px', cursor: 'pointer',
                     border: `1px solid ${recurringMonths === opt.val ? '#b8860b' : '#e8e2da'}`,
-                    background: recurringMonths === opt.val ? '#b8860b' : '#faf8f5',
+                    background: recurringMonths === opt.val ? '#b8860b' : surface,
                     color: recurringMonths === opt.val ? '#fff' : '#9a918a',
                   }}>
                     {opt.label}
@@ -426,7 +432,7 @@ export default function Add({ session, darkMode }) {
                     if (num >= 1 && num <= 12) setRecurringMonths(num)
                   }}
                   onBlur={e => { if (!e.target.value || parseInt(e.target.value) < 1) setRecurringMonths(1) }}
-                  style={{ width: '60px', padding: '6px 8px', border: '1px solid #e8e2da', borderRadius: '4px', fontSize: '13px', background: '#faf8f5', outline: 'none', textAlign: 'center' }}
+                  style={{ width: '60px', padding: '6px 8px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: surface, outline: 'none', textAlign: 'center', color: ink }}
                 />
                 <span style={{ fontSize: '12px', color: '#9a918a' }}>ヶ月ごと</span>
               </div>

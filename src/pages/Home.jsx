@@ -68,7 +68,7 @@ export default function Home({ session, darkMode }) {
       const today = new Date()
       const creditPayday = profileData.credit_payday || 25
       const currentMonthKey = format(today, 'yyyy-MM')
-      const isPayday = true // TODO: テスト用、本番では today.getDate() === creditPayday に戻す
+      const isPayday = today.getDate() === creditPayday
       const hasUnpaid = txData?.some(t =>
         (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
         t.billing_month?.trim() === currentMonthKey &&
