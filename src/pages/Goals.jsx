@@ -160,7 +160,7 @@ export default function Goals({ session, darkMode }) {
     ] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
-      supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
+      supabase.from('profiles').select('payday, goals_initialized').eq('id', session.user.id).single(),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
       supabase.from('challenges').select('*').eq('user_id', session.user.id).order('created_at'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
@@ -174,12 +174,22 @@ export default function Goals({ session, darkMode }) {
       setBudgets(map)
     }
     if (challengeData) setChallenges(challengeData)
-    if (!goalData || goalData.length === 0) {
-      await supabase.rpc('insert_default_goals', { uid: session.user.id })
+    if (!profileData?.goals_initialized) {
+      // 初回ログイン時だけ「貯金」を挿入
+      await supabase.from('goals').insert({
+        user_id: session.user.id,
+        label: '貯金',
+        target_amount: 100000,
+        color: '#2d6a4f',
+        keyword: '貯金',
+        is_event: false,
+        priority: 1,
+      })
+      await supabase.from('profiles').update({ goals_initialized: true }).eq('id', session.user.id)
       const { data: goalData2 } = await supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority')
       if (goalData2) setGoals(goalData2)
     } else {
-      setGoals(goalData)
+      setGoals(goalData || [])
     }
     setLoading(false)
   }

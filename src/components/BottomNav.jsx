@@ -66,9 +66,10 @@ export default function BottomNav({ darkMode }) {
     <>
       <style>{`@media (min-width: 768px) { .mobile-bottomnav { display: none !important; } }`}</style>
       <div className="mobile-bottomnav" style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0, height: '60px',
+        position: 'fixed', bottom: 0, left: 0, right: 0,
+        height: 'calc(60px + env(safe-area-inset-bottom, 0px))',
         background: bg, borderTop: `0.5px solid ${borderColor}`,
-        zIndex: 100, display: 'flex', justifyContent: 'center',
+        zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
       }}>
         <nav style={{ display: 'flex', width: '100%', maxWidth: '480px', height: '60px' }}>
           {navItems.map(item => {
