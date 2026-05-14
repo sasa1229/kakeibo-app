@@ -103,12 +103,12 @@ export default function Add({ session, darkMode }) {
       payload.type = 'credit'
       payload.is_credit = true
       payload.credit_card = cardName
-      payload.billing_month = billingMonth
+      payload.billing_month = billingMonth.trim()
       payload.is_paid = false
     } else if (tab === 'deferred') {
       payload.type = 'deferred'
       payload.credit_card = deferredService
-      payload.billing_month = billingMonth
+      payload.billing_month = billingMonth.trim()
       payload.is_paid = false
     }
 
@@ -268,7 +268,8 @@ export default function Add({ session, darkMode }) {
                 <label style={labelStyle}>使った日付</label>
                 <input type="date" value={date} onChange={e => {
                   setDate(e.target.value)
-                  setBillingMonth(format(addMonths(new Date(e.target.value), 1), 'yyyy-MM'))
+                  const [y, m, d] = e.target.value.split('-').map(Number)
+                  setBillingMonth(format(addMonths(new Date(y, m - 1, d), 1), 'yyyy-MM'))
                 }} style={inputStyle} />
               </div>
             </div>

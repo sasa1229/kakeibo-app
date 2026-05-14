@@ -16,6 +16,7 @@ export default function Home({ session, darkMode }) {
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
 
+  const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
   const [showQuickInput, setShowQuickInput] = useState(false)
   const [quickAmount, setQuickAmount] = useState('')
   const [quickType, setQuickType] = useState('expense')
@@ -47,8 +48,8 @@ export default function Home({ session, darkMode }) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
       // 今月支払い予定（先月以前に使ったクレカで今月請求）
       setNextMonthCredits(txData.filter(t =>
-        (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
-        t.billing_month === monthKey
+        (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
+        t.billing_month?.trim() === monthKey
       ))
       // 来月請求予定（今月使ったクレカ）
       setThisMonthCredits(txData.filter(t =>
@@ -61,7 +62,25 @@ export default function Home({ session, darkMode }) {
       const first = catData.find(c => c.type === 'expense')
       if (first) setQuickCategory(first.name)
     }
-    if (profileData) setProfile(profileData)
+    if (profileData) {
+      setProfile(profileData)
+      // クレカ支払い日チェック
+      const today = new Date()
+      const creditPayday = profileData.credit_payday || 25
+      const currentMonthKey = format(today, 'yyyy-MM')
+      const isPayday = true // TODO: テスト用、本番では today.getDate() === creditPayday に戻す
+      const hasUnpaid = txData?.some(t =>
+        (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
+        t.billing_month?.trim() === currentMonthKey &&
+        !t.is_paid
+      )
+      const modalShownKey = `creditPaydayModalShown_${currentMonthKey}`
+      const alreadyShown = sessionStorage.getItem(modalShownKey)
+      if (isPayday && hasUnpaid && !alreadyShown) {
+        setShowCreditPaydayModal(true)
+        sessionStorage.setItem(modalShownKey, 'true')
+      }
+    }
     setLoading(false)
   }
 
@@ -72,7 +91,12 @@ export default function Home({ session, darkMode }) {
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-  const balance = income - expense - saving
+  // 手元残高：現金支出 + 済みクレカのみ、未払いクレカは手元残高から除外
+  const cashExpense = transactions.filter(t =>
+    t.type === 'expense' && !t.is_credit
+  ).reduce((s, t) => s + t.amount, 0)
+  const paidCredit = nextMonthCredits.filter(t => t.is_paid).reduce((s, t) => s + t.amount, 0)
+  const balance = income - cashExpense - paidCredit - saving
   const savingRate = income > 0 ? Math.round(saving / income * 100) : 0
   const nextTotal = nextMonthCredits.reduce((s, t) => s + t.amount, 0)
   const nextUnpaidTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0)
@@ -104,15 +128,26 @@ export default function Home({ session, darkMode }) {
   const prevMonthKey = format(addMonths(currentDate, -1), 'yyyy-MM')
   const [prevBalance, setPrevBalance] = useState(0)
   useEffect(() => {
+    // loadingがtrueの間は実行しない（profileがまだ取れてない可能性があるため）
+    if (loading) return
     if (!profile.carryover_enabled) { setPrevBalance(0); return }
     const userId = session.user.id
     supabase.from('transactions').select('amount,type,is_credit,billing_month,date').eq('user_id', userId)
       .then(({ data }) => {
         if (!data) return
         const prev = data.filter(t => t.date?.startsWith(prevMonthKey))
+        // 収入：前月日付のincomeのみ
         const pi = prev.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-        const pe = prev.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-        const pc = data.filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.billing_month === prevMonthKey).reduce((s, t) => s + t.amount, 0)
+        // 現金支出：前月日付のexpenseで、クレカ・後払いでないもの
+        const pe = prev.filter(t =>
+          t.type === 'expense' && !t.is_credit
+        ).reduce((s, t) => s + t.amount, 0)
+        // クレカ・後払い支出：billing_monthが前月のもの（全期間から）
+        const pc = data.filter(t =>
+          (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
+          t.billing_month === prevMonthKey
+        ).reduce((s, t) => s + t.amount, 0)
+        // 貯金：前月日付のsavingのみ
         const ps = prev.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
         setPrevBalance(pi - pe - pc - ps)
       })
@@ -148,6 +183,53 @@ export default function Home({ session, darkMode }) {
 
   return (
     <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+
+      {/* クレカ支払い日モーダル */}
+      {showCreditPaydayModal && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
+          <div style={{ position: 'relative', background: '#1a1d2e', borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '28px 24px 32px', zIndex: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}>
+            <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+              <div style={{ fontSize: '36px', marginBottom: '8px' }}>&#x1F4B3;</div>
+              <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#e8eaf0', marginBottom: '8px' }}>
+                クレカ支払い日です！
+              </div>
+              <div style={{ fontSize: '14px', color: '#8892a4', lineHeight: '1.6' }}>
+                今月のクレカ未払い分を支出に計算します。<br />
+                手元残高からクレカ未払い額が引かれます。
+              </div>
+              <div style={{ marginTop: '20px', padding: '16px', background: 'rgba(239,68,68,0.1)', borderRadius: '12px', border: '1px solid rgba(239,68,68,0.3)' }}>
+                <div style={{ fontSize: '12px', color: '#8892a4', marginBottom: '4px' }}>今月の支払い合計</div>
+                <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#ef4444', fontFamily: 'monospace' }}>
+                  -¥{nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0).toLocaleString()}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={async () => {
+                // nextMonthCreditsの未払いのIDを直接使う（フロントで正しくフィルター済み）
+                const unpaidIds = nextMonthCredits.filter(t => !t.is_paid).map(t => t.id)
+                if (unpaidIds.length > 0) {
+                  await supabase.from('transactions')
+                    .update({ is_paid: true })
+                    .in('id', unpaidIds)
+                }
+                setShowCreditPaydayModal(false)
+                fetchData()
+              }}
+              style={{ width: '100%', padding: '16px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', marginBottom: '12px' }}
+            >
+              支払った！支出に計算する
+            </button>
+            <button
+              onClick={() => setShowCreditPaydayModal(false)}
+              style={{ width: '100%', padding: '14px', background: 'transparent', color: '#8892a4', border: '1px solid #252a3a', borderRadius: '12px', fontSize: '14px', cursor: 'pointer' }}
+            >
+              閉じる
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* クイック入力モーダル */}
       {showQuickInput && (
