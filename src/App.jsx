@@ -10,6 +10,7 @@ import Analysis from './pages/Analysis'
 import Goals from './pages/Goals'
 import Profile from './pages/Profile'
 import Friends from './pages/Friends'
+import Assets from './pages/Assets'
 import InviteAccept from './pages/InviteAccept'
 import BottomNav from './components/BottomNav'
 
@@ -18,6 +19,7 @@ const navItems = [
   { path: '/list', label: '明細', icon: '📋' },
   { path: '/add', label: '追加', icon: '＋' },
   { path: '/goals', label: '目標', icon: '🎯' },
+  { path: '/assets', label: '資産', icon: '💰' },
   { path: '/friends', label: 'フレンド', icon: '👥' },
   { path: '/profile', label: '設定', icon: '👤' },
 ]
@@ -169,6 +171,7 @@ useEffect(() => {
           <Route path="/goals" element={<Goals session={session} darkMode={darkMode} />} />
           <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />} />
           <Route path="/friends" element={<Friends session={session} darkMode={darkMode} />} />
+          <Route path="/assets" element={<Assets session={session} darkMode={darkMode} />} />
           <Route path="/invite/:token" element={<InviteAccept session={session} />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

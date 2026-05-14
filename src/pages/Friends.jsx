@@ -116,18 +116,22 @@ export default function Friends({ session, darkMode }) {
       .update({ close_status: 'pending', close_request_by: userId })
       .eq('id', friend.id)
     setShowCloseRequest(false)
+    setSelectedFriend(null)
     await fetchAll()
   }
   async function acceptClose(id) {
     await supabase.from('friendships').update({ close_status: 'accepted', friend_group: 'close' }).eq('id', id)
+    setSelectedFriend(null)
     await fetchAll()
   }
   async function rejectClose(id) {
     await supabase.from('friendships').update({ close_status: 'none', close_request_by: null }).eq('id', id)
+    setSelectedFriend(null)
     await fetchAll()
   }
   async function cancelClose(friend) {
     await supabase.from('friendships').update({ close_status: 'none', close_request_by: null, friend_group: 'friends' }).eq('id', friend.id)
+    setSelectedFriend(null)
     await fetchAll()
   }
 
@@ -171,6 +175,10 @@ export default function Friends({ session, darkMode }) {
     setDetailLoading(true)
     const monthKey = format(new Date(), 'yyyy-MM')
 
+    // 相手のhide設定を取得
+    const { data: friendProfile } = await supabase.from('profiles').select('hide_amounts').eq('id', friend.friendId).single()
+    const friendHides = friendProfile?.hide_amounts || false
+
     if (friend.isClose) {
       const [{ data: txAll }, { data: txMonth }, { data: goals }, { data: challenges }] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(50),
@@ -181,14 +189,21 @@ export default function Friends({ session, darkMode }) {
       const income = (txMonth || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
       const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
       const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      setFriendDetail({ type: 'close', income, expense, saving, balance: income - expense - saving, txAll: txAll || [], goals: goals || [], challenges: challenges || [] })
+      // 手元残高：現金支出 + 済みクレカのみ（未払いクレカは除外）
+      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const paidCredit = (txAll || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
+      const balance = income - cashExp - paidCredit - saving
+      setFriendDetail({ type: 'close', income, expense, saving, balance, txAll: txAll || [], goals: goals || [], challenges: challenges || [], hideAmounts: friendHides })
     } else {
       const { data: txData } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId).order('date', { ascending: false }).limit(5)
-      const { data: allTx } = await supabase.from('transactions').select('amount,type').eq('user_id', friend.friendId)
-      const income = (allTx || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const expense = (allTx || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-      const saving = (allTx || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      setFriendDetail({ type: 'friends', balance: income - expense - saving, recentTx: txData || [] })
+      const { data: monthTx } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId).gte('date', `${monthKey}-01`)
+      const { data: allTxFriend } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId)
+      const income = (monthTx || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const saving = (monthTx || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+      const cashExp2 = (monthTx || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const paidCredit2 = (allTxFriend || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
+      const expense = (monthTx || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      setFriendDetail({ type: 'friends', balance: income - cashExp2 - paidCredit2 - saving, recentTx: txData || [], hideAmounts: friendHides })
     }
 
     const { data: commentData } = await supabase.from('friend_comments').select('*')
@@ -243,8 +258,8 @@ export default function Friends({ session, darkMode }) {
             <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
               <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '8px' }}>⭐ 「親しい人」の申請が届いてる！</div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => acceptClose(f.id)} style={{ flex: 1, padding: '8px', background: '#f0c27f', color: '#1c1816', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer', fontWeight: '700' }}>承認する</button>
-                <button onClick={() => rejectClose(f.id)} style={{ flex: 1, padding: '8px', background: 'none', color: '#888', border: '1px solid #444', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>断る</button>
+                <button onClick={() => { btnPress('acceptclose'+f.id); acceptClose(f.id) }} style={btnStyle('acceptclose'+f.id, { flex: 1, padding: '8px', background: '#f0c27f', color: '#1c1816', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer', fontWeight: '700' })}>承認する</button>
+                <button onClick={() => { btnPress('rejectclose'+f.id); rejectClose(f.id) }} style={btnStyle('rejectclose'+f.id, { flex: 1, padding: '8px', background: 'none', color: '#888', border: '1px solid #444', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' })}>断る</button>
               </div>
             </div>
           )}
@@ -266,7 +281,7 @@ export default function Friends({ session, darkMode }) {
                       ].map(item => (
                         <div key={item.label} style={{ background: surface, padding: '14px 16px' }}>
                           <div style={{ fontSize: '10px', color: muted, marginBottom: '4px', ...MONO }}>{item.label}</div>
-                          <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
+                          <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, ...MONO }}>{(friendDetail.hideAmounts && item.label === '手元残高') ? '¥ ****' : `¥${item.val.toLocaleString()}`}</div>
                         </div>
                       ))}
                     </div>
@@ -319,7 +334,7 @@ export default function Friends({ session, darkMode }) {
                     <div style={sectionHeaderStyle}>手元残高</div>
                     <div style={{ padding: '16px', textAlign: 'center' }}>
                       <div style={{ fontSize: '28px', fontWeight: '700', color: friendDetail.balance >= 0 ? '#34d399' : '#f87171', ...MONO }}>
-                        ¥{friendDetail.balance.toLocaleString()}
+                        {friendDetail.hideAmounts ? '¥ ****' : `¥${friendDetail.balance.toLocaleString()}`}
                       </div>
                     </div>
                   </div>

@@ -14,6 +14,7 @@ export default function List({ session, darkMode }) {
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('all')
   const [categories, setCategories] = useState([])
+  const [assets, setAssets] = useState([])
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -31,12 +32,14 @@ export default function List({ session, darkMode }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: assetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
+      supabase.from('assets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
+    if (assetData) setAssets(assetData)
     setLoading(false)
   }
 
@@ -192,6 +195,14 @@ export default function List({ session, darkMode }) {
                         </div>
                         <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           <span>{t.category}</span>
+                          {t.asset_id && (() => {
+                            const asset = assets.find(a => a.id === t.asset_id)
+                            return asset ? (
+                              <span style={{ color: asset.color, background: asset.color + '22', padding: '1px 5px', borderRadius: '3px' }}>
+                                {asset.icon} {asset.name}
+                              </span>
+                            ) : null
+                          })()}
                           {t.is_credit && (
                             <span style={{ color: '#c8553d', background: dm ? 'rgba(200,85,61,0.15)' : '#fdf5f3', padding: '1px 5px', borderRadius: '3px' }}>
                               クレカ · {t.billing_month?.replace('-', '年')}月請求

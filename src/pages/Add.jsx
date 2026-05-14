@@ -12,6 +12,7 @@ const TABS = [
   { key: 'credit', label: 'クレカ' },
   { key: 'deferred', label: '後払い' },
   { key: 'recurring', label: '定期' },
+  { key: 'transfer', label: '振替' },
 ]
 
 export default function Add({ session, darkMode }) {
@@ -34,8 +35,15 @@ export default function Add({ session, darkMode }) {
   const [done, setDone] = useState(false)
   const [categories, setCategories] = useState([])
   const [showCatManager, setShowCatManager] = useState(false)
+  const [transferFrom, setTransferFrom] = useState('')
+  const [transferTo, setTransferTo] = useState('')
+  const [transferAmount, setTransferAmount] = useState('')
+  const [transferMemo, setTransferMemo] = useState('')
+  const [assets, setAssets] = useState([])
+  const [creditCards, setCreditCards] = useState([])
+  const [selectedAssetId, setSelectedAssetId] = useState('')
 
-  useEffect(() => { fetchCategories() }, [])
+  useEffect(() => { fetchCategories(); fetchAssets() }, [])
 
   async function fetchCategories() {
     const { data } = await supabase
@@ -44,8 +52,13 @@ export default function Add({ session, darkMode }) {
       .eq('user_id', session.user.id)
       .order('sort_order')
 
+    // 初回のみデフォルトカテゴリを挿入
     if (!data || data.length === 0) {
-      await supabase.rpc('insert_default_categories', { uid: session.user.id })
+      const { data: prof } = await supabase.from('profiles').select('categories_initialized').eq('id', session.user.id).single()
+      if (!prof?.categories_initialized) {
+        await supabase.rpc('insert_default_categories', { uid: session.user.id })
+        await supabase.from('profiles').update({ categories_initialized: true }).eq('id', session.user.id)
+      }
       const { data: data2 } = await supabase
         .from('categories')
         .select('*')
@@ -66,6 +79,18 @@ export default function Add({ session, darkMode }) {
     if (incomeFirst) setCategory(incomeFirst.name)
     const expFirst = data.find(c => c.type === 'expense')
     if (expFirst) setRecurringCategory(expFirst.name)
+  }
+
+  async function fetchAssets() {
+    const [{ data: aData }, { data: ccData }] = await Promise.all([
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
+    ])
+    if (aData) setAssets(aData)
+    if (ccData) {
+      setCreditCards(ccData)
+      if (ccData.length > 0 && !cardName) setCardName(ccData[0].name)
+    }
   }
 
   function getCats(t) {
@@ -112,8 +137,23 @@ export default function Add({ session, darkMode }) {
       payload.is_paid = false
     }
 
+    if (selectedAssetId) payload.asset_id = selectedAssetId
+
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
+
+    // 資産残高を更新
+    if (selectedAssetId) {
+      const asset = assets.find(a => a.id === selectedAssetId)
+      if (asset) {
+        const amt = parseInt(amount)
+        let newBalance = asset.balance
+        if (payload.type === 'income') newBalance += amt
+        else if (['expense', 'credit', 'deferred'].includes(payload.type)) newBalance -= amt
+        else if (payload.type === 'saving') newBalance -= amt
+        await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
+      }
+    }
 
     setDone(true)
     setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate('/') }, 800)
@@ -143,6 +183,29 @@ export default function Add({ session, darkMode }) {
 
     setDone(true)
     setTimeout(() => { setDone(false); navigate('/') }, 800)
+    setLoading(false)
+  }
+
+  async function handleTransfer() {
+    if (!transferAmount || parseInt(transferAmount) <= 0) return alert('金額を入力してく� さい')
+    if (!transferFrom) return alert('振替元を選んでく� さい')
+    if (!transferTo) return alert('振替先を選んでく� さい')
+    if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでく� さい')
+    setLoading(true)
+    const amt = parseInt(transferAmount)
+    const fromAsset = assets.find(a => a.id === transferFrom)
+    const toAsset = assets.find(a => a.id === transferTo)
+    // 振替元から引く
+    await supabase.from('assets').update({ balance: (fromAsset.balance || 0) - amt }).eq('id', transferFrom)
+    // 振替先に足す
+    await supabase.from('assets').update({ balance: (toAsset.balance || 0) + amt }).eq('id', transferTo)
+    // 履歴用に2件のtransactionを追加
+    await supabase.from('transactions').insert([
+      { user_id: session.user.id, type: 'transfer_out', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferFrom },
+      { user_id: session.user.id, type: 'transfer_in', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferTo },
+    ])
+    setDone(true)
+    setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/') }, 800)
     setLoading(false)
   }
 
@@ -255,6 +318,24 @@ export default function Add({ session, darkMode }) {
               <label style={labelStyle}>メモ（任意）</label>
               <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：ランチ、ユニクロ..." style={inputStyle} />
             </div>
+            <div style={sectionStyle}>
+              <label style={labelStyle}>資産（任意）</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button onClick={() => setSelectedAssetId('')} style={{
+                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${selectedAssetId === '' ? ink : border}`,
+                  background: selectedAssetId === '' ? ink : surface, color: selectedAssetId === '' ? bg : ink,
+                }}>未選択</button>
+                {assets.map(a => (
+                  <button key={a.id} onClick={() => setSelectedAssetId(a.id)} style={{
+                    padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${selectedAssetId === a.id ? a.color : border}`,
+                    background: selectedAssetId === a.id ? a.color : surface,
+                    color: selectedAssetId === a.id ? '#fff' : ink,
+                  }}>{a.icon} {a.name}</button>
+                ))}
+              </div>
+            </div>
           </>
         )}
 
@@ -283,17 +364,22 @@ export default function Add({ session, darkMode }) {
             <div style={sectionStyle}>
               <label style={labelStyle}>カード名</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {CARDS.map(c => (
-                  <button key={c} onClick={() => setCardName(c)} style={{
+                {(creditCards.length > 0 ? creditCards : CARDS.map(c => ({ id: c, name: c, color: '#c8553d' }))).map(c => (
+                  <button key={c.id || c} onClick={() => setCardName(c.name || c)} style={{
                     padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${cardName === c ? '#c8553d' : '#e8e2da'}`,
-                    background: cardName === c ? '#c8553d' : surface,
-                    color: cardName === c ? '#fff' : '#4a4540',
+                    border: `1px solid ${cardName === (c.name || c) ? (c.color || '#c8553d') : border}`,
+                    background: cardName === (c.name || c) ? (c.color || '#c8553d') : surface,
+                    color: cardName === (c.name || c) ? '#fff' : ink,
                   }}>
-                    {c}
+                    💳 {c.name || c}
                   </button>
                 ))}
               </div>
+              {creditCards.length === 0 && (
+                <div style={{ fontSize: '11px', color: muted, marginTop: '6px' }}>
+                  ✨ 資産管理でクレカを登録するとここで選択できるよ！
+                </div>
+              )}
             </div>
 
             <div style={sectionStyle}>
@@ -362,6 +448,24 @@ export default function Add({ session, darkMode }) {
             <div style={sectionStyle}>
               <label style={labelStyle}>メモ（任意）</label>
               <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：SHEIN注文" style={inputStyle} />
+            </div>
+            <div style={sectionStyle}>
+              <label style={labelStyle}>資産（任意）</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button onClick={() => setSelectedAssetId('')} style={{
+                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${selectedAssetId === '' ? ink : border}`,
+                  background: selectedAssetId === '' ? ink : surface, color: selectedAssetId === '' ? bg : ink,
+                }}>未選択</button>
+                {assets.map(a => (
+                  <button key={a.id} onClick={() => setSelectedAssetId(a.id)} style={{
+                    padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${selectedAssetId === a.id ? a.color : border}`,
+                    background: selectedAssetId === a.id ? a.color : surface,
+                    color: selectedAssetId === a.id ? '#fff' : ink,
+                  }}>{a.icon} {a.name}</button>
+                ))}
+              </div>
             </div>
           </>
         )}
@@ -452,7 +556,60 @@ export default function Add({ session, darkMode }) {
           </>
         )}
 
-        {tab !== 'recurring' && (
+        {/* 振替タブ */}
+        {tab === 'transfer' && (
+          <>
+            <div style={{ background: dm ? '#1a2030' : '#f0f7ff', border: '1px solid #3b82f6', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '13px', color: '#3b82f6' }}>
+              🔄 資産間の移動です。總資産は変わりません。
+            </div>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>金額</label>
+              <input type="number" value={transferAmount} onChange={e => setTransferAmount(e.target.value)}
+                placeholder="0" style={inputStyle} />
+            </div>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>振替元</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {assets.map(a => (
+                  <button key={a.id} onClick={() => setTransferFrom(a.id)} style={{
+                    padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                    border: `1px solid ${transferFrom === a.id ? a.color : border}`,
+                    background: transferFrom === a.id ? a.color : surface,
+                    color: transferFrom === a.id ? '#fff' : ink,
+                  }}>{a.icon} {a.name} <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span></button>
+                ))}
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', fontSize: '20px', marginBottom: '14px', color: '#3b82f6' }}>↓</div>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>振替先</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {assets.filter(a => a.id !== transferFrom).map(a => (
+                  <button key={a.id} onClick={() => setTransferTo(a.id)} style={{
+                    padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                    border: `1px solid ${transferTo === a.id ? a.color : border}`,
+                    background: transferTo === a.id ? a.color : surface,
+                    color: transferTo === a.id ? '#fff' : ink,
+                  }}>{a.icon} {a.name} <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span></button>
+                ))}
+              </div>
+            </div>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>メモ（任意）</label>
+              <input type="text" value={transferMemo} onChange={e => setTransferMemo(e.target.value)}
+                placeholder="例：貯蓄用に移動" style={inputStyle} />
+            </div>
+            <button onClick={handleTransfer} disabled={loading} style={{
+              width: '100%', padding: '14px', background: '#3b82f6', color: '#fff',
+              border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer',
+              fontWeight: '700', opacity: loading ? 0.7 : 1,
+            }}>
+              {done ? '✅ 振替しました！' : loading ? '処理中...' : '🔄 振替する'}
+            </button>
+          </>
+        )}
+
+        {tab !== 'recurring' && tab !== 'transfer' && (
           <button onClick={handleSubmit} disabled={loading} style={{
             width: '100%', padding: '14px', background: '#1c1816', color: '#faf8f5',
             border: 'none', borderRadius: '6px', fontSize: '14px', cursor: 'pointer',

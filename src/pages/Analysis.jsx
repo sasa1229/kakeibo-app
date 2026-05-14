@@ -92,6 +92,22 @@ ${top3[0] ? `・${top3[0].name}が最も多く¥${top3[0].value.toLocaleString()
 ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月と比べて見直してみましょう。` : ''}`)
   }
 
+  // 年間データ�指定年の12ヶ月
+  const currentYear = currentDate.getFullYear()
+  const yearlyData = Array.from({ length: 12 }, (_, i) => {
+    const key = `${currentYear}-${String(i + 1).padStart(2, '0')}`
+    const monthTx = allTransactions.filter(t => t.date?.startsWith(key))
+    return {
+      month: `${i + 1}月`,
+      '厎入': monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0),
+      '支出': monthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0),
+      '貯金': monthTx.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0),
+    }
+  })
+  const yearIncome = yearlyData.reduce((s, d) => s + d['厎入'], 0)
+  const yearExpense = yearlyData.reduce((s, d) => s + d['支出'], 0)
+  const yearSaving = yearlyData.reduce((s, d) => s + d['貯金'], 0)
+
   const tooltipStyle = { background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, color: ink, fontSize: '12px' }
 
   return (
@@ -134,6 +150,7 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
         {[
           { key: 'category', label: 'カテゴリ' },
           { key: 'trend', label: '推移' },
+          { key: 'yearly', label: '年間' },
           { key: 'ai', label: 'AI分析' },
         ].map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
@@ -211,6 +228,62 @@ ${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月�
               </>
             )}
           </>
+        )}
+
+        {/* 年間タブ */}
+        {activeTab === 'yearly' && (
+          <div>
+            {/* 年間サマリー */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '16px' }}>
+              {[
+                { label: `${currentYear}年厎入`, val: yearIncome, color: '#34d399' },
+                { label: `${currentYear}年支出`, val: yearExpense, color: '#f87171' },
+                { label: `${currentYear}年貯金`, val: yearSaving, color: '#60a5fa' },
+              ].map(item => (
+                <div key={item.label} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '12px' }}>
+                  <div style={{ fontSize: '10px', color: muted, ...MONO, marginBottom: '4px' }}>{item.label}</div>
+                  <div style={{ fontSize: '15px', fontWeight: 'bold', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
+                </div>
+              ))}
+            </div>
+            {/* 年間棒グラフ */}
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '16px', marginBottom: '16px' }}>
+              <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '12px' }}>{currentYear}年の月別厎支推移</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={yearlyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: muted }} />
+                  <YAxis tick={{ fontSize: 10, fill: muted }} tickFormatter={v => v >= 10000 ? `${Math.round(v/10000)}万` : v} />
+                  <Tooltip contentStyle={tooltipStyle} formatter={v => `¥${v.toLocaleString()}`} />
+                  <Bar dataKey="厎入" fill="#34d399" radius={[3,3,0,0]} />
+                  <Bar dataKey="支出" fill="#f87171" radius={[3,3,0,0]} />
+                  <Bar dataKey="貯金" fill="#60a5fa" radius={[3,3,0,0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '8px' }}>
+                {[{c:'#34d399',l:'厎入'},{c:'#f87171',l:'支出'},{c:'#60a5fa',l:'貯金'}].map(item => (
+                  <div key={item.l} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: muted }}>
+                    <div style={{ width: '10px', height: '10px', borderRadius: '2px', background: item.c }} />{item.l}
+                  </div>
+                ))}
+              </div>
+            </div>
+            {/* 年間貯金率 */}
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '16px' }}>
+              <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '12px' }}>月別貯金率</div>
+              {yearlyData.map((d, i) => {
+                const rate = d['厎入'] > 0 ? Math.round(d['貯金'] / d['厎入'] * 100) : 0
+                return (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '11px', color: muted, width: '28px', ...MONO }}>{d.month}</div>
+                    <div style={{ flex: 1, background: border, borderRadius: '4px', height: '8px', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.min(100, rate)}%`, height: '100%', background: rate >= 30 ? '#34d399' : rate >= 10 ? '#60a5fa' : '#f87171', borderRadius: '4px' }} />
+                    </div>
+                    <div style={{ fontSize: '11px', color: rate >= 30 ? '#34d399' : rate >= 10 ? '#60a5fa' : '#f87171', width: '32px', textAlign: 'right', ...MONO }}>{rate}%</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         )}
 
         {/* AI分析タブ */}

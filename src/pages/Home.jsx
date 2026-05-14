@@ -10,6 +10,7 @@ export default function Home({ session, darkMode }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
+  const [assets, setAssets] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
@@ -17,11 +18,13 @@ export default function Home({ session, darkMode }) {
   const [loading, setLoading] = useState(true)
 
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
+  const [hideAmounts, setHideAmounts] = useState(false)
   const [showQuickInput, setShowQuickInput] = useState(false)
   const [quickAmount, setQuickAmount] = useState('')
   const [quickType, setQuickType] = useState('expense')
   const [quickCategory, setQuickCategory] = useState('')
   const [quickMemo, setQuickMemo] = useState('')
+  const [quickAssetId, setQuickAssetId] = useState('')
   const [quickLoading, setQuickLoading] = useState(false)
   const [quickDone, setQuickDone] = useState(false)
 
@@ -39,10 +42,11 @@ export default function Home({ session, darkMode }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: profileData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled').eq('id', session.user.id).single(),
+      supabase.from('assets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
@@ -62,8 +66,10 @@ export default function Home({ session, darkMode }) {
       const first = catData.find(c => c.type === 'expense')
       if (first) setQuickCategory(first.name)
     }
+    if (assetData) setAssets(assetData)
     if (profileData) {
       setProfile(profileData)
+      if (profileData.hide_amounts !== undefined) setHideAmounts(!!profileData.hide_amounts)
       // クレカ支払い日チェック
       const today = new Date()
       const creditPayday = profileData.credit_payday || 25
@@ -168,15 +174,26 @@ export default function Home({ session, darkMode }) {
   async function handleQuickSubmit() {
     if (!quickAmount || parseInt(quickAmount) <= 0) return
     setQuickLoading(true)
-    await supabase.from('transactions').insert({
+    const payload = {
       user_id: session.user.id, type: quickType,
       amount: parseInt(quickAmount),
       date: format(new Date(), 'yyyy-MM-dd'),
       category: quickCategory, memo: quickMemo,
-    })
+    }
+    if (quickAssetId) payload.asset_id = quickAssetId
+    await supabase.from('transactions').insert(payload)
+    if (quickAssetId) {
+      const asset = assets.find(a => a.id === quickAssetId)
+      if (asset) {
+        const amt = parseInt(quickAmount)
+        const newBalance = quickType === 'income' ? asset.balance + amt : asset.balance - amt
+        await supabase.from('assets').update({ balance: newBalance }).eq('id', quickAssetId)
+      }
+    }
     setQuickDone(true)
     setQuickAmount('')
     setQuickMemo('')
+    setQuickAssetId('')
     setTimeout(() => { setQuickDone(false); setShowQuickInput(false); fetchData() }, 800)
     setQuickLoading(false)
   }
@@ -208,11 +225,19 @@ export default function Home({ session, darkMode }) {
             <button
               onClick={async () => {
                 // nextMonthCreditsの未払いのIDを直接使う（フロントで正しくフィルター済み）
-                const unpaidIds = nextMonthCredits.filter(t => !t.is_paid).map(t => t.id)
+                const unpaid = nextMonthCredits.filter(t => !t.is_paid)
+                const unpaidIds = unpaid.map(t => t.id)
                 if (unpaidIds.length > 0) {
-                  await supabase.from('transactions')
-                    .update({ is_paid: true })
-                    .in('id', unpaidIds)
+                  await supabase.from('transactions').update({ is_paid: true }).in('id', unpaidIds)
+                  // 各クレカの引き落とし口座からマイナス
+                  const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+                  for (const t of unpaid) {
+                    const card = (cards || []).find(c => c.name === t.credit_card)
+                    if (card?.billing_asset_id) {
+                      const { data: asset } = await supabase.from('assets').select('balance').eq('id', card.billing_asset_id).single()
+                      if (asset) await supabase.from('assets').update({ balance: asset.balance - t.amount }).eq('id', card.billing_asset_id)
+                    }
+                  }
                 }
                 setShowCreditPaydayModal(false)
                 fetchData()
@@ -295,6 +320,27 @@ export default function Home({ session, darkMode }) {
               />
             </div>
 
+            {assets.length > 0 && (
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', fontFamily: 'monospace' }}>資産（任意）</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <button onClick={() => setQuickAssetId('')} style={{
+                    padding: '5px 10px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${quickAssetId === '' ? ink : border}`,
+                    background: quickAssetId === '' ? ink : surface, color: quickAssetId === '' ? bg : muted,
+                  }}>未選択</button>
+                  {assets.map(a => (
+                    <button key={a.id} onClick={() => setQuickAssetId(a.id)} style={{
+                      padding: '5px 10px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: `1px solid ${quickAssetId === a.id ? a.color : border}`,
+                      background: quickAssetId === a.id ? a.color : surface,
+                      color: quickAssetId === a.id ? '#fff' : muted,
+                    }}>{a.icon} {a.name}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <button onClick={handleQuickSubmit} disabled={quickLoading || !quickAmount} style={{
               width: '100%', padding: '14px', background: '#1c1816', color: '#faf8f5',
               border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer',
@@ -337,6 +383,20 @@ export default function Home({ session, darkMode }) {
           )}
         </div>
 
+        {/* 総資産 */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+            <span style={{ fontSize: '10px', color: '#888', ...MONO }}>総資産</span>
+            <span style={{ fontSize: '20px', fontWeight: '900', color: '#34d399', ...MONO }}>
+              {hideAmounts ? '¥ ****' : `¥${assets.reduce((s,a) => s+(a.balance||0), 0).toLocaleString()}`}
+            </span>
+          </div>
+          <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }} style={{
+            background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '20px', padding: '4px 12px',
+            color: '#888', fontSize: '12px', cursor: 'pointer',
+          }}>{hideAmounts ? '👁 表示' : '🙈 隠す'}</button>
+        </div>
+
         {/* 収支サマリー */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '14px' }}>
           {[
@@ -358,7 +418,7 @@ export default function Home({ session, darkMode }) {
               手元残高{profile.carryover_enabled ? <span style={{ fontSize: '10px', marginLeft: '4px', color: '#60a5fa' }}>（繰越込）</span> : ''}
             </span>
             <span style={{ fontSize: '24px', fontWeight: '900', ...MONO, color: effectiveBalance >= 0 ? '#34d399' : '#f87171' }}>
-              ¥{effectiveBalance.toLocaleString()}
+              {hideAmounts ? '¥ ****' : `¥${effectiveBalance.toLocaleString()}`}
             </span>
           </div>
           <div style={{ height: '5px', background: '#333', borderRadius: '3px', overflow: 'hidden', marginBottom: '5px' }}>
@@ -408,6 +468,13 @@ export default function Home({ session, darkMode }) {
                     <span style={{ ...MONO, fontSize: '13px', fontWeight: '700', color: '#c8553d' }}>-¥{t.amount.toLocaleString()}</span>
                     <button onClick={async () => {
                       await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
+                      // クレカに紐づいた引き落とし口座からマイナス
+                      const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+                      const card = (cards || []).find(c => c.name === t.credit_card)
+                      if (card?.billing_asset_id) {
+                        const { data: asset } = await supabase.from('assets').select('balance').eq('id', card.billing_asset_id).single()
+                        if (asset) await supabase.from('assets').update({ balance: asset.balance - t.amount }).eq('id', card.billing_asset_id)
+                      }
                       fetchData()
                     }} style={{
                       padding: '6px 14px', borderRadius: '6px', cursor: 'pointer', border: 'none',
@@ -490,6 +557,7 @@ export default function Home({ session, darkMode }) {
                         <div style={{ fontSize: '14px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
                         <div style={{ fontSize: '11px', color: muted, marginTop: '2px', ...MONO, display: 'flex', gap: '6px' }}>
                           <span>{t.category}</span>
+                          {t.asset_id && (() => { const a = assets.find(x => x.id === t.asset_id); return a ? <span style={{ color: a.color }}>{a.icon} {a.name}</span> : null })()}
                           {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
                           {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
                           {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}

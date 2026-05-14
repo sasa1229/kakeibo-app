@@ -6,6 +6,7 @@ const navItems = [
   { path: '/list', label: '明細', icon: '📋' },
   { path: '/add', label: '追加', icon: '＋' },
   { path: '/goals', label: '目標', icon: '🎯' },
+  { path: '/assets', label: '資産', icon: '💰' },
   { path: '/profile', label: '設定', icon: '👤' },
 ]
 
