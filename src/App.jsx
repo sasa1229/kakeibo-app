@@ -58,6 +58,7 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
+  const [accentColor, setAccentColor] = useState('rose')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   useEffect(() => {
@@ -78,6 +79,11 @@ useEffect(() => {
 
     const { data: { session } } = await supabase.auth.getSession()
     setSession(session)
+    if (session) {
+      const { data: prof } = await supabase.from('profiles').select('dark_mode, accent_color').eq('id', session.user.id).single()
+      if (prof?.dark_mode) setDarkMode(true)
+      if (prof?.accent_color) setAccentColor(prof.accent_color)
+    }
     setLoading(false)
 
     if (session) fetchDarkMode(session.user.id)
@@ -163,15 +169,15 @@ useEffect(() => {
       {/* メインコンテンツ */}
       <div className="main-content">
         <Routes>
-          <Route path="/" element={<Home session={session} darkMode={darkMode} />} />
-          <Route path="/add" element={<Add session={session} darkMode={darkMode} />} />
-          <Route path="/list" element={<List session={session} darkMode={darkMode} />} />
-          <Route path="/calendar" element={<Calendar session={session} darkMode={darkMode} />} />
-          <Route path="/analysis" element={<Analysis session={session} darkMode={darkMode} />} />
-          <Route path="/goals" element={<Goals session={session} darkMode={darkMode} />} />
-          <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />} />
-          <Route path="/friends" element={<Friends session={session} darkMode={darkMode} />} />
-          <Route path="/assets" element={<Assets session={session} darkMode={darkMode} />} />
+          <Route path="/" element={<Home session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/add" element={<Add session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/list" element={<List session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/calendar" element={<Calendar session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/analysis" element={<Analysis session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/goals" element={<Goals session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
+          <Route path="/friends" element={<Friends session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/assets" element={<Assets session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
           <Route path="/invite/:token" element={<InviteAccept session={session} />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

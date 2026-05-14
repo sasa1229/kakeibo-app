@@ -15,6 +15,8 @@ export default function List({ session, darkMode }) {
   const [filterType, setFilterType] = useState('all')
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
+  const [recurringSchedules, setRecurringSchedules] = useState([])
+  const [showRecurringList, setShowRecurringList] = useState(false)
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -32,14 +34,16 @@ export default function List({ session, darkMode }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: assetData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: assetData }, { data: rsData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
+      supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).order('created_at'),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
+    if (rsData) setRecurringSchedules(rsData)
     setLoading(false)
   }
 
@@ -84,6 +88,57 @@ export default function List({ session, darkMode }) {
           .list-sidebar { position: sticky; top: 0; }
         }
       `}</style>
+
+      {/* 定期払い一覧モーダル */}
+      {showRecurringList && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowRecurringList(false)} />
+          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '480px', maxHeight: '80vh', overflow: 'hidden', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>🔄 定期払い一覧</div>
+              <button onClick={() => setShowRecurringList(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '8px 16px' }}>
+              {recurringSchedules.length === 0 ? (
+                <div style={{ textAlign: 'center', color: muted, padding: '40px', fontSize: '13px' }}>定期払いがまだありませんせん</div>
+              ) : recurringSchedules.map(s => {
+                const asset = assets.find(a => a.id === s.asset_id)
+                return (
+                  <div key={s.id} style={{ padding: '12px 0', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '14px', fontWeight: 'bold', color: ink }}>{s.name}</span>
+                        {!s.is_active && <span style={{ fontSize: '10px', color: muted, background: border, padding: '1px 6px', borderRadius: '4px' }}>停止中</span>}
+                      </div>
+                      <div style={{ fontSize: '11px', color: muted }}>
+                        {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} ¥{s.amount.toLocaleString()} · {s.category}
+                        {asset && <span style={{ color: asset.color, marginLeft: '6px' }}>{asset.icon} {asset.name}</span>}
+                        {s.credit_card && <span style={{ color: '#c8553d', marginLeft: '6px' }}>💳 {s.credit_card}</span>}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 'bold', color: '#c8553d', fontFamily: 'monospace' }}>-¥{s.amount.toLocaleString()}</span>
+                      <button onClick={async () => {
+                        await supabase.from('recurring_schedules').update({ is_active: !s.is_active }).eq('id', s.id)
+                        fetchData()
+                      }} style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: `1px solid ${border}`, background: 'none', color: s.is_active ? '#f87171' : '#34d399' }}>
+                        {s.is_active ? '停止' : '再開'}
+                      </button>
+                      <button onClick={async () => {
+                        if (!confirm('この定期支払いを削除しますか？')) return
+                        await supabase.from('recurring_schedules').delete().eq('id', s.id)
+                        fetchData()
+                      }} style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: 'none', background: 'none', color: '#ef4444' }}>
+                        削除
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ヘッダー */}
       <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
@@ -155,6 +210,10 @@ export default function List({ session, darkMode }) {
                 </button>
               ))}
             </div>
+            <button onClick={() => setShowRecurringList(true)} style={{
+              marginTop: '8px', padding: '6px 14px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
+              border: `1px solid #b8860b`, background: 'transparent', color: '#b8860b', whiteSpace: 'nowrap',
+            }}>🔄 定期払い一覧</button>
           </div>
         </div>
 

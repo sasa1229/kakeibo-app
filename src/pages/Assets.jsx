@@ -346,45 +346,6 @@ export default function Assets({ session, darkMode }) {
         </button>
       </div>
 
-      {/* クレカ管理セクション */}
-      <div style={{ margin: '0 16px 8px' }}>
-        <div style={{ fontSize: '11px', color: muted, ...MONO, letterSpacing: '0.1em', marginBottom: '10px' }}>CREDIT CARDS</div>
-        {creditCards.length === 0 ? (
-          <div style={{ textAlign: 'center', color: muted, padding: '24px', background: card, borderRadius: '14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '24px', marginBottom: '8px' }}>💳</div>
-            <div style={{ fontSize: '13px' }}>クレカがまだありません</div>
-          </div>
-        ) : creditCards.map(cc => {
-          const billingAsset = assets.find(a => a.id === cc.billing_asset_id)
-          return (
-            <div key={cc.id} style={{
-              background: card, borderRadius: '14px', padding: '14px 16px', marginBottom: '10px',
-              border: `1px solid ${border}`, display: 'flex', alignItems: 'center', gap: '12px',
-            }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: cc.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>💳</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>{cc.name}</div>
-                <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                  毎月{cc.billing_day}日引き落とし
-                  {billingAsset && <span style={{ marginLeft: '6px', color: billingAsset.color }}>　{billingAsset.icon} {billingAsset.name}から</span>}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => { setCardForm({ name: cc.name, color: cc.color, billing_day: cc.billing_day, billing_asset_id: cc.billing_asset_id || '' }); setShowEditCard(cc) }}
-                  style={{ fontSize: '12px', color: muted, background: 'none', border: 'none', cursor: 'pointer' }}>編集</button>
-                <button onClick={() => handleDeleteCard(cc.id)}
-                  style={{ fontSize: '12px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer' }}>削除</button>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      <div style={{ margin: '0 16px 80px' }}>
-        <button onClick={() => { setCardForm({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' }); setShowAddCard(true) }} style={{
-          width: '100%', padding: '14px', background: '#c8553d', color: '#fff',
-          border: 'none', borderRadius: '12px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer',
-        }}>💳 クレカを追加する</button>
-      </div>
 
       {/* クレカ追加/編集モーダル */}
       {(showAddCard || showEditCard) && (

@@ -8,6 +8,7 @@ const MONO = { fontFamily: 'monospace' }
 export default function Calendar({ session, darkMode }) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
+  const [recurringSchedules, setRecurringSchedules] = useState([])
   const [categories, setCategories] = useState([])
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -26,12 +27,14 @@ export default function Calendar({ session, darkMode }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: rsData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
+      supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).eq('is_active', true),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
+    if (rsData) setRecurringSchedules(rsData)
     setLoading(false)
   }
 
@@ -45,6 +48,29 @@ export default function Calendar({ session, darkMode }) {
     if (t.type === 'income') dayMap[t.date].income += t.amount
     else if (['expense', 'credit', 'deferred'].includes(t.type)) dayMap[t.date].expense += t.amount
     dayMap[t.date].items.push(t)
+  })
+
+  // 定期スケジュールの予定をdayMapに追加
+  const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()
+  recurringSchedules.forEach(s => {
+    if (s.payment_day > daysInMonth) return
+    const dateStr = `${monthKey}-${String(s.payment_day).padStart(2, '0')}`
+    // 支払済みの場合はスキップ
+    const alreadyPaid = transactions.some(t => t.is_recurring && t.memo === s.name && t.date === dateStr)
+    if (alreadyPaid) return
+    // payment_monthsが2以上の場合、対象月かチェック
+    if (s.payment_months > 1) {
+      const createdMonth = new Date(s.created_at)
+      const monthDiff = (currentDate.getFullYear() - createdMonth.getFullYear()) * 12 + (currentDate.getMonth() - createdMonth.getMonth())
+      if (monthDiff % s.payment_months !== 0) return
+    }
+    if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
+    dayMap[dateStr].expense += s.amount
+    dayMap[dateStr].items.push({
+      id: `recurring-${s.id}`, type: 'expense', amount: s.amount,
+      category: s.category, memo: s.name, date: dateStr,
+      is_recurring: true, is_scheduled: true,
+    })
   })
 
   const firstDay = startOfMonth(currentDate)
@@ -195,7 +221,8 @@ export default function Calendar({ session, darkMode }) {
                         <span>{t.category}</span>
                         {t.is_credit && <span style={{ color: '#c8553d' }}>クレカ</span>}
                         {t.type === 'deferred' && <span style={{ color: '#c8553d' }}>後払い</span>}
-                        {t.is_recurring && <span style={{ color: '#b8860b' }}>定期</span>}
+                        {t.is_recurring && !t.is_scheduled && <span style={{ color: '#b8860b' }}>定期</span>}
+                        {t.is_scheduled && <span style={{ color: '#8892a4', background: 'rgba(136,146,164,0.15)', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>予定</span>}
                       </div>
                     </div>
                     <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color }}>

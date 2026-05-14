@@ -39,6 +39,9 @@ export default function Add({ session, darkMode }) {
   const [transferTo, setTransferTo] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
   const [transferMemo, setTransferMemo] = useState('')
+  const [recurringPaymentType, setRecurringPaymentType] = useState('') // 'asset' or 'credit'
+  const [recurringAssetId, setRecurringAssetId] = useState('')
+  const [recurringCardName, setRecurringCardName] = useState('')
   const [assets, setAssets] = useState([])
   const [creditCards, setCreditCards] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
@@ -163,24 +166,19 @@ export default function Add({ session, darkMode }) {
   async function handleRecurring() {
     if (!recurringName || !recurringAmount) return alert('名前と金額を入力してください')
     setLoading(true)
-
-    const today = new Date()
-    const entries = []
-    for (let i = 0; i < 12; i++) {
-      if (i % recurringMonths !== 0) continue
-      const d = new Date(today.getFullYear(), today.getMonth() + i, recurringDay)
-      entries.push({
-        user_id: session.user.id, type: 'expense',
-        amount: parseInt(recurringAmount),
-        date: format(d, 'yyyy-MM-dd'),
-        category: recurringCategory, memo: recurringName,
-        is_recurring: true, recurring_months: recurringMonths,
-      })
-    }
-
-    const { error } = await supabase.from('transactions').insert(entries)
+    const { error } = await supabase.from('recurring_schedules').insert({
+      user_id: session.user.id,
+      name: recurringName,
+      amount: parseInt(recurringAmount),
+      category: recurringCategory,
+      payment_day: parseInt(recurringDay),
+      payment_months: parseInt(recurringMonths) || 1,
+      asset_id: recurringAssetId || null,
+      credit_card: recurringCardName || null,
+      is_credit: !!recurringCardName,
+      is_active: true,
+    })
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
-
     setDone(true)
     setTimeout(() => { setDone(false); navigate('/') }, 800)
     setLoading(false)
@@ -544,6 +542,51 @@ export default function Add({ session, darkMode }) {
 
             <div style={{ background: '#f2f6fd', border: '1px solid #b0c8f0', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#1d4e8f' }}>
               📅 今月から12ヶ月分を自動登録（{recurringMonths === 1 ? '毎月' : `${recurringMonths}ヶ月ごと`}・毎月{recurringDay}日）
+            </div>
+
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>支払い元（任意）</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                <button onClick={() => { setRecurringPaymentType(''); setRecurringAssetId(''); setRecurringCardName('') }} style={{
+                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${recurringPaymentType === '' ? ink : border}`,
+                  background: recurringPaymentType === '' ? ink : surface, color: recurringPaymentType === '' ? bg : ink,
+                }}>未設定</button>
+                <button onClick={() => { setRecurringPaymentType('asset'); setRecurringCardName('') }} style={{
+                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${recurringPaymentType === 'asset' ? '#3b82f6' : border}`,
+                  background: recurringPaymentType === 'asset' ? '#3b82f6' : surface, color: recurringPaymentType === 'asset' ? '#fff' : ink,
+                }}>🏦 口座・電子マネー</button>
+                <button onClick={() => { setRecurringPaymentType('credit'); setRecurringAssetId('') }} style={{
+                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${recurringPaymentType === 'credit' ? '#c8553d' : border}`,
+                  background: recurringPaymentType === 'credit' ? '#c8553d' : surface, color: recurringPaymentType === 'credit' ? '#fff' : ink,
+                }}>💳 クレカ</button>
+              </div>
+              {recurringPaymentType === 'asset' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {assets.map(a => (
+                    <button key={a.id} onClick={() => setRecurringAssetId(a.id)} style={{
+                      padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: `1px solid ${recurringAssetId === a.id ? a.color : border}`,
+                      background: recurringAssetId === a.id ? a.color : surface,
+                      color: recurringAssetId === a.id ? '#fff' : ink,
+                    }}>{a.icon} {a.name}</button>
+                  ))}
+                </div>
+              )}
+              {recurringPaymentType === 'credit' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {(creditCards.length > 0 ? creditCards : CARDS.map(c => ({ id: c, name: c, color: '#c8553d' }))).map(c => (
+                    <button key={c.id || c} onClick={() => setRecurringCardName(c.name || c)} style={{
+                      padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: `1px solid ${recurringCardName === (c.name || c) ? (c.color || '#c8553d') : border}`,
+                      background: recurringCardName === (c.name || c) ? (c.color || '#c8553d') : surface,
+                      color: recurringCardName === (c.name || c) ? '#fff' : ink,
+                    }}>💳 {c.name || c}</button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button onClick={handleRecurring} disabled={loading} style={{

@@ -14,7 +14,7 @@ const AVATAR_EMOJIS = [
   '💎','👑','🎀','🎸','🎨','📚','✈️','🗼',
 ]
 
-export default function Profile({ session, darkMode, toggleDarkMode }) {
+export default function Profile({ session, darkMode, toggleDarkMode, setAppAccentColor }) {
   const navigate = useNavigate()
   const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
   const [loading, setLoading] = useState(true)
@@ -49,6 +49,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
   const [savingRateGoal, setSavingRateGoal] = useState(30)
   const [showCreditInfo, setShowCreditInfo] = useState(true)
   const [carryoverEnabled, setCarryoverEnabled] = useState(false)
+  const [accentColor, setAccentColor] = useState('rose')
 
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
@@ -140,6 +141,7 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       if (profileData.saving_rate_goal) setSavingRateGoal(profileData.saving_rate_goal)
       if (profileData.show_credit_info !== undefined) setShowCreditInfo(profileData.show_credit_info !== false)
       if (profileData.carryover_enabled !== undefined) setCarryoverEnabled(!!profileData.carryover_enabled)
+      if (profileData.accent_color) setAccentColor(profileData.accent_color)
     }
     setLoading(false)
   }
@@ -161,12 +163,14 @@ export default function Profile({ session, darkMode, toggleDarkMode }) {
       await supabase.from('profiles').update({
         show_credit_info: showCreditInfo,
         carryover_enabled: carryoverEnabled,
+        accent_color: accentColor,
       }).eq('id', user.id).then(() => {})
     }
 
     if (error) {
       setSettingMessage('保存に失敗しました')
     } else {
+      setAppAccentColor?.(accentColor)
       setSettingMessage('✅ 保存しました！')
     }
     setTimeout(() => setSettingMessage(''), 2000)
@@ -492,6 +496,28 @@ const unitStyle = {
                 }}>
                   <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: carryoverEnabled ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
                 </button>
+              </div>
+            </div>
+
+            {/* アクセントカラー */}
+            <div style={{ padding: '18px 16px', borderBottom: `1px solid ${border}` }}>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: ink, marginBottom: '12px' }}>🎨 アクセントカラー</div>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                {[
+                  { key: 'rose',   color: '#c47880', label: 'Mary\'s Rose' },
+                  { key: 'sky',    color: '#5a7898', label: 'Endless Sky' },
+                  { key: 'green',  color: '#5a8a78', label: 'Gossamer Green' },
+                  { key: 'yellow', color: '#a89a30', label: 'Pastel Yellow' },
+                  { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
+                  { key: 'violet', color: '#987878', label: 'Hushed Violet' },
+                ].map(c => (
+                  <button key={c.key} onClick={() => setAccentColor(c.key)} style={{
+                    width: '36px', height: '36px', borderRadius: '50%', background: c.color,
+                    border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent',
+                    cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}40` : 'none',
+                    transition: 'border-color 0.15s',
+                  }} title={c.label} />
+                ))}
               </div>
             </div>
 
