@@ -474,22 +474,26 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       </div>
 
       {/* クイック入力バー（ヘッダー直下） */}
-      <div style={{ background: surface, padding: '8px 16px', borderBottom: `1px solid ${border}`, display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <div style={{ display: 'flex', gap: '6px' }}>
+      <div style={{ background: surface, padding: '8px 16px', borderBottom: `1px solid ${border}` }}>
+        {/* 1行目：種別ボタン */}
+        <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
           {[{ key: 'expense', label: '支出', color: dm ? '#f87171' : '#dc2626' }, { key: 'income', label: '収入', color: dm ? '#4ade80' : '#16a34a' }, { key: 'saving', label: '貯金', color: accent }].map(t => (
             <button key={t.key} onClick={() => { setQuickType(t.key); const first = categories.find(c => c.type === t.key); if (first) setQuickCategory(first.name) }} style={{
-              padding: '5px 10px', borderRadius: '6px', fontSize: '11px', cursor: 'pointer', border: `1px solid ${quickType === t.key ? t.color : border}`,
+              padding: '5px 14px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${quickType === t.key ? t.color : border}`,
               background: quickType === t.key ? (dm ? t.color + '20' : t.color + '15') : 'transparent',
               color: quickType === t.key ? t.color : muted, fontWeight: quickType === t.key ? '600' : '400',
             }}>{t.label}</button>
           ))}
         </div>
-        <input type="number" value={quickAmount} onChange={e => setQuickAmount(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleQuickSubmit()} placeholder="金額..."
-          style={{ flex: 1, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: bg, color: ink, outline: 'none' }} />
-        <button onClick={handleQuickSubmit} disabled={!quickAmount} style={{ background: accent, color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', opacity: !quickAmount ? 0.5 : 1 }}>
-          {quickDone ? '✅' : '追加'}
-        </button>
-        <button onClick={() => setShowQuickInput(true)} style={{ background: 'transparent', border: `1px solid ${border}`, borderRadius: '8px', padding: '7px 10px', fontSize: '11px', color: muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>詳細</button>
+        {/* 2行目：金額入力＋追加＋詳細 */}
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <input type="number" value={quickAmount} onChange={e => setQuickAmount(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleQuickSubmit()} placeholder="金額..."
+            style={{ flex: 1, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: bg, color: ink, outline: 'none' }} />
+          <button onClick={handleQuickSubmit} disabled={!quickAmount} style={{ background: accent, color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 18px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', opacity: !quickAmount ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+            {quickDone ? '✅' : '追加'}
+          </button>
+          <button onClick={() => setShowQuickInput(true)} style={{ background: 'transparent', border: `1px solid ${border}`, borderRadius: '8px', padding: '7px 12px', fontSize: '12px', color: muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>詳細</button>
+        </div>
       </div>
 
       {/* メインコンテンツ */}
