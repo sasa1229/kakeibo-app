@@ -386,14 +386,14 @@ export default function Friends({ session, darkMode }) {
               ) : comments.map(c => (
                 <div key={c.id} style={{ display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row', gap: '8px', alignItems: 'flex-end' }}>
                   <div style={{ background: c.from_user_id === userId ? '#1c1816' : surface2, color: c.from_user_id === userId ? '#faf8f5' : ink, padding: '8px 12px', borderRadius: '16px', fontSize: '14px', maxWidth: '70%' }}>{c.content}</div>
-                  <div style={{ fontSize: '10px', color: muted }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at))}</div>
+                  <div style={{ fontSize: '10px', color: muted }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at.endsWith('Z') ? c.created_at : c.created_at + 'Z'))}</div>
                 </div>
               ))}
               <div ref={commentEndRef} />
             </div>
-            <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px' }}>
-              <input ref={inputRef} value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && newComment.trim()) { e.preventDefault(); sendComment(newComment) } }} placeholder="コメントを送る..." style={{ flex: 1, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
-              <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 16px', fontSize: '13px', cursor: 'pointer' })}>送信</button>
+            <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input ref={inputRef} value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && newComment.trim()) { e.preventDefault(); sendComment(newComment) } }} placeholder="コメントを送る..." style={{ flex: 1, minWidth: 0, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
+              <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 14px', fontSize: '13px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' })}>送信</button>
             </div>
           </div>
 

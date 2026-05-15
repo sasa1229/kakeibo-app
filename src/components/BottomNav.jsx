@@ -51,7 +51,7 @@ export default function BottomNav({ darkMode }) {
           position: 'fixed', top: 0, left: 0, bottom: 0, width: '64px',
           background: bg, borderRight: `1px solid ${borderColor}`,
           display: 'flex', flexDirection: 'column', alignItems: 'center',
-          paddingTop: '16px', zIndex: 100, gap: '4px',
+          justifyContent: 'center', paddingTop: '0', zIndex: 100, gap: '2px',
         }}>
           {navItems.map(item => {
             const active = location.pathname === item.path

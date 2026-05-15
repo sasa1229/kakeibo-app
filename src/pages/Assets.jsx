@@ -227,7 +227,14 @@ export default function Assets({ session, darkMode }) {
       </div>
 
       {/* 総資産 + 最近の取引 横並び */}
-      <div style={{ margin: '16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'stretch' }}>
+      <style>{`
+        .assets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+        @media (max-width: 500px) { .assets-grid { grid-template-columns: 1fr; } }
+        .assets-recent-tx { font-size: 10px; word-break: break-all; }
+        .assets-recent-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+        .assets-recent-amount { font-size: 12px; font-weight: bold; font-family: monospace; white-space: nowrap; flex-shrink: 0; }
+      `}</style>
+      <div className="assets-grid" style={{ margin: '16px' }}>
         {/* 総資産 */}
         <div style={{ padding: '20px', background: card, borderRadius: '16px', border: `1px solid ${border}`, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div>
@@ -265,11 +272,11 @@ export default function Assets({ session, darkMode }) {
         </div>
 
         {/* 最近の取引 */}
-        <div style={{ padding: '16px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
+        <div style={{ padding: '14px', background: card, borderRadius: '16px', border: `1px solid ${border}`, minWidth: 0, overflow: 'hidden' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
             <div style={{ fontSize: '11px', color: muted, ...MONO }}>最近の取引</div>
             {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length > 5 && (
-              <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '11px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer' }}>すべて見る →</button>
+              <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '11px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap' }}>すべて →</button>
             )}
           </div>
           {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length === 0 ? (
@@ -277,15 +284,18 @@ export default function Assets({ session, darkMode }) {
           ) : transactions.filter(t => t.asset_id && t.type !== 'transfer_in').slice(0, 5).map(t => {
             const a = assets.find(x => x.id === t.asset_id)
             return (
-              <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: `1px solid ${border}` }}>
-                <div>
-                  <div style={{ fontSize: '12px', color: ink }}>{t.memo || t.category}</div>
-                  <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '6px' }}>
+              <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: `1px solid ${border}`, gap: '6px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
+                  <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '1px' }}>
                     <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
                     {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                    {isTransfer(t.type) && (
+                      <span style={{ color: '#3b82f6', fontSize: '10px', background: '#e0eeff', borderRadius: '4px', padding: '1px 4px' }}>振替</span>
+                    )}
                   </div>
                 </div>
-                <div style={{ fontSize: '13px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
+                <div className="assets-recent-amount" style={{ color: txColor(t) }}>
                   {txPrefix(t)}¥{t.amount.toLocaleString()}
                 </div>
               </div>

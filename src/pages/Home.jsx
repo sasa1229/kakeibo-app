@@ -486,13 +486,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           ))}
         </div>
         {/* 2行目：金額入力＋追加＋詳細 */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
           <input type="number" value={quickAmount} onChange={e => setQuickAmount(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleQuickSubmit()} placeholder="金額..."
-            style={{ flex: 1, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: bg, color: ink, outline: 'none' }} />
-          <button onClick={handleQuickSubmit} disabled={!quickAmount} style={{ background: accent, color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 18px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', opacity: !quickAmount ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+            style={{ flex: 1, minWidth: 0, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: bg, color: ink, outline: 'none' }} />
+          <button onClick={handleQuickSubmit} disabled={!quickAmount} style={{ background: accent, color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', opacity: !quickAmount ? 0.5 : 1, whiteSpace: 'nowrap', flexShrink: 0 }}>
             {quickDone ? '✅' : '追加'}
           </button>
-          <button onClick={() => setShowQuickInput(true)} style={{ background: 'transparent', border: `1px solid ${border}`, borderRadius: '8px', padding: '7px 12px', fontSize: '12px', color: muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>詳細</button>
+          <button onClick={() => setShowQuickInput(true)} style={{ background: 'transparent', border: `1px solid ${border}`, borderRadius: '8px', padding: '7px 10px', fontSize: '12px', color: muted, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>詳細</button>
         </div>
       </div>
 
@@ -630,7 +630,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </button>
           </div>
 
-          {/* 右カラム（最近の取引） */}
+            {/* 右カラム（最近の取引） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
               <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -642,30 +642,33 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               ) : transactions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
               ) : (
-                transactions.filter(t => t.type !== 'transfer_in').slice(0, 10).map(t => {
-                  const isIncome = t.type === 'income'
-                  const isSaving = t.type === 'saving'
-                  const isTransferTx = isTransfer(t.type)
-                  const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-                  const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
-                  return (
-                    <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
-                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
-                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                          <span>{t.category}</span>
-                          {t.asset_id && (() => { const a = assets.find(x => x.id === t.asset_id); return a ? <span style={{ color: a.color }}>{a.icon} {a.name}</span> : null })()}
-                          {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}
-                          {t.type === 'deferred' && <span style={{ color: dm ? '#f08080' : '#c04040' }}>後払い</span>}
-                          {t.is_recurring && <span style={{ color: accent }}>定期</span>}
+                <>
+                  {transactions.filter(t => t.type !== 'transfer_in').slice(0, 5).map(t => {
+                    const isIncome = t.type === 'income'
+                    const isSaving = t.type === 'saving'
+                    const isTransferTx = isTransfer(t.type)
+                    const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
+                    const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
+                    return (
+                      <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
+                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
+                          <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
+                            <span>{t.category}</span>
+                            {t.asset_id && (() => { const a = assets.find(x => x.id === t.asset_id); return a ? <span style={{ color: a.color }}>{a.icon} {a.name}</span> : null })()}
+                            {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}
+                            {t.type === 'deferred' && <span style={{ color: dm ? '#f08080' : '#c04040' }}>後払い</span>}
+                            {t.is_recurring && <span style={{ color: accent }}>定期</span>}
+                          </div>
                         </div>
+                        <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{t.amount.toLocaleString()}</div>
                       </div>
-                      <div style={{ fontSize: '14px', fontWeight: '600', color }}>{sign}¥{t.amount.toLocaleString()}</div>
-                    </div>
-                  )
-                })
+                    )
+                  })}
+
+                </>
               )}
             </div>
           </div>
