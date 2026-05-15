@@ -15,17 +15,19 @@ const TABS = [
   { key: 'transfer', label: '振替' },
 ]
 
-export default function Add({ session, darkMode }) {
+export default function Add({ session, darkMode, initialDate }) {
   const navigate = useNavigate()
+  // initialDate (例: '2025-03') が渡されていればその月の日付を基準にする、なければ今日
+  const baseDate = initialDate ? new Date(initialDate + '-02') : new Date()
   const [tab, setTab] = useState('normal')
   const [type, setType] = useState('income')
   const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState('')
   const [cardName, setCardName] = useState('楽天カード')
   const [deferredService, setDeferredService] = useState('ペイディ')
-  const [billingMonth, setBillingMonth] = useState(format(addMonths(new Date(), 1), 'yyyy-MM'))
+  const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
   const [recurringName, setRecurringName] = useState('')
   const [recurringAmount, setRecurringAmount] = useState('')
   const [recurringCategory, setRecurringCategory] = useState('')

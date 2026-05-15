@@ -174,8 +174,9 @@ export default function Goals({ session, darkMode }) {
       setBudgets(map)
     }
     if (challengeData) setChallenges(challengeData)
-    if (!profileData?.goals_initialized) {
-      // 初回ログイン時だけ「貯金」を挿入
+    // 初回ログイン時だけ「貯金」1件のみ挿入
+    const alreadyHasGoals = goalData && goalData.length > 0
+    if (!profileData?.goals_initialized && !alreadyHasGoals) {
       await supabase.from('goals').insert({
         user_id: session.user.id,
         label: '貯金',
@@ -189,6 +190,9 @@ export default function Goals({ session, darkMode }) {
       const { data: goalData2 } = await supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority')
       if (goalData2) setGoals(goalData2)
     } else {
+      if (!profileData?.goals_initialized) {
+        await supabase.from('profiles').update({ goals_initialized: true }).eq('id', session.user.id)
+      }
       setGoals(goalData || [])
     }
     setLoading(false)

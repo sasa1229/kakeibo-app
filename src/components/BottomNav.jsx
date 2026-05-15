@@ -21,6 +21,18 @@ export default function BottomNav({ darkMode }) {
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
 
+  // /add への遷移：/list にいるときは sessionStorage の月情報を乗せる
+  function handleNav(path) {
+    if (path === '/add') {
+      const month = sessionStorage.getItem('listMonth')
+      if (month) {
+        navigate('/add', { state: { month } })
+        return
+      }
+    }
+    navigate(path)
+  }
+
   const bg = darkMode ? '#141720' : '#ffffff'
   const borderColor = darkMode ? '#252a3a' : '#e8e2da'
   const activeColor = darkMode ? '#e8eaf0' : '#1c1816'
@@ -44,7 +56,7 @@ export default function BottomNav({ darkMode }) {
           {navItems.map(item => {
             const active = location.pathname === item.path
             return (
-              <button key={item.path} onClick={() => navigate(item.path)} style={{
+              <button key={item.path} onClick={() => handleNav(item.path)} style={{
                 width: '52px', height: '52px', borderRadius: '12px',
                 background: active ? activeBg : 'none',
                 border: 'none', cursor: 'pointer',
@@ -76,7 +88,7 @@ export default function BottomNav({ darkMode }) {
           {navItems.map(item => {
             const active = location.pathname === item.path
             return (
-              <button key={item.path} onClick={() => navigate(item.path)} style={{
+              <button key={item.path} onClick={() => handleNav(item.path)} style={{
                 flex: 1, height: '60px', background: 'none', border: 'none', cursor: 'pointer',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
                 color: active ? activeColor : inactiveColor,

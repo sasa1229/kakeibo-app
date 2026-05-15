@@ -54,6 +54,13 @@ function SideNav({ darkMode }) {
   )
 }
 
+// List から月情報を受け取って Add に渡す wrapper
+function AddWithMonth(props) {
+  const location = useLocation()
+  const initialDate = location.state?.month
+  return <Add {...props} initialDate={initialDate} />
+}
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -170,7 +177,7 @@ useEffect(() => {
       <div className="main-content">
         <Routes>
           <Route path="/" element={<Home session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
-          <Route path="/add" element={<Add session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
+          <Route path="/add" element={<AddWithMonth session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
           <Route path="/list" element={<List session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
           <Route path="/calendar" element={<Calendar session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />
           <Route path="/analysis" element={<Analysis session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} />} />

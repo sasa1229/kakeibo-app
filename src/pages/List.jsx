@@ -6,6 +6,19 @@ import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
 
+// 日本時間の「M/d HH:mm」形式に変換。編集済みなら updated_at を優先
+function fmtJST(created_at, updated_at) {
+  const src = updated_at || created_at
+  if (!src) return ''
+  const d = new Date(src)
+  const label = updated_at ? '編集 ' : ''
+  return label + d.toLocaleString('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
 export default function List({ session, darkMode }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -17,6 +30,10 @@ export default function List({ session, darkMode }) {
   const [assets, setAssets] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [showRecurringList, setShowRecurringList] = useState(false)
+
+  // 編集モーダル用
+  const [editTx, setEditTx] = useState(null)
+  const [editForm, setEditForm] = useState({})
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -30,12 +47,18 @@ export default function List({ session, darkMode }) {
 
   const monthKey = format(currentDate, 'yyyy-MM')
 
+  // BottomNav の＋ボタンに月情報を渡すため sessionStorage に保存
+  useEffect(() => {
+    sessionStorage.setItem('listMonth', monthKey)
+    return () => sessionStorage.removeItem('listMonth')
+  }, [monthKey])
+
   useEffect(() => { fetchData() }, [currentDate])
 
   async function fetchData() {
     setLoading(true)
     const [{ data: txData }, { data: catData }, { data: assetData }, { data: rsData }] = await Promise.all([
-      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
+      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).order('created_at'),
@@ -58,11 +81,85 @@ export default function List({ session, darkMode }) {
     fetchData()
   }
 
+  // 編集開始
+  function openEdit(t) {
+    setEditTx(t)
+    setEditForm({
+      type: t.type,
+      amount: t.amount,
+      date: t.date,
+      memo: t.memo || '',
+      category: t.category || '',
+      asset_id: t.asset_id || '',
+    })
+  }
+
+  // 編集保存：資産残高を差分で更新
+  async function handleEditSave() {
+    if (!editForm.amount || parseInt(editForm.amount) <= 0) return alert('金額を入力してください')
+    const newAmount = parseInt(editForm.amount)
+    const oldAmount = editTx.amount
+    const diff = newAmount - oldAmount
+
+    // transactions を更新
+    await supabase.from('transactions').update({
+      type: editForm.type,
+      amount: newAmount,
+      date: editForm.date,
+      memo: editForm.memo,
+      category: editForm.category,
+      asset_id: editForm.asset_id || null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', editTx.id)
+
+    // 資産残高の差分更新
+    // 資産が変わった場合：旧資産を戻して新資産に適用
+    const oldAssetId = editTx.asset_id
+    const newAssetId = editForm.asset_id || null
+
+    if (oldAssetId || newAssetId) {
+      const oldSign = editTx.type === 'income' ? 1 : -1     // 旧typeのsign
+      const newSign = editForm.type === 'income' ? 1 : -1   // 新typeのsign
+
+      if (oldAssetId && oldAssetId !== newAssetId) {
+        // 旧資産：元の取引を取り消す（旧typeで戻す）
+        const oldAsset = assets.find(a => a.id === oldAssetId)
+        if (oldAsset) {
+          await supabase.from('assets').update({
+            balance: oldAsset.balance - oldSign * oldAmount
+          }).eq('id', oldAssetId)
+        }
+      }
+      if (newAssetId && newAssetId !== oldAssetId) {
+        // 新資産：新しい金額を適用（新typeで加算）
+        const newAsset = assets.find(a => a.id === newAssetId)
+        if (newAsset) {
+          await supabase.from('assets').update({
+            balance: newAsset.balance + newSign * newAmount
+          }).eq('id', newAssetId)
+        }
+      }
+      if (oldAssetId && oldAssetId === newAssetId) {
+        // 同じ資産：旧取引を取り消して新取引を適用
+        const asset = assets.find(a => a.id === oldAssetId)
+        if (asset) {
+          await supabase.from('assets').update({
+            balance: asset.balance - oldSign * oldAmount + newSign * newAmount
+          }).eq('id', oldAssetId)
+        }
+      }
+    }
+
+    setEditTx(null)
+    fetchData()
+  }
+
   function getCatColor(name) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
 
   const filtered = transactions.filter(t => {
+    if (t.type === 'transfer_in') return false
     const matchSearch = search === '' || (t.memo || '').includes(search) || t.category.includes(search)
     const matchType = filterType === 'all' || t.type === filterType
     return matchSearch && matchType
@@ -80,6 +177,21 @@ export default function List({ session, darkMode }) {
   const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
+  const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
+
+  const inputStyle = {
+    width: '100%', padding: '9px 11px', border: `1px solid ${border}`,
+    borderRadius: '8px', fontSize: '14px', background: inputBg, color: ink,
+    outline: 'none', boxSizing: 'border-box',
+  }
+
+  // 編集可能なカテゴリ一覧（editForm.type に応じて絞り込む）
+  function getEditCats() {
+    if (!editTx) return []
+    const typeMap = { income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }
+    return categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
+  }
+
   return (
     <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
       <style>{`
@@ -88,6 +200,111 @@ export default function List({ session, darkMode }) {
           .list-sidebar { position: sticky; top: 0; }
         }
       `}</style>
+
+      {/* 取引編集モーダル */}
+      {editTx && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setEditTx(null)} />
+          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '440px', padding: '24px', zIndex: 1, maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>✏️ 取引を編集</div>
+
+            {/* 種別 */}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>種別</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {[
+                  { key: 'income',  label: '収入',   color: '#34d399' },
+                  { key: 'expense', label: '支出',   color: '#f87171' },
+                  { key: 'saving',  label: '貯金',   color: '#60a5fa' },
+                  { key: 'credit',  label: 'クレカ', color: '#fb923c' },
+                  { key: 'deferred',label: '後払い', color: '#c084fc' },
+                ].map(({ key, label, color }) => (
+                  <button key={key} onClick={() => setEditForm(f => ({ ...f, type: key, category: '' }))} style={{
+                    padding: '5px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${editForm.type === key ? color : border}`,
+                    background: editForm.type === key ? color : surface,
+                    color: editForm.type === key ? '#fff' : ink,
+                    fontWeight: editForm.type === key ? '600' : '400',
+                  }}>{label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* 金額 */}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>金額</label>
+              <input type="number" value={editForm.amount}
+                onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))}
+                style={inputStyle} />
+            </div>
+
+            {/* 日付 */}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>日付</label>
+              <input type="date" value={editForm.date}
+                onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))}
+                style={inputStyle} />
+            </div>
+
+            {/* カテゴリ */}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>カテゴリ</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {getEditCats().map(c => (
+                  <button key={c.id} onClick={() => setEditForm(f => ({ ...f, category: c.name })) } style={{
+                    padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${editForm.category === c.name ? c.color : border}`,
+                    background: editForm.category === c.name ? c.color : surface,
+                    color: editForm.category === c.name ? '#fff' : ink,
+                  }}>{c.name}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* メモ */}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>メモ</label>
+              <input type="text" value={editForm.memo}
+                onChange={e => setEditForm(f => ({ ...f, memo: e.target.value }))}
+                placeholder="メモ（任意）" style={inputStyle} />
+            </div>
+
+            {/* 資産 */}
+            {!isTransfer(editTx.type) && (
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>資産</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <button onClick={() => setEditForm(f => ({ ...f, asset_id: '' }))} style={{
+                    padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${editForm.asset_id === '' ? ink : border}`,
+                    background: editForm.asset_id === '' ? ink : surface,
+                    color: editForm.asset_id === '' ? bg : ink,
+                  }}>未選択</button>
+                  {assets.map(a => (
+                    <button key={a.id} onClick={() => setEditForm(f => ({ ...f, asset_id: a.id }))} style={{
+                      padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: `1px solid ${editForm.asset_id === a.id ? a.color : border}`,
+                      background: editForm.asset_id === a.id ? a.color : surface,
+                      color: editForm.asset_id === a.id ? '#fff' : ink,
+                    }}>{a.icon} {a.name}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button onClick={() => setEditTx(null)} style={{
+                flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
+                borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '14px',
+              }}>キャンセル</button>
+              <button onClick={handleEditSave} style={{
+                flex: 2, padding: '12px', background: '#1c1816', border: 'none',
+                borderRadius: '10px', color: '#fff', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold',
+              }}>保存する</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 定期払い一覧モーダル */}
       {showRecurringList && (
@@ -153,6 +370,10 @@ export default function List({ session, darkMode }) {
               background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#faf8f5', cursor: 'pointer',
               fontSize: '12px', fontWeight: '600', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
             }}>📊 分析</button>
+            <button onClick={() => navigate('/add', { state: { month: monthKey } })} style={{
+              background: '#faf8f5', border: 'none', color: '#1c1816', cursor: 'pointer',
+              fontSize: '12px', fontWeight: '700', padding: '7px 14px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '5px',
+            }}>＋ 追加</button>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -184,7 +405,6 @@ export default function List({ session, darkMode }) {
 
         {/* サイドバー：検索・フィルター */}
         <div className="list-sidebar">
-          {/* 検索・フィルター */}
           <div style={{ padding: '12px 16px', background: surface, borderBottom: `1px solid ${border}`, borderRight: `1px solid ${border}` }}>
             <input type="text" value={search} onChange={e => setSearch(e.target.value)}
               placeholder="🔍 メモ・カテゴリで検索..."
@@ -219,7 +439,6 @@ export default function List({ session, darkMode }) {
 
         {/* メイン：取引一覧 */}
         <div>
-          {/* 取引一覧 */}
           <div style={{ padding: '12px 16px' }}>
             {loading ? (
               <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div>
@@ -236,8 +455,9 @@ export default function List({ session, darkMode }) {
                 {grouped[date].map(t => {
                   const isIncome = t.type === 'income'
                   const isSaving = t.type === 'saving'
-                  const color = isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
-                  const sign = isIncome ? '+' : '-'
+                  const isTransferTx = isTransfer(t.type)
+                  const color = isTransferTx ? '#9a918a' : isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
+                  const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
                   const catColor = getCatColor(t.category)
 
                   return (
@@ -253,6 +473,7 @@ export default function List({ session, darkMode }) {
                           {t.memo || t.category}
                         </div>
                         <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at, t.updated_at)}</span>
                           <span>{t.category}</span>
                           {t.asset_id && (() => {
                             const asset = assets.find(a => a.id === t.asset_id)
@@ -289,6 +510,16 @@ export default function List({ session, darkMode }) {
                       <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color, flexShrink: 0 }}>
                         {sign}¥{t.amount.toLocaleString()}
                       </div>
+                      {/* 振替以外に編集ボタンを表示 */}
+                      {!isTransferTx && (
+                        <button onClick={() => openEdit(t)} style={{
+                          background: 'none', border: 'none', color: muted, cursor: 'pointer',
+                          fontSize: '12px', padding: '2px 4px', flexShrink: 0,
+                        }}
+                          onMouseEnter={e => e.target.style.color = ink}
+                          onMouseLeave={e => e.target.style.color = muted}
+                        >✏️</button>
+                      )}
                       <button onClick={() => handleDelete(t.id)} style={{
                         background: 'none', border: 'none', color: muted, cursor: 'pointer',
                         fontSize: '16px', padding: '2px 4px', flexShrink: 0,

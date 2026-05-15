@@ -6,6 +6,17 @@ import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
 
+// created_at を日本時間の「M/d HH:mm」形式に変換
+function fmtJST(created_at) {
+  if (!created_at) return ''
+  const d = new Date(created_at)
+  return d.toLocaleString('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -59,7 +70,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   async function fetchData() {
     setLoading(true)
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }] = await Promise.all([
-      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
+      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled').eq('id', session.user.id).single(),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
@@ -111,10 +122,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         if (s.last_paid_month === todayMonthKey) return false
         return true
       })
-      const dismissedKey = `recurringDismissed_${todayMonthKey}`
-      const alreadyDismissed = sessionStorage.getItem(dismissedKey)
-      if (due.length > 0 && !alreadyDismissed) {
-        setPendingRecurring(due)
+      const dismissedKey = `recurringDismissedIds_${todayMonthKey}`
+      const dismissedIds = JSON.parse(sessionStorage.getItem(dismissedKey) || '[]')
+      // 「閉じる」で dismiss したIDを除いた未処理のものだけ表示
+      const stillDue = due.filter(s => !dismissedIds.includes(s.id))
+      if (stillDue.length > 0) {
+        setPendingRecurring(stillDue)
         setShowRecurringModal(true)
       }
     }
@@ -124,6 +137,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   function getCatColor(name) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
+
+  // 振替判定
+  const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
@@ -165,12 +181,33 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     supabase.from('transactions').select('amount,type,is_credit,billing_month,date').eq('user_id', userId)
       .then(({ data }) => {
         if (!data) return
-        const prev = data.filter(t => t.date?.startsWith(prevMonthKey))
-        const pi = prev.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-        const pe = prev.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-        const pc = data.filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.billing_month === prevMonthKey).reduce((s, t) => s + t.amount, 0)
-        const ps = prev.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-        setPrevBalance(pi - pe - pc - ps)
+
+        // 指定月の単月収支を計算する関数
+        function calcMonthBalance(mk) {
+          const txs = data.filter(t => t.date?.startsWith(mk))
+          const i = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+          const e = txs.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+          const c = data.filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.billing_month === mk).reduce((s, t) => s + t.amount, 0)
+          const sv = txs.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+          return i - e - c - sv
+        }
+
+        // データが存在する最古の月を特定
+        const allMonths = [...new Set(data.map(t => t.date?.slice(0, 7)).filter(Boolean))].sort()
+        if (allMonths.length === 0) { setPrevBalance(0); return }
+        const oldestMonth = allMonths[0]
+
+        // oldestMonth から prevMonthKey まで累積して繰越残高を計算
+        let cumulative = 0
+        let cursor = oldestMonth
+        while (cursor <= prevMonthKey) {
+          cumulative += calcMonthBalance(cursor)
+          if (cursor === prevMonthKey) break
+          const [y, m] = cursor.split('-').map(Number)
+          const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+          cursor = next
+        }
+        setPrevBalance(cumulative)
       })
   }, [profile.carryover_enabled, prevMonthKey, loading])
 
@@ -266,7 +303,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             }} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', marginBottom: '10px' }}>
               支払った！記録する
             </button>
-            <button onClick={() => { sessionStorage.setItem(`recurringDismissed_${format(new Date(), 'yyyy-MM')}`, 'true'); setShowRecurringModal(false) }}
+            <button onClick={() => {
+              // 今表示中のIDだけ dismiss として保存（新規登録分は除外される）
+              const todayMk = format(new Date(), 'yyyy-MM')
+              const dismissedKey = `recurringDismissedIds_${todayMk}`
+              const existing = JSON.parse(sessionStorage.getItem(dismissedKey) || '[]')
+              const merged = [...new Set([...existing, ...pendingRecurring.map(s => s.id)])]
+              sessionStorage.setItem(dismissedKey, JSON.stringify(merged))
+              setShowRecurringModal(false)
+            }}
               style={{ width: '100%', padding: '12px', background: 'transparent', color: muted, border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', cursor: 'pointer' }}>
               閉じる（今月は支払わない）
             </button>
@@ -593,17 +638,19 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               ) : transactions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
               ) : (
-                transactions.slice(0, 10).map(t => {
+                transactions.filter(t => t.type !== 'transfer_in').slice(0, 10).map(t => {
                   const isIncome = t.type === 'income'
                   const isSaving = t.type === 'saving'
-                  const color = isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-                  const sign = isIncome ? '+' : '-'
+                  const isTransferTx = isTransfer(t.type)
+                  const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
+                  const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
                   return (
                     <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
                       <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
-                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px' }}>
+                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
                           <span>{t.category}</span>
                           {t.asset_id && (() => { const a = assets.find(x => x.id === t.asset_id); return a ? <span style={{ color: a.color }}>{a.icon} {a.name}</span> : null })()}
                           {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}

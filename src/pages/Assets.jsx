@@ -14,6 +14,20 @@ const ASSET_TYPES = [
 const COLORS = ['#2d6a4f', '#3b82f6', '#f97316', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899']
 const MONO = { fontFamily: 'monospace' }
 
+// created_at を日本時間の「M/d HH:mm」形式に変換
+function fmtJST(created_at) {
+  if (!created_at) return ''
+  const d = new Date(created_at)
+  return d.toLocaleString('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
+// 振替タイプの判定ヘルパー
+const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
+
 export default function Assets({ session, darkMode }) {
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -42,7 +56,7 @@ export default function Assets({ session, darkMode }) {
     setLoading(true)
     const [{ data: aData }, { data: txData }, { data: ccData }] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).limit(200),
+      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200),
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
     if (aData) setAssets(aData)
@@ -120,6 +134,19 @@ export default function Assets({ session, darkMode }) {
     boxSizing: 'border-box',
   }
 
+  // 取引の表示色を返す（振替はグレー）
+  function txColor(t) {
+    if (isTransfer(t.type)) return muted
+    return t.type === 'income' ? '#2d6a4f' : '#c8553d'
+  }
+
+  // 取引の符号・プレフィックスを返す（振替は ⇄）
+  function txPrefix(t) {
+    if (t.type === 'transfer_in') return '⇄ +'
+    if (t.type === 'transfer_out') return '⇄ -'
+    return t.type === 'income' ? '+' : '-'
+  }
+
   return (
     <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
@@ -156,18 +183,16 @@ export default function Assets({ session, darkMode }) {
               </div>
             </div>
 
-            {showAdd && (
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>現在の残高</label>
-                <input
-                  type="number"
-                  value={form.balance}
-                  onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
-                  placeholder="0"
-                  style={inputStyle}
-                />
-              </div>
-            )}
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>残高</label>
+              <input
+                type="number"
+                value={form.balance}
+                onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
+                placeholder="0"
+                style={inputStyle}
+              />
+            </div>
 
             <div style={{ marginBottom: '20px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '8px', display: 'block', ...MONO }}>カラー</label>
@@ -215,9 +240,14 @@ export default function Assets({ session, darkMode }) {
             {(() => {
               const now = new Date()
               const monthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`
-              const monthTx = transactions.filter(t => t.asset_id && t.date?.startsWith(monthKey))
-              const inc = monthTx.filter(t => t.type === 'income').reduce((s,t) => s+t.amount, 0)
-              const exp = monthTx.filter(t => t.type !== 'income').reduce((s,t) => s+t.amount, 0)
+              // 振替（transfer_out / transfer_in）を収支から除外
+              const monthTx = transactions.filter(t =>
+                t.asset_id &&
+                t.date?.startsWith(monthKey) &&
+                !isTransfer(t.type)
+              )
+              const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+              const exp = monthTx.filter(t => t.type === 'expense' || t.type === 'credit' || t.type === 'deferred' || t.type === 'saving').reduce((s, t) => s + t.amount, 0)
               return (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -233,26 +263,30 @@ export default function Assets({ session, darkMode }) {
             })()}
           </div>
         </div>
+
         {/* 最近の取引 */}
         <div style={{ padding: '16px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
             <div style={{ fontSize: '11px', color: muted, ...MONO }}>最近の取引</div>
-            {transactions.filter(t => t.asset_id).length > 5 && (
+            {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length > 5 && (
               <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '11px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer' }}>すべて見る →</button>
             )}
           </div>
-          {transactions.filter(t => t.asset_id).length === 0 ? (
+          {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length === 0 ? (
             <div style={{ color: muted, fontSize: '12px', textAlign: 'center', padding: '8px' }}>まだ記録なし</div>
-          ) : transactions.filter(t => t.asset_id).slice(0, 5).map(t => {
+          ) : transactions.filter(t => t.asset_id && t.type !== 'transfer_in').slice(0, 5).map(t => {
             const a = assets.find(x => x.id === t.asset_id)
             return (
               <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '12px', color: ink }}>{t.memo || t.category}</div>
-                  <div style={{ fontSize: '10px', color: a?.color || muted }}>{a?.icon} {a?.name}</div>
+                  <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '6px' }}>
+                    <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
+                    {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px', fontWeight: 'bold', fontFamily: 'monospace', color: t.type === 'income' ? '#2d6a4f' : '#c8553d' }}>
-                  {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
+                <div style={{ fontSize: '13px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
+                  {txPrefix(t)}¥{t.amount.toLocaleString()}
                 </div>
               </div>
             )
@@ -270,19 +304,22 @@ export default function Assets({ session, darkMode }) {
               <button onClick={() => setShowAllHistory(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
             </div>
             <div style={{ overflowY: 'auto', padding: '8px 20px' }}>
-              {transactions.filter(t => t.asset_id).map(t => {
+              {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').map(t => {
                 const a = assets.find(x => x.id === t.asset_id)
                 return (
                   <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
                     <div>
                       <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
                       <div style={{ fontSize: '11px', marginTop: '2px', display: 'flex', gap: '6px' }}>
-                        <span style={{ color: muted }}>{t.date}</span>
+                        <span style={{ color: muted, fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
                         {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                        {isTransfer(t.type) && (
+                          <span style={{ color: '#3b82f6', fontSize: '10px', background: '#e0eeff', borderRadius: '4px', padding: '1px 5px' }}>振替</span>
+                        )}
                       </div>
                     </div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', fontFamily: 'monospace', color: t.type === 'income' ? '#2d6a4f' : '#c8553d' }}>
-                      {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
+                      {txPrefix(t)}¥{t.amount.toLocaleString()}
                     </div>
                   </div>
                 )
