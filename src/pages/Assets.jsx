@@ -40,7 +40,7 @@ export default function Assets({ session, darkMode }) {
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showEdit, setShowEdit] = useState(null)
-  const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f' })
+  const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true })
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -74,9 +74,10 @@ export default function Assets({ session, darkMode }) {
       balance: parseFloat(form.balance) || 0,
       color: form.color,
       icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
+      include_in_balance: form.include_in_balance !== false,
     })
     setShowAdd(false)
-    setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f' })
+    setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true })
     fetchAssets()
   }
 
@@ -88,6 +89,7 @@ export default function Assets({ session, darkMode }) {
       balance: parseFloat(form.balance) || 0,
       color: form.color,
       icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
+      include_in_balance: form.include_in_balance !== false,
     }).eq('id', showEdit.id)
     setShowEdit(null)
     fetchAssets()
@@ -194,6 +196,19 @@ export default function Assets({ session, darkMode }) {
               />
             </div>
 
+            <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>手元残高に含める</div>
+                <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>ONにすると手元残高の計算に含まれます</div>
+              </div>
+              <button onClick={() => setForm(f => ({ ...f, include_in_balance: !f.include_in_balance }))} style={{
+                width: '48px', height: '26px', borderRadius: '13px',
+                background: form.include_in_balance ? '#2d6a4f' : border,
+                border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,
+              }}>
+                <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: form.include_in_balance ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+              </button>
+            </div>
             <div style={{ marginBottom: '20px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '8px', display: 'block', ...MONO }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -254,7 +269,7 @@ export default function Assets({ session, darkMode }) {
                 !isTransfer(t.type)
               )
               const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-              const exp = monthTx.filter(t => t.type === 'expense' || t.type === 'credit' || t.type === 'deferred' || t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+              const exp = monthTx.filter(t => t.type === 'expense' || t.type === 'credit' || t.type === 'deferred' || t.type === 'saving' || t.type === 'payment').reduce((s, t) => s + t.amount, 0)
               return (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -372,7 +387,7 @@ export default function Assets({ session, darkMode }) {
                   ¥{(asset.balance || 0).toLocaleString()}
                 </div>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '4px', justifyContent: 'flex-end' }}>
-                  <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color }); setShowEdit(asset) }}
+                  <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false }); setShowEdit(asset) }}
                     style={{ fontSize: '12px', color: muted, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>編集</button>
                   <button onClick={() => handleDelete(asset.id)}
                     style={{ fontSize: '12px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>削除</button>
@@ -385,7 +400,7 @@ export default function Assets({ session, darkMode }) {
 
       {/* 追加ボタン */}
       <div style={{ margin: '16px' }}>
-        <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f' }); setShowAdd(true) }} style={{
+        <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
           width: '100%', padding: '14px', background: '#2d6a4f', color: '#fff',
           border: 'none', borderRadius: '12px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer',
         }}>

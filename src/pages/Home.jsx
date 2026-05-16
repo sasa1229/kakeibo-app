@@ -42,6 +42,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [quickAssetId, setQuickAssetId] = useState('')
   const [quickLoading, setQuickLoading] = useState(false)
   const [quickDone, setQuickDone] = useState(false)
+  const [paymentAlertModal, setPaymentAlertModal] = useState(null) // {memo, date} 未設定アラート用
 
   const PALETTE = {
     rose:   { a: '#c47880', al: '#fdf0f2', at: '#5a2830' },
@@ -134,6 +135,52 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     setLoading(false)
   }
 
+  // クレカ・後払い支払い処理（共通）
+  async function processPayment(txList) {
+    const todayStr = format(new Date(), 'yyyy-MM-dd')
+    const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+    const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
+
+    for (const t of txList) {
+      const totalAmount = t.amount
+
+      // 引き落とし先を決定：
+      // 1. credit_cardsのbilling_asset_id
+      // 2. 取引のasset_id（編集画面で直接設定した場合）
+      const card = (cards || []).find(c => c.name === t.credit_card)
+      const billingAssetId = card?.billing_asset_id || t.asset_id || null
+      const billingAsset = billingAssetId ? allAssets?.find(a => a.id === billingAssetId) : null
+
+      // 引き落とし先未設定の場合はカスタムモーダル表示
+      if (!billingAsset) {
+        setPaymentAlertModal({ memo: t.memo || t.category, date: t.date })
+        return
+      }
+
+      // 口座残高を減らす
+      const assetBalance = billingAsset.balance || 0
+      const deduct = Math.min(assetBalance, totalAmount)
+      await supabase.from('assets').update({ balance: assetBalance - deduct }).eq('id', billingAsset.id)
+      const memo = `${billingAsset.name}から¥${totalAmount.toLocaleString()}引き落とし`
+
+      // 支払い履歴をtransactionsに追加
+      await supabase.from('transactions').insert({
+        user_id: session.user.id,
+        type: 'payment',
+        amount: totalAmount,
+        date: todayStr,
+        category: 'クレカ支払い',
+        memo,
+        asset_id: billingAsset.id,
+        payment_ref_ids: [t.id],
+        is_paid: true,
+      })
+
+      // 元取引を支払い済みに更新
+      await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
+    }
+  }
+
   function getCatColor(name) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
@@ -141,12 +188,22 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   // 振替判定
   const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
+  // 表示用の収支（今月取引ベース）
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  // 支出：使った月ベース（paymentは除外 → 二重計上防止）
   const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-  const cashExpense = transactions.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-  const paidCredit = nextMonthCredits.filter(t => t.is_paid).reduce((s, t) => s + t.amount, 0)
-  const balance = income - cashExpense - paidCredit - saving
+
+  // 総資産：全口座残高合計（資産画面と統一）
+  const totalAssets = assets.reduce((s, a) => s + (a.balance || 0), 0)
+  const unpaidCreditTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0)
+  // 総資産表示：口座残高合計そのまま（未払いクレカは別表示）
+  const netAssets = totalAssets
+
+  // 手元残高：include_in_balance=true の口座残高合計をそのまま使う（収支計算ではなく残高ベース）
+  const balanceAssets = assets.filter(a => a.include_in_balance !== false)
+  const balance = balanceAssets.reduce((s, a) => s + (a.balance || 0), 0)
+
   const savingRate = income > 0 ? Math.round(saving / income * 100) : 0
   const thisMonthCreditTotal = thisMonthCredits.reduce((s, t) => s + t.amount, 0)
   const savingRateGoal = profile.saving_rate_goal || 30
@@ -172,46 +229,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
   const showCredit = profile.show_credit_info !== false
 
-  const prevMonthKey = format(addMonths(currentDate, -1), 'yyyy-MM')
-  const [prevBalance, setPrevBalance] = useState(0)
-  useEffect(() => {
-    if (loading) return
-    if (!profile.carryover_enabled) { setPrevBalance(0); return }
-    const userId = session.user.id
-    supabase.from('transactions').select('amount,type,is_credit,billing_month,date').eq('user_id', userId)
-      .then(({ data }) => {
-        if (!data) return
-
-        // 指定月の単月収支を計算する関数
-        function calcMonthBalance(mk) {
-          const txs = data.filter(t => t.date?.startsWith(mk))
-          const i = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-          const e = txs.filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
-          const c = data.filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.billing_month === mk).reduce((s, t) => s + t.amount, 0)
-          const sv = txs.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-          return i - e - c - sv
-        }
-
-        // データが存在する最古の月を特定
-        const allMonths = [...new Set(data.map(t => t.date?.slice(0, 7)).filter(Boolean))].sort()
-        if (allMonths.length === 0) { setPrevBalance(0); return }
-        const oldestMonth = allMonths[0]
-
-        // oldestMonth から prevMonthKey まで累積して繰越残高を計算
-        let cumulative = 0
-        let cursor = oldestMonth
-        while (cursor <= prevMonthKey) {
-          cumulative += calcMonthBalance(cursor)
-          if (cursor === prevMonthKey) break
-          const [y, m] = cursor.split('-').map(Number)
-          const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-          cursor = next
-        }
-        setPrevBalance(cumulative)
-      })
-  }, [profile.carryover_enabled, prevMonthKey, loading])
-
-  const effectiveBalance = profile.carryover_enabled ? balance + prevBalance : balance
+  // 手元残高は口座残高合計ベースなので繰越は不要（口座残高自体が繰越込み）
+  const effectiveBalance = balance
 
   function getAdvice() {
     if (income === 0) return { text: '収入を入力して今月の管理を始めよう！', color: muted, bg: dm ? '#1c2030' : '#f5f2ee', border }
@@ -251,6 +270,42 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   return (
     <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+
+      {/* 引き落とし先未設定カスタムモーダル */}
+      {paymentAlertModal && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} onClick={() => setPaymentAlertModal(null)} />
+          <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '16px', width: '100%', maxWidth: '380px', padding: '24px', zIndex: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }}>
+            <div style={{ fontSize: '15px', fontWeight: '600', color: dm ? '#e8eaf0' : '#1c1816', marginBottom: '12px' }}>
+              引き落とし先が設定されていません
+            </div>
+            <div style={{ fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', lineHeight: '1.7', marginBottom: '20px' }}>
+              クレカ・後払いを使った月の明細で編集して引き落とし先を設定してください。
+              <br /><br />
+              口座・財布などが未登録の場合は先に資産管理ページで登録してください。
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <button onClick={() => {
+                setPaymentAlertModal(null)
+                navigate('/assets')
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
+                🏦 資産管理ページへ →
+              </button>
+              <button onClick={() => {
+                const month = paymentAlertModal.date?.slice(0, 7) || format(currentDate, 'yyyy-MM')
+                sessionStorage.setItem('listMonth', month)
+                setPaymentAlertModal(null)
+                navigate('/list')
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
+                📋 この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
+              </button>
+              <button onClick={() => setPaymentAlertModal(null)} style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer' }}>
+                閉じる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 定期支払いモーダル */}
       {showRecurringModal && pendingRecurring.length > 0 && (
@@ -337,17 +392,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <button onClick={async () => {
               const unpaid = nextMonthCredits.filter(t => !t.is_paid)
-              const unpaidIds = unpaid.map(t => t.id)
-              if (unpaidIds.length > 0) {
-                await supabase.from('transactions').update({ is_paid: true }).in('id', unpaidIds)
-                const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
-                for (const t of unpaid) {
-                  const card = (cards || []).find(c => c.name === t.credit_card)
-                  if (card?.billing_asset_id) {
-                    const { data: asset } = await supabase.from('assets').select('balance').eq('id', card.billing_asset_id).single()
-                    if (asset) await supabase.from('assets').update({ balance: asset.balance - t.amount }).eq('id', card.billing_asset_id)
-                  }
-                }
+              if (unpaid.length > 0) {
+                await processPayment(unpaid)
               }
               setShowCreditPaydayModal(false)
               fetchData()
@@ -435,7 +481,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           <div>
             <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>総資産</div>
             <div style={{ fontSize: '24px', fontWeight: '600', color: accent, letterSpacing: '-0.02em' }}>
-              {hideAmounts ? '¥ ****' : `¥${assets.reduce((s, a) => s + (a.balance || 0), 0).toLocaleString()}`}
+              {hideAmounts ? '¥ ****' : `¥${netAssets.toLocaleString()}`}
             </div>
           </div>
           <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }}
@@ -458,7 +504,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
             <span style={{ fontSize: '11px', color: muted }}>
-              手元残高{profile.carryover_enabled ? <span style={{ fontSize: '10px', marginLeft: '4px', color: accent }}>(繰越込)</span> : ''}
+              手元残高
+              <span style={{ fontSize: '9px', color: muted, marginLeft: '4px' }}>（日常口座のみ）</span>
             </span>
             <span style={{ fontSize: '18px', fontWeight: '600', color: effectiveBalance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') }}>
               {hideAmounts ? '¥ ****' : `¥${effectiveBalance.toLocaleString()}`}
@@ -525,13 +572,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                     <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{t.amount.toLocaleString()}</span>
                     <button onClick={async () => {
-                      await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
-                      const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
-                      const card = (cards || []).find(c => c.name === t.credit_card)
-                      if (card?.billing_asset_id) {
-                        const { data: asset } = await supabase.from('assets').select('balance').eq('id', card.billing_asset_id).single()
-                        if (asset) await supabase.from('assets').update({ balance: asset.balance - t.amount }).eq('id', card.billing_asset_id)
-                      }
+                      await processPayment([t])
                       fetchData()
                     }} style={{ padding: '5px 12px', borderRadius: '6px', cursor: 'pointer', border: 'none', fontSize: '11px', fontWeight: '600', flexShrink: 0, background: dm ? '#f08080' : '#dc2626', color: '#fff' }}>支払った</button>
                   </div>
@@ -661,6 +702,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                             {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}
                             {t.type === 'deferred' && <span style={{ color: dm ? '#f08080' : '#c04040' }}>後払い</span>}
                             {t.is_recurring && <span style={{ color: accent }}>定期</span>}
+                          {t.type === 'payment' && <span style={{ color: dm ? '#4ade80' : '#16a34a' }}>💳 引き落とし</span>}
                           </div>
                         </div>
                         <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{t.amount.toLocaleString()}</div>

@@ -6,7 +6,7 @@ import { ja } from 'date-fns/locale'
 
 const MONO = { fontFamily: 'monospace' }
 
-// 日本時間の「M/d HH:mm」形式に変換。編集済みなら updated_at を優先
+// 日本時間の「M/d HH:mm」形式に変換。編集済みなら updataed_at を優先
 function fmtJST(created_at, updated_at) {
   const src = updated_at || created_at
   if (!src) return ''
@@ -21,7 +21,15 @@ function fmtJST(created_at, updated_at) {
 
 export default function List({ session, darkMode }) {
   const navigate = useNavigate()
-  const [currentDate, setCurrentDate] = useState(new Date())
+  const [currentDate, setCurrentDate] = useState(() => {
+    // Home.jsxのモーダルから飛んできた場合、sessionStorageに月が入ってる
+    const saved = sessionStorage.getItem('listMonth')
+    if (saved) {
+      const [y, m] = saved.split('-').map(Number)
+      return new Date(y, m - 1, 1)
+    }
+    return new Date()
+  })
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -30,10 +38,12 @@ export default function List({ session, darkMode }) {
   const [assets, setAssets] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [showRecurringList, setShowRecurringList] = useState(false)
+  const [paymentHistories, setPaymentHistories] = useState([])
 
   // 編集モーダル用
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
+  const [paymentAlertModal, setPaymentAlertModal] = useState(null)
 
   const dm = darkMode
   const bg = dm ? '#0d0f14' : '#faf8f5'
@@ -77,7 +87,64 @@ export default function List({ session, darkMode }) {
   }
 
   async function handleTogglePaid(t) {
-    await supabase.from('transactions').update({ is_paid: !t.is_paid }).eq('id', t.id)
+    if (!t.is_paid) {
+      // 未払い → 支払済：ホーム画面のprocessPaymentと同じ処理
+      const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+      const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
+      const todayStr = new Date().toISOString().slice(0, 10)
+
+      // 引き落とし先を決定：
+      // 1. credit_cardsのbilling_asset_id
+      // 2. 取引のasset_id（編集画面で直接設定した場合）
+      const card = (cards || []).find(c => c.name === t.credit_card)
+      const billingAssetId = card?.billing_asset_id || t.asset_id || null
+      const billingAsset = billingAssetId ? allAssets?.find(a => a.id === billingAssetId) : null
+
+      // 引き落とし先未設定の場合はカスタムモーダル
+      if (!billingAsset) {
+        setPaymentAlertModal({ memo: t.memo || t.category, date: t.date })
+        return
+      }
+
+      const assetBalance = billingAsset.balance || 0
+      const deduct = Math.min(assetBalance, t.amount)
+      await supabase.from('assets').update({ balance: assetBalance - deduct }).eq('id', billingAsset.id)
+      const memo = `${billingAsset.name}から¥${t.amount.toLocaleString()}引き落とし`
+
+      await supabase.from('transactions').insert({
+        user_id: session.user.id,
+        type: 'payment',
+        amount: t.amount,
+        date: todayStr,
+        category: 'クレカ支払い',
+        memo,
+        asset_id: billingAsset.id,
+        payment_ref_ids: [t.id],
+        is_paid: true,
+      })
+      await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
+
+    } else {
+      // 支払済 → 未払い：引き落とし履歴を削除＆資産を戻す
+      const { data: payTxs } = await supabase.from('transactions')
+        .select('*').eq('user_id', session.user.id).eq('type', 'payment')
+        .contains('payment_ref_ids', [t.id])
+      if (payTxs && payTxs.length > 0) {
+        for (const payTx of payTxs) {
+          // 引き落とし口座があった場合のみ残高を戻す
+          if (payTx.asset_id) {
+            const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
+            if (asset) {
+              await supabase.from('assets').update({ balance: asset.balance + payTx.amount }).eq('id', payTx.asset_id)
+            }
+          }
+          // 引き落とし履歴を削除
+          await supabase.from('transactions').delete().eq('id', payTx.id)
+        }
+      }
+      // 未払いに戻す
+      await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
+    }
     fetchData()
   }
 
@@ -113,42 +180,34 @@ export default function List({ session, darkMode }) {
     }).eq('id', editTx.id)
 
     // 資産残高の差分更新
-    // 資産が変わった場合：旧資産を戻して新資産に適用
+    // credit/deferredの「引き落とし先」変更は残高に影響しない（支払い時に反映）
+    // 通常取引（income/expense/saving）のみ残高更新
     const oldAssetId = editTx.asset_id
     const newAssetId = editForm.asset_id || null
+    const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
 
-    if (oldAssetId || newAssetId) {
-      const oldSign = editTx.type === 'income' ? 1 : -1     // 旧typeのsign
-      const newSign = editForm.type === 'income' ? 1 : -1   // 新typeのsign
+    if (!isPaymentType(editTx.type) && !isPaymentType(editForm.type)) {
+      // 通常取引の残高更新
+      const oldSign = editTx.type === 'income' ? 1 : -1
+      const newSign = editForm.type === 'income' ? 1 : -1
 
       if (oldAssetId && oldAssetId !== newAssetId) {
-        // 旧資産：元の取引を取り消す（旧typeで戻す）
+        // 旧資産：取引を取り消す
         const oldAsset = assets.find(a => a.id === oldAssetId)
-        if (oldAsset) {
-          await supabase.from('assets').update({
-            balance: oldAsset.balance - oldSign * oldAmount
-          }).eq('id', oldAssetId)
-        }
+        if (oldAsset) await supabase.from('assets').update({ balance: oldAsset.balance - oldSign * oldAmount }).eq('id', oldAssetId)
       }
       if (newAssetId && newAssetId !== oldAssetId) {
-        // 新資産：新しい金額を適用（新typeで加算）
+        // 新資産：新取引を適用
         const newAsset = assets.find(a => a.id === newAssetId)
-        if (newAsset) {
-          await supabase.from('assets').update({
-            balance: newAsset.balance + newSign * newAmount
-          }).eq('id', newAssetId)
-        }
+        if (newAsset) await supabase.from('assets').update({ balance: newAsset.balance + newSign * newAmount }).eq('id', newAssetId)
       }
       if (oldAssetId && oldAssetId === newAssetId) {
-        // 同じ資産：旧取引を取り消して新取引を適用
+        // 同じ資産：差分更新
         const asset = assets.find(a => a.id === oldAssetId)
-        if (asset) {
-          await supabase.from('assets').update({
-            balance: asset.balance - oldSign * oldAmount + newSign * newAmount
-          }).eq('id', oldAssetId)
-        }
+        if (asset) await supabase.from('assets').update({ balance: asset.balance - oldSign * oldAmount + newSign * newAmount }).eq('id', oldAssetId)
       }
     }
+    // credit/deferredはasset_idが引き落とし先なので残高は変えない（支払い時に変わる）
 
     setEditTx(null)
     fetchData()
@@ -161,7 +220,7 @@ export default function List({ session, darkMode }) {
   const filtered = transactions.filter(t => {
     if (t.type === 'transfer_in') return false
     const matchSearch = search === '' || (t.memo || '').includes(search) || t.category.includes(search)
-    const matchType = filterType === 'all' || t.type === filterType
+    const matchType = filterType === 'all' ? true : filterType === 'payment' ? t.type === 'payment' : t.type === filterType
     return matchSearch && matchType
   })
 
@@ -200,6 +259,45 @@ export default function List({ session, darkMode }) {
           .list-sidebar { position: sticky; top: 0; }
         }
       `}</style>
+
+      {/* 引き落とし先未設定カスタムモーダル */}
+      {paymentAlertModal && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} onClick={() => setPaymentAlertModal(null)} />
+          <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '16px', width: '100%', maxWidth: '380px', padding: '24px', zIndex: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }}>
+            <div style={{ fontSize: '15px', fontWeight: '600', color: ink, marginBottom: '12px' }}>
+              引き落とし先が設定されていません
+            </div>
+            <div style={{ fontSize: '13px', color: muted, lineHeight: '1.7', marginBottom: '20px' }}>
+              クレカ・後払いを使った月の明細で編集して引き落とし先を設定してください。
+              <br /><br />
+              口座・財布などが未登録の場合は先に資産管理ページで登録してください。
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <button onClick={() => { setPaymentAlertModal(null); navigate('/assets') }}
+                style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left' }}>
+                🏦 資産管理ページへ →
+              </button>
+              <button onClick={() => {
+                const month = paymentAlertModal.date?.slice(0, 7)
+                setPaymentAlertModal(null)
+                if (month) {
+                  // その月の明細に移動（currentDateを変更）
+                  const [y, m] = month.split('-').map(Number)
+                  setCurrentDate(new Date(y, m - 1, 1))
+                  window.scrollTo(0, 0)
+                }
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left' }}>
+                📋 この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
+              </button>
+              <button onClick={() => setPaymentAlertModal(null)}
+                style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '13px', color: muted, cursor: 'pointer' }}>
+                閉じる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 取引編集モーダル */}
       {editTx && (
@@ -269,18 +367,28 @@ export default function List({ session, darkMode }) {
                 placeholder="メモ（任意）" style={inputStyle} />
             </div>
 
-            {/* 資産 */}
+            {/* 資産 / 引き落とし先 */}
             {!isTransfer(editTx.type) && (
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>資産</label>
+                <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', fontFamily: 'monospace' }}>
+                  {['credit', 'deferred'].includes(editTx.type) ? '引き落とし先' : '資産'}
+                </label>
+                {['credit', 'deferred'].includes(editTx.type) && (
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>
+                    支払い時に残高が自動で減ります
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   <button onClick={() => setEditForm(f => ({ ...f, asset_id: '' }))} style={{
                     padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                     border: `1px solid ${editForm.asset_id === '' ? ink : border}`,
                     background: editForm.asset_id === '' ? ink : surface,
                     color: editForm.asset_id === '' ? bg : ink,
-                  }}>未選択</button>
-                  {assets.map(a => (
+                  }}>未設定</button>
+                  {(['credit', 'deferred'].includes(editTx.type)
+                    ? assets.filter(a => a.type !== 'credit')
+                    : assets
+                  ).map(a => (
                     <button key={a.id} onClick={() => setEditForm(f => ({ ...f, asset_id: a.id }))} style={{
                       padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                       border: `1px solid ${editForm.asset_id === a.id ? a.color : border}`,
@@ -456,8 +564,9 @@ export default function List({ session, darkMode }) {
                   const isIncome = t.type === 'income'
                   const isSaving = t.type === 'saving'
                   const isTransferTx = isTransfer(t.type)
-                  const color = isTransferTx ? '#9a918a' : isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
-                  const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
+                  const isPaymentTx = t.type === 'payment'
+                  const color = isPaymentTx ? '#2d6a4f' : isTransferTx ? '#9a918a' : isIncome ? '#2d6a4f' : isSaving ? '#1d4e8f' : '#c8553d'
+                  const sign = isPaymentTx ? '' : isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
                   const catColor = getCatColor(t.category)
 
                   return (
@@ -495,6 +604,9 @@ export default function List({ session, darkMode }) {
                           )}
                           {t.is_recurring && (
                             <span style={{ color: '#b8860b', background: dm ? 'rgba(184,134,11,0.15)' : '#fdf9ed', padding: '1px 5px', borderRadius: '3px' }}>定期</span>
+                          )}
+                          {isPaymentTx && (
+                            <span style={{ color: '#2d6a4f', background: dm ? 'rgba(45,106,79,0.15)' : '#f2f9f5', padding: '1px 5px', borderRadius: '3px' }}>💳 引き落とし</span>
                           )}
                           {(t.is_credit || t.type === 'deferred') && (
                             <button onClick={() => handleTogglePaid(t)} style={{

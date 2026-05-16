@@ -14,12 +14,22 @@ const TYPE_LABELS = {
   income: '収入',
   expense: '支出',
   saving: '貯金',
+  credit_card: 'クレカ',
+  deferred: '後払い',
 }
 
-export default function CategoryManager({ session, onClose, darkMode }) {
+// デフォルトのカード・後払いサービス
+const DEFAULT_CARDS = [
+  { name: '楽天カード', kind: 'credit_card', color: '#ef4444' },
+  { name: '三井住友カード', kind: 'credit_card', color: '#3b82f6' },
+  { name: 'ペイディ', kind: 'deferred', color: '#8b5cf6' },
+]
+
+export default function CategoryManager({ session, onClose, darkMode, initialTab }) {
   const [categories, setCategories] = useState([])
+  const [paymentServices, setPaymentServices] = useState([]) // credit_card/deferredカテゴリ
   const [loading, setLoading] = useState(true)
-  const [activeType, setActiveType] = useState('expense')
+  const [activeType, setActiveType] = useState(initialTab || 'expense')
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('#3b82f6')
@@ -41,54 +51,88 @@ export default function CategoryManager({ session, onClose, darkMode }) {
     outline: 'none', color: ink,
   }
 
-  useEffect(() => { fetchCategories() }, [])
+  useEffect(() => { fetchAll() }, [])
 
-  async function fetchCategories() {
+  async function fetchAll() {
     setLoading(true)
-    const { data } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
-    if (data) {
-      if (data.length === 0) {
+    const [{ data: catData }, { data: psData }] = await Promise.all([
+      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
+    ])
+    if (catData) {
+      if (catData.length === 0) {
         await supabase.rpc('insert_default_categories', { uid: session.user.id })
-        fetchCategories()
+        fetchAll()
         return
       }
-      setCategories(data)
+      setCategories(catData)
+    }
+    if (psData) {
+      if (psData.length === 0) {
+        // デフォルトのカード・後払いを挿入（初回のみ）
+        const inserts = DEFAULT_CARDS.map((c, i) => ({
+          user_id: session.user.id, name: c.name, kind: c.kind, color: c.color, sort_order: i + 1
+        }))
+        await supabase.from('payment_services').insert(inserts)
+        const { data: psData2 } = await supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order')
+        if (psData2) setPaymentServices(psData2)
+      } else {
+        setPaymentServices(psData)
+      }
     }
     setLoading(false)
   }
 
+  const isPaymentTab = activeType === 'credit_card' || activeType === 'deferred'
+
   async function handleAdd() {
-    if (!newName.trim()) return alert('カテゴリ名を入力してください')
-    const maxOrder = categories.filter(c => c.type === activeType).length + 1
-    await supabase.from('categories').insert({
-      user_id: session.user.id, name: newName.trim(),
-      type: activeType, color: newColor, sort_order: maxOrder,
-    })
+    if (!newName.trim()) return alert('名前を入力してください')
+    if (isPaymentTab) {
+      const maxOrder = paymentServices.filter(p => p.kind === activeType).length + 1
+      await supabase.from('payment_services').insert({
+        user_id: session.user.id, name: newName.trim(), kind: activeType, color: newColor, sort_order: maxOrder,
+      })
+    } else {
+      const maxOrder = categories.filter(c => c.type === activeType).length + 1
+      await supabase.from('categories').insert({
+        user_id: session.user.id, name: newName.trim(), type: activeType, color: newColor, sort_order: maxOrder,
+      })
+    }
     setNewName(''); setNewColor('#3b82f6'); setAdding(false)
-    fetchCategories()
+    fetchAll()
   }
 
-  async function handleEdit(cat) {
-    if (!editName.trim()) return alert('カテゴリ名を入力してください')
-    await supabase.from('categories').update({ name: editName.trim(), color: editColor }).eq('id', cat.id)
+  async function handleEdit(item) {
+    if (!editName.trim()) return alert('名前を入力してください')
+    if (isPaymentTab) {
+      await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
+    } else {
+      await supabase.from('categories').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
+    }
     setEditId(null)
-    fetchCategories()
+    fetchAll()
   }
 
-  async function handleDelete(id) {
-    if (!confirm('このカテゴリを削除しますか？')) return
-    await supabase.from('categories').delete().eq('id', id).eq('user_id', session.user.id)
-    fetchCategories()
+  async function handleDelete(item) {
+    if (!confirm('削除しますか？')) return
+    if (isPaymentTab) {
+      await supabase.from('payment_services').delete().eq('id', item.id)
+    } else {
+      await supabase.from('categories').delete().eq('id', item.id).eq('user_id', session.user.id)
+    }
+    fetchAll()
   }
 
-  const filtered = categories.filter(c => c.type === activeType)
+  const filtered = isPaymentTab
+    ? paymentServices.filter(p => p.kind === activeType)
+    : categories.filter(c => c.type === activeType)
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
       <div style={{
         background: bg, borderRadius: '12px 12px 0 0',
         width: '100%', maxWidth: '480px', margin: '0 auto',
-        maxHeight: '85vh', display: 'flex', flexDirection: 'column',
+        height: '85vh', display: 'flex', flexDirection: 'column',
       }}>
 
         {/* ヘッダー */}
@@ -104,9 +148,9 @@ export default function CategoryManager({ session, onClose, darkMode }) {
         <div style={{ display: 'flex', borderBottom: `1px solid ${border}`, background: surface, flexShrink: 0 }}>
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
             <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null) }} style={{
-              flex: 1, padding: '10px', background: 'none', border: 'none',
+              flex: 1, padding: '10px 4px', background: 'none', border: 'none',
               borderBottom: activeType === key ? `2px solid ${ink}` : '2px solid transparent',
-              fontSize: '13px', cursor: 'pointer',
+              fontSize: '12px', cursor: 'pointer',
               color: activeType === key ? ink : muted,
               fontWeight: activeType === key ? '700' : '400',
             }}>
@@ -115,13 +159,15 @@ export default function CategoryManager({ session, onClose, darkMode }) {
           ))}
         </div>
 
-        {/* カテゴリ一覧 */}
+        {/* カテゴリ一覧（固定高さ・スクロール） */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
           {loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>読み込み中...</div>
-          ) : filtered.map(cat => (
-            <div key={cat.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '12px', marginBottom: '8px' }}>
-              {editId === cat.id ? (
+          ) : filtered.length === 0 ? (
+            <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
+          ) : filtered.map(item => (
+            <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '12px', marginBottom: '8px' }}>
+              {editId === item.id ? (
                 <div>
                   <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>色を選択</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
@@ -137,17 +183,22 @@ export default function CategoryManager({ session, onClose, darkMode }) {
                     <input value={editName} onChange={e => setEditName(e.target.value)} style={{ ...inputStyle, flex: 1 }} autoFocus />
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button onClick={() => handleEdit(cat)} style={{ flex: 1, padding: '8px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>保存</button>
+                    <button onClick={() => handleEdit(item)} style={{ flex: 1, padding: '8px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>保存</button>
                     <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '8px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>キャンセル</button>
                   </div>
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: cat.color, flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{cat.name}</span>
-                  <button onClick={() => { setEditId(cat.id); setEditName(cat.name); setEditColor(cat.color) }}
+                  <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: item.color, flexShrink: 0 }} />
+                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.name}</span>
+                  {isPaymentTab && (
+                    <span style={{ fontSize: '10px', color: item.kind === 'credit_card' ? '#c8553d' : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
+                      {item.kind === 'credit_card' ? '💳クレカ' : '📦後払い'}
+                    </span>
+                  )}
+                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color) }}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: muted, cursor: 'pointer', padding: '4px 8px' }}>編集</button>
-                  <button onClick={() => handleDelete(cat.id)}
+                  <button onClick={() => handleDelete(item)}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '4px 8px' }}>削除</button>
                 </div>
               )}
@@ -168,7 +219,7 @@ export default function CategoryManager({ session, onClose, darkMode }) {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: newColor, flexShrink: 0 }} />
-                <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="カテゴリ名を入力..." style={{ ...inputStyle, flex: 1 }} autoFocus />
+                <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={isPaymentTab ? 'カード名・サービス名を入力...' : 'カテゴリ名を入力...'} style={{ ...inputStyle, flex: 1 }} autoFocus />
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={handleAdd} style={{ flex: 1, padding: '8px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>追加する</button>
@@ -185,7 +236,7 @@ export default function CategoryManager({ session, onClose, darkMode }) {
             border: `1px dashed ${muted}`, borderRadius: '6px',
             fontSize: '13px', cursor: 'pointer', color: muted,
           }}>
-            ＋ カテゴリを追加する
+            ＋ {isPaymentTab ? (activeType === 'credit_card' ? 'クレカを追加する' : '後払いサービスを追加する') : 'カテゴリを追加する'}
           </button>
         </div>
 

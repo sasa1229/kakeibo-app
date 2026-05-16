@@ -5,11 +5,9 @@ import { format, addMonths } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 
 const MONO = { fontFamily: 'monospace' }
-const CARDS = ['楽天カード', 'PayPayカード', 'epos', 'その他クレカ']
-const DEFERRED = ['ペイディ', 'バンドルカード', 'その他後払い']
+const DEFERRED_ONLY = ['ペイディ', 'バンドルカード', 'その他後払い']
 const TABS = [
   { key: 'normal', label: '通常' },
-  { key: 'credit', label: 'クレカ' },
   { key: 'deferred', label: '後払い' },
   { key: 'recurring', label: '定期' },
   { key: 'transfer', label: '振替' },
@@ -25,8 +23,8 @@ export default function Add({ session, darkMode, initialDate }) {
   const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState('')
-  const [cardName, setCardName] = useState('楽天カード')
-  const [deferredService, setDeferredService] = useState('ペイディ')
+  const [cardName, setCardName] = useState('')  // 選択中のクレカ名（空=後払い扱い）
+  const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')  // 後払い引き落とし先
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
   const [recurringName, setRecurringName] = useState('')
   const [recurringAmount, setRecurringAmount] = useState('')
@@ -46,6 +44,7 @@ export default function Add({ session, darkMode, initialDate }) {
   const [recurringCardName, setRecurringCardName] = useState('')
   const [assets, setAssets] = useState([])
   const [creditCards, setCreditCards] = useState([])
+  const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
 
   useEffect(() => { fetchCategories(); fetchAssets() }, [])
@@ -87,15 +86,14 @@ export default function Add({ session, darkMode, initialDate }) {
   }
 
   async function fetchAssets() {
-    const [{ data: aData }, { data: ccData }] = await Promise.all([
+    const [{ data: aData }, { data: ccData }, { data: psData }] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
     if (aData) setAssets(aData)
-    if (ccData) {
-      setCreditCards(ccData)
-      if (ccData.length > 0 && !cardName) setCardName(ccData[0].name)
-    }
+    if (ccData) setCreditCards(ccData)
+    if (psData) setPaymentServices(psData)
   }
 
   function getCats(t) {
@@ -115,7 +113,9 @@ export default function Add({ session, darkMode, initialDate }) {
       setType('income')
       const first = getCats('income')[0]
       if (first) setCategory(first.name)
-    } else if (t === 'credit' || t === 'deferred') {
+    } else if (t === 'deferred') {
+      setCardName('')
+      setDeferredBillingAssetId('')
       const first = getCats('expense')[0]
       if (first) setCategory(first.name)
     }
@@ -129,20 +129,31 @@ export default function Add({ session, darkMode, initialDate }) {
 
     if (tab === 'normal') {
       payload.type = type
-    } else if (tab === 'credit') {
-      payload.type = 'credit'
-      payload.is_credit = true
-      payload.credit_card = cardName
-      payload.billing_month = billingMonth.trim()
-      payload.is_paid = false
+      if (selectedAssetId) payload.asset_id = selectedAssetId
     } else if (tab === 'deferred') {
-      payload.type = 'deferred'
-      payload.credit_card = deferredService
+      // カード/後払いサービス選択必須
+      if (!cardName) return alert('カード / 後払いサービスを選択してください')
+      // 引き落とし先必須チェック
+      if (!deferredBillingAssetId) {
+        const go = window.confirm('引き落とし先が設定されていません。\n\n資産管理画面で口座・財布などを登録してから設定してください。\n\n→ 資産管理画面へ移動しますか？')
+        if (go) { navigate('/assets'); return }
+        setLoading(false)
+        return
+      }
+      // カードの種別でtype決定
+      const selectedService = paymentServices.find(p => p.name === cardName)
+      if (selectedService?.kind === 'credit_card') {
+        payload.type = 'credit'
+        payload.is_credit = true
+        payload.credit_card = cardName
+      } else {
+        payload.type = 'deferred'
+        payload.credit_card = cardName
+      }
       payload.billing_month = billingMonth.trim()
       payload.is_paid = false
+      payload.asset_id = deferredBillingAssetId
     }
-
-    if (selectedAssetId) payload.asset_id = selectedAssetId
 
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
@@ -154,8 +165,8 @@ export default function Add({ session, darkMode, initialDate }) {
         const amt = parseInt(amount)
         let newBalance = asset.balance
         if (payload.type === 'income') newBalance += amt
-        else if (['expense', 'credit', 'deferred'].includes(payload.type)) newBalance -= amt
         else if (payload.type === 'saving') newBalance -= amt
+        // credit/deferredは支払い時に残高を変えるのでここでは変えない
         await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
       }
     }
@@ -339,11 +350,11 @@ export default function Add({ session, darkMode, initialDate }) {
           </>
         )}
 
-        {/* クレカタブ */}
-        {tab === 'credit' && (
+        {/* 後払い・クレカ統合タブ */}
+        {tab === 'deferred' && (
           <>
             <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#c8553d' }}>
-              💳 使った日を入力すると請求月を自動計算します
+              💳 クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionStyle }}>
@@ -361,30 +372,30 @@ export default function Add({ session, darkMode, initialDate }) {
               </div>
             </div>
 
+            {/* カード選択：payment_servicesから取得（必須） */}
             <div style={sectionStyle}>
-              <label style={labelStyle}>カード名</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {(creditCards.length > 0 ? creditCards : CARDS.map(c => ({ id: c, name: c, color: '#c8553d' }))).map(c => (
-                  <button key={c.id || c} onClick={() => setCardName(c.name || c)} style={{
-                    padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${cardName === (c.name || c) ? (c.color || '#c8553d') : border}`,
-                    background: cardName === (c.name || c) ? (c.color || '#c8553d') : surface,
-                    color: cardName === (c.name || c) ? '#fff' : ink,
-                  }}>
-                    💳 {c.name || c}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                <label style={{ ...labelStyle, marginBottom: 0 }}>カード / 後払いサービス <span style={{ color: '#c8553d' }}>*必須</span></label>
+                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: muted, background: 'none', border: `1px solid ${border}`, borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}>＋ 追加</button>
               </div>
-              {creditCards.length === 0 && (
-                <div style={{ fontSize: '11px', color: muted, marginTop: '6px' }}>
-                  ✨ 資産管理でクレカを登録するとここで選択できるよ！
+              {paymentServices.length === 0 ? (
+                <div style={{ fontSize: '12px', color: muted, padding: '8px', background: surface, borderRadius: '6px', border: `1px solid ${border}` }}>
+                  カテゴリ管理からクレカ・後払いサービスを登録してください
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {paymentServices.map(p => (
+                    <button key={p.id} onClick={() => setCardName(p.name)} style={{
+                      padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                      border: `1px solid ${cardName === p.name ? p.color : border}`,
+                      background: cardName === p.name ? p.color : surface,
+                      color: cardName === p.name ? '#fff' : ink,
+                    }}>
+                      {p.kind === 'credit_card' ? '💳' : '📦'} {p.name}
+                    </button>
+                  ))}
                 </div>
               )}
-            </div>
-
-            <div style={sectionStyle}>
-              <label style={labelStyle}>カテゴリ</label>
-              <CatButtons catType="expense" />
             </div>
 
             <div style={{ background: '#f2f9f5', border: '1px solid #a8d5b5', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px' }}>
@@ -395,74 +406,33 @@ export default function Add({ session, darkMode, initialDate }) {
             </div>
 
             <div style={sectionStyle}>
-              <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：ユニクロ、美容院..." style={inputStyle} />
-            </div>
-          </>
-        )}
-
-        {/* 後払いタブ */}
-        {tab === 'deferred' && (
-          <>
-            <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#c8553d' }}>
-              📦 ペイディ・バンドルカードなどの後払いを記録します
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionStyle }}>
-              <div>
-                <label style={labelStyle}>使った金額</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" style={inputStyle} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
+                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: muted, background: 'none', border: `1px solid ${border}`, borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}>＋ 追加</button>
               </div>
-              <div>
-                <label style={labelStyle}>使った日付</label>
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
-              </div>
-            </div>
-
-            <div style={sectionStyle}>
-              <label style={labelStyle}>サービス名</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {DEFERRED.map(c => (
-                  <button key={c} onClick={() => setDeferredService(c)} style={{
-                    padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${deferredService === c ? '#c8553d' : '#e8e2da'}`,
-                    background: deferredService === c ? '#c8553d' : surface,
-                    color: deferredService === c ? '#fff' : '#4a4540',
-                  }}>
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div style={sectionStyle}>
-              <label style={labelStyle}>請求月</label>
-              <input type="month" value={billingMonth} onChange={e => setBillingMonth(e.target.value)} style={inputStyle} />
-            </div>
-
-            <div style={sectionStyle}>
-              <label style={labelStyle}>カテゴリ</label>
               <CatButtons catType="expense" />
             </div>
 
             <div style={sectionStyle}>
               <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：SHEIN注文" style={inputStyle} />
+              <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：ユニクロ、SHEIN注文..." style={inputStyle} />
             </div>
+
+            {/* 引き落とし先 */}
             <div style={sectionStyle}>
-              <label style={labelStyle}>資産（任意）</label>
+              <label style={labelStyle}>引き落とし先 <span style={{ color: '#c8553d' }}>*必須</span>（支払い時に口座残高を自動更新）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button onClick={() => setSelectedAssetId('')} style={{
+                <button onClick={() => setDeferredBillingAssetId('')} style={{
                   padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${selectedAssetId === '' ? ink : border}`,
-                  background: selectedAssetId === '' ? ink : surface, color: selectedAssetId === '' ? bg : ink,
-                }}>未選択</button>
-                {assets.map(a => (
-                  <button key={a.id} onClick={() => setSelectedAssetId(a.id)} style={{
+                  border: `1px solid ${deferredBillingAssetId === '' ? ink : border}`,
+                  background: deferredBillingAssetId === '' ? ink : surface, color: deferredBillingAssetId === '' ? bg : ink,
+                }}>未設定</button>
+                {assets.filter(a => a.type !== 'credit').map(a => (
+                  <button key={a.id} onClick={() => setDeferredBillingAssetId(a.id)} style={{
                     padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                    border: `1px solid ${selectedAssetId === a.id ? a.color : border}`,
-                    background: selectedAssetId === a.id ? a.color : surface,
-                    color: selectedAssetId === a.id ? '#fff' : ink,
+                    border: `1px solid ${deferredBillingAssetId === a.id ? a.color : border}`,
+                    background: deferredBillingAssetId === a.id ? a.color : surface,
+                    color: deferredBillingAssetId === a.id ? '#fff' : ink,
                   }}>{a.icon} {a.name}</button>
                 ))}
               </div>
