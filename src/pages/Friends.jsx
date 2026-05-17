@@ -6,7 +6,17 @@ import { ja } from 'date-fns/locale'
 const MONO = { fontFamily: 'monospace' }
 const STAMPS = ['👍','❤️','🎉','💪','✨','😊','🔥','🌸','💰','🐱']
 
-export default function Friends({ session, darkMode }) {
+const PALETTE = {
+  rose:   { a: '#c47880', al: '#fdf0f2' },
+  sky:    { a: '#5a7898', al: '#eef4fa' },
+  green:  { a: '#5a8a78', al: '#eef6f2' },
+  yellow: { a: '#a89a30', al: '#faf8e8' },
+  orchid: { a: '#8878a8', al: '#f4f0f8' },
+  blue:   { a: '#6888a8', al: '#eef4fa' },
+  violet: { a: '#987878', al: '#f8f0f0' },
+}
+
+export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const [tab, setTab] = useState('friends')
   const [friends, setFriends] = useState([])
   const [pendingReceived, setPendingReceived] = useState([])
@@ -28,11 +38,16 @@ export default function Friends({ session, darkMode }) {
   const commentEndRef = useRef(null)
   const inputRef = useRef(null)
   const [pressedBtn, setPressedBtn] = useState('')
+  const [showAllFriendTx, setShowAllFriendTx] = useState(false)
+  const [shouldScrollComment, setShouldScrollComment] = useState(false)
 
   const btnPress = (key) => { setPressedBtn(key); setTimeout(() => setPressedBtn(''), 150) }
   const btnStyle = (key, base) => ({ ...base, transform: pressedBtn === key ? 'scale(0.94)' : 'scale(1)', transition: 'transform 0.1s, background 0.1s' })
 
   const dm = darkMode
+  const P = PALETTE[accentColor] || PALETTE.rose
+  const accent = P.a
+  const accentLight = dm ? P.a + '20' : P.al
   const bg = dm ? '#0d0f14' : '#faf8f5'
   const surface = dm ? '#141720' : '#ffffff'
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
@@ -44,10 +59,12 @@ export default function Friends({ session, darkMode }) {
 
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
-    if (commentEndRef.current) {
+    // コメント送信後だけスクロール（フラグで管理）
+    if (shouldScrollComment && commentEndRef.current) {
       commentEndRef.current.scrollIntoView({ behavior: 'smooth' })
+      setShouldScrollComment(false)
     }
-  }, [comments])
+  }, [shouldScrollComment, comments])
 
   async function fetchAll() {
     setLoading(true)
@@ -211,12 +228,15 @@ export default function Friends({ session, darkMode }) {
       .order('created_at', { ascending: true }).limit(100)
     setComments(commentData || [])
     setDetailLoading(false)
+    // 読み込み後に最新コメントへスクロール
+    if (commentData && commentData.length > 0) setShouldScrollComment(true)
   }
 
   async function sendComment(content) {
     if (!content.trim() || !selectedFriend) return
     setSendingComment(true)
     await supabase.from('friend_comments').insert({ from_user_id: userId, to_user_id: selectedFriend.friendId, content })
+    setShouldScrollComment(true)
     setNewComment('')
     const { data } = await supabase.from('friend_comments').select('*')
       .or(`and(from_user_id.eq.${userId},to_user_id.eq.${selectedFriend.friendId}),and(from_user_id.eq.${selectedFriend.friendId},to_user_id.eq.${userId})`)
@@ -231,15 +251,20 @@ export default function Friends({ session, darkMode }) {
 
   if (selectedFriend) {
     const f = selectedFriend
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'instant' })
     return (
       <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
-        <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
-          <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false) }} style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '14px', marginBottom: '8px', padding: 0 }}>← 戻る</button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ fontSize: '36px' }}>{f.avatar}</div>
+        <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '14px 20px' }}>
+          <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false); setShowAllFriendTx(false) }} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', marginBottom: '10px', padding: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>← 戻る</button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{
+              width: '52px', height: '52px', borderRadius: '50%',
+              background: surface, border: `2px solid ${border}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '28px', flexShrink: 0,
+            }}>{f.avatar}</div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '18px', fontWeight: '700' }}>{f.displayName}</div>
-              <div style={{ fontSize: '11px', ...MONO, color: f.isClose ? '#f0c27f' : '#888' }}>
+              <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>{f.displayName}</div>
+              <div style={{ fontSize: '11px', color: f.isClose ? accent : muted, marginTop: '2px' }}>
                 {f.isClose ? '⭐ 親しい人' : '👥 友達'}
               </div>
             </div>
@@ -270,31 +295,39 @@ export default function Friends({ session, darkMode }) {
             <>
               {friendDetail.type === 'close' ? (
                 <>
-                  <div style={sectionStyle}>
-                    <div style={sectionHeaderStyle}>{format(new Date(), 'yyyy年M月', { locale: ja })}の収支</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1px', background: border }}>
-                      {[
-                        { label: '収入', val: friendDetail.income, color: '#34d399' },
-                        { label: '支出', val: friendDetail.expense, color: '#f87171' },
-                        { label: '貯金', val: friendDetail.saving, color: '#60a5fa' },
-                        { label: '手元残高', val: friendDetail.balance, color: friendDetail.balance >= 0 ? '#34d399' : '#f87171' },
-                      ].map(item => (
-                        <div key={item.label} style={{ background: surface, padding: '14px 16px' }}>
-                          <div style={{ fontSize: '10px', color: muted, marginBottom: '4px', ...MONO }}>{item.label}</div>
-                          <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, ...MONO }}>{(friendDetail.hideAmounts && item.label === '手元残高') ? '¥ ****' : `¥${item.val.toLocaleString()}`}</div>
+                  {/* 収支サマリー */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
+                    {[
+                      { label: '収入', val: friendDetail.income, color: dm ? '#4ade80' : '#16a34a' },
+                      { label: '支出', val: friendDetail.expense, color: dm ? '#f87171' : '#dc2626' },
+                      { label: '貯金', val: friendDetail.saving, color: accent },
+                      { label: '手元残高', val: friendDetail.balance, color: friendDetail.balance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') },
+                    ].map(item => (
+                      <div key={item.label} style={{ background: surface, borderRadius: '12px', border: `1px solid ${border}`, padding: '12px 14px' }}>
+                        <div style={{ fontSize: '10px', color: muted, marginBottom: '6px' }}>{item.label}</div>
+                        <div style={{ fontSize: '16px', fontWeight: '700', color: item.color }}>
+                          {(friendDetail.hideAmounts && item.label === '手元残高') ? '¥ ****' : `¥${item.val.toLocaleString()}`}
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ))}
                   </div>
-                  <div style={sectionStyle}>
-                    <div style={sectionHeaderStyle}>最近の取引</div>
-                    {friendDetail.txAll.slice(0, 10).map(t => (
-                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 16px', borderTop: `1px solid ${border}`, fontSize: '13px' }}>
+                  {/* 最近の取引（5件＋全件） */}
+                  <div style={{ background: surface, borderRadius: '12px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }}>
+                    <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '12px', color: muted, fontFamily: 'monospace' }}>最近の取引</span>
+                      {friendDetail.txAll.length > 5 && (
+                        <button onClick={() => setShowAllFriendTx(v => !v)} style={{ fontSize: '11px', color: accent, background: 'none', border: 'none', cursor: 'pointer' }}>
+                          {showAllFriendTx ? '閉じる' : 'すべて見る →'}
+                        </button>
+                      )}
+                    </div>
+                    {(showAllFriendTx ? friendDetail.txAll : friendDetail.txAll.slice(0, 5)).map(t => (
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: `1px solid ${border}` }}>
                         <div>
-                          <div style={{ color: ink }}>{t.memo || t.category}</div>
-                          <div style={{ fontSize: '10px', color: muted }}>{t.date} · {t.category}</div>
+                          <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
+                          <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>{t.date} · {t.category}</div>
                         </div>
-                        <div style={{ ...MONO, fontWeight: '700', color: t.type === 'income' ? '#34d399' : '#f87171' }}>
+                        <div style={{ fontFamily: 'monospace', fontWeight: '700', color: t.type === 'income' ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626'), fontSize: '14px' }}>
                           {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
                         </div>
                       </div>
@@ -330,25 +363,23 @@ export default function Friends({ session, darkMode }) {
                 </>
               ) : (
                 <>
-                  <div style={sectionStyle}>
-                    <div style={sectionHeaderStyle}>手元残高</div>
-                    <div style={{ padding: '16px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '28px', fontWeight: '700', color: friendDetail.balance >= 0 ? '#34d399' : '#f87171', ...MONO }}>
-                        {friendDetail.hideAmounts ? '¥ ****' : `¥${friendDetail.balance.toLocaleString()}`}
-                      </div>
+                  <div style={{ background: surface, borderRadius: '12px', border: `1px solid ${border}`, padding: '18px', marginBottom: '12px', textAlign: 'center' }}>
+                    <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>手元残高</div>
+                    <div style={{ fontSize: '28px', fontWeight: '700', color: friendDetail.balance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') }}>
+                      {friendDetail.hideAmounts ? '¥ ****' : `¥${friendDetail.balance.toLocaleString()}`}
                     </div>
                   </div>
-                  <div style={sectionStyle}>
-                    <div style={sectionHeaderStyle}>最新5件の取引</div>
+                  <div style={{ background: surface, borderRadius: '12px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }}>
+                    <div style={{ padding: '12px 16px', borderBottom: `1px solid ${border}`, fontSize: '12px', color: muted, fontFamily: 'monospace' }}>最新5件の取引</div>
                     {friendDetail.recentTx.length === 0 ? (
                       <div style={{ padding: '16px', textAlign: 'center', color: muted, fontSize: '13px' }}>取引なし</div>
                     ) : friendDetail.recentTx.map(t => (
-                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 16px', borderTop: `1px solid ${border}`, fontSize: '13px' }}>
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: `1px solid ${border}` }}>
                         <div>
-                          <div style={{ color: ink }}>{t.memo || t.category}</div>
-                          <div style={{ fontSize: '10px', color: muted }}>{t.date} · {t.category}</div>
+                          <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
+                          <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>{t.date} · {t.category}</div>
                         </div>
-                        <div style={{ ...MONO, fontWeight: '700', color: t.type === 'income' ? '#34d399' : '#f87171' }}>
+                        <div style={{ fontFamily: 'monospace', fontWeight: '700', color: t.type === 'income' ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626'), fontSize: '14px' }}>
                           {t.type === 'income' ? '+' : '-'}¥{t.amount.toLocaleString()}
                         </div>
                       </div>
@@ -422,14 +453,14 @@ export default function Friends({ session, darkMode }) {
 
   return (
     <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
-      <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
-        <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>FRIENDS</div>
-        <div style={{ fontSize: '18px', fontWeight: '700' }}>フレンド</div>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+        <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>FRIENDS</div>
+        <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>フレンド</div>
       </div>
 
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {[{ key: 'friends', label: 'フレンド一覧' }, { key: 'invite', label: '招待する' }].map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, padding: '12px', border: 'none', cursor: 'pointer', background: 'none', fontSize: '13px', fontWeight: tab === t.key ? '700' : '400', color: tab === t.key ? ink : muted, borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent' }}>{t.label}</button>
+          <button key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, padding: '12px', border: 'none', cursor: 'pointer', background: 'none', fontSize: '13px', fontWeight: tab === t.key ? '700' : '400', color: tab === t.key ? accent : muted, borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent' }}>{t.label}</button>
         ))}
       </div>
 

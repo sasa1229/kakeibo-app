@@ -2,101 +2,81 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 
 const navItems = [
-  { path: '/', label: 'ホーム', icon: '🏠' },
-  { path: '/list', label: '明細', icon: '📋' },
-  { path: '/add', label: '追加', icon: '＋' },
-  { path: '/goals', label: '目標', icon: '🎯' },
-  { path: '/assets', label: '資産', icon: '💰' },
-  { path: '/profile', label: '設定', icon: '👤' },
+  { path: '/',         label: 'ホーム',  icon: 'ti-home' },
+  { path: '/list',     label: '明細',    icon: 'ti-list' },
+  { path: '/add',      label: '追加',    icon: 'ti-plus', isAdd: true },
+  { path: '/goals',    label: '目標',    icon: 'ti-target' },
+  { path: '/assets',   label: '資産',    icon: 'ti-building-bank' },
+  { path: '/profile',  label: '設定',    icon: 'ti-settings' },
 ]
 
-export default function BottomNav({ darkMode }) {
+export default function BottomNav({ darkMode, accentColor = 'rose' }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
-  useEffect(() => {
-    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
-    window.addEventListener('navStyleChange', handler)
-    return () => window.removeEventListener('navStyleChange', handler)
-  }, [])
+  const PALETTE = {
+    rose:   '#c47880', sky: '#5a7898', green: '#5a8a78',
+    yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
+  }
+  const accent = PALETTE[accentColor] || PALETTE.rose
 
-  // /add への遷移：/list にいるときは sessionStorage の月情報を乗せる
+  const bg = darkMode ? '#141720' : '#ffffff'
+  const border = darkMode ? '#252a3a' : '#e8e2da'
+  const activeColor = accent
+  const inactiveColor = darkMode ? '#5a6070' : '#c0b8b0'
+
   function handleNav(path) {
     if (path === '/add') {
       const month = sessionStorage.getItem('listMonth')
-      if (month) {
-        navigate('/add', { state: { month } })
-        return
-      }
+      if (month) { navigate('/add', { state: { month } }); return }
     }
     navigate(path)
   }
 
-  const bg = darkMode ? '#141720' : '#ffffff'
-  const borderColor = darkMode ? '#252a3a' : '#e8e2da'
-  const activeColor = darkMode ? '#e8eaf0' : '#1c1816'
-  const inactiveColor = darkMode ? '#8892a4' : '#b8b0a8'
-  const activeBg = darkMode ? '#252a3a' : '#f0ede8'
-
-  // PC（768px以上）では何も表示しない
-  if (typeof window !== 'undefined' && window.innerWidth >= 768) return null
-
-  // 左バーモード（スマホのみ）
-  if (navStyle === 'side') {
-    return (
-      <>
-        <style>{`@media (min-width: 768px) { .mobile-sidenav { display: none !important; } }`}</style>
-        <div className="mobile-sidenav" style={{
-          position: 'fixed', top: 0, left: 0, bottom: 0, width: '64px',
-          background: bg, borderRight: `1px solid ${borderColor}`,
-          display: 'flex', flexDirection: 'column', alignItems: 'center',
-          justifyContent: 'center', paddingTop: '0', zIndex: 100, gap: '2px',
-        }}>
-          {navItems.map(item => {
-            const active = location.pathname === item.path
-            return (
-              <button key={item.path} onClick={() => handleNav(item.path)} style={{
-                width: '52px', height: '52px', borderRadius: '12px',
-                background: active ? activeBg : 'none',
-                border: 'none', cursor: 'pointer',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
-                color: active ? activeColor : inactiveColor,
-                transition: 'background 0.15s, color 0.15s',
-              }}>
-                <span style={{ fontSize: item.path === '/add' ? '20px' : '18px', lineHeight: 1 }}>{item.icon}</span>
-                <span style={{ fontSize: '8px', letterSpacing: '0.03em', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </>
-    )
-  }
-
-  // 下バーモード（スマホのみ）
   return (
     <>
-      <style>{`@media (min-width: 768px) { .mobile-bottomnav { display: none !important; } }`}</style>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+      <style>{`
+        @media (min-width: 768px) { .mobile-bottomnav { display: none !important; } }
+        .nav-btn-item { transition: color 0.15s; }
+        .nav-btn-item:active { transform: scale(0.92); }
+      `}</style>
       <div className="mobile-bottomnav" style={{
         position: 'fixed', bottom: 0, left: 0, right: 0,
-        height: 'calc(60px + env(safe-area-inset-bottom, 0px))',
-        background: bg, borderTop: `0.5px solid ${borderColor}`,
+        height: 'calc(62px + env(safe-area-inset-bottom, 0px))',
+        background: bg, borderTop: `0.5px solid ${border}`,
         zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
       }}>
-        <nav style={{ display: 'flex', width: '100%', maxWidth: '480px', height: '60px' }}>
+        <nav style={{ display: 'flex', width: '100%', maxWidth: '480px', height: '62px', alignItems: 'center' }}>
           {navItems.map(item => {
             const active = location.pathname === item.path
+            if (item.isAdd) {
+              return (
+                <button key={item.path} onClick={() => handleNav(item.path)} className="nav-btn-item" style={{
+                  flex: 1, height: '62px', background: 'none', border: 'none', cursor: 'pointer',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                }}>
+                  <div style={{
+                    width: '46px', height: '46px', borderRadius: '50%',
+                    background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    marginTop: '-18px', border: `3px solid ${bg}`,
+                    boxShadow: `0 2px 8px ${accent}55`,
+                  }}>
+                    <i className={`ti ${item.icon}`} style={{ fontSize: '22px', color: '#fff' }} aria-hidden="true" />
+                  </div>
+                  <span style={{ fontSize: '9px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.04em' }}>{item.label}</span>
+                </button>
+              )
+            }
             return (
-              <button key={item.path} onClick={() => handleNav(item.path)} style={{
-                flex: 1, height: '60px', background: 'none', border: 'none', cursor: 'pointer',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
+              <button key={item.path} onClick={() => handleNav(item.path)} className="nav-btn-item" style={{
+                flex: 1, height: '62px', background: 'none', border: 'none', cursor: 'pointer',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
                 color: active ? activeColor : inactiveColor,
-                borderTop: active ? `2px solid ${activeColor}` : '2px solid transparent',
-                transition: 'color 0.15s',
+                borderTop: active ? `2px solid ${accent}` : '2px solid transparent',
               }}>
-                <span style={{ fontSize: item.path === '/add' ? '22px' : '18px', lineHeight: 1 }}>{item.icon}</span>
-                <span style={{ fontSize: '9px', letterSpacing: '0.06em', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>{item.label}</span>
+                <i className={`ti ${item.icon}`} style={{ fontSize: '20px' }} aria-hidden="true" />
+                <span style={{ fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.04em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}

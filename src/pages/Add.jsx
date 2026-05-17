@@ -5,32 +5,40 @@ import { format, addMonths } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 
 const MONO = { fontFamily: 'monospace' }
-const DEFERRED_ONLY = ['ペイディ', 'バンドルカード', 'その他後払い']
+
+const PALETTE = {
+  rose:   { a: '#c47880', al: '#fdf0f2' },
+  sky:    { a: '#5a7898', al: '#eef4fa' },
+  green:  { a: '#5a8a78', al: '#eef6f2' },
+  yellow: { a: '#a89a30', al: '#faf8e8' },
+  orchid: { a: '#8878a8', al: '#f4f0f8' },
+  blue:   { a: '#6888a8', al: '#eef4fa' },
+  violet: { a: '#987878', al: '#f8f0f0' },
+}
+
 const TABS = [
-  { key: 'normal', label: '通常' },
-  { key: 'deferred', label: '後払い' },
-  { key: 'recurring', label: '定期' },
-  { key: 'transfer', label: '振替' },
+  { key: 'normal',    label: '通常',  icon: '💴' },
+  { key: 'deferred',  label: '後払い', icon: '💳' },
+  { key: 'recurring', label: '定期',  icon: '🔁' },
+  { key: 'transfer',  label: '振替',  icon: '🔄' },
 ]
 
-export default function Add({ session, darkMode, initialDate }) {
+export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
-  // initialDate (例: '2025-03') が渡されていればその月の日付を基準にする、なければ今日
-  // initialDateがyyyy-MM形式の場合は今日の日付を使う、yyyy-MM-dd形式ならそのまま使う
   const baseDate = (() => {
     if (!initialDate) return new Date()
-    if (initialDate.length === 10) return new Date(initialDate) // yyyy-MM-dd
-    // yyyy-MM形式の場合は今日の日付を使う（'-02'になるバグを防ぐ）
+    if (initialDate.length === 10) return new Date(initialDate)
     return new Date()
   })()
+
   const [tab, setTab] = useState('normal')
   const [type, setType] = useState('income')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState('')
-  const [cardName, setCardName] = useState('')  // 選択中のクレカ名（空=後払い扱い）
-  const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')  // 後払い引き落とし先
+  const [cardName, setCardName] = useState('')
+  const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
   const [recurringName, setRecurringName] = useState('')
   const [recurringAmount, setRecurringAmount] = useState('')
@@ -45,7 +53,7 @@ export default function Add({ session, darkMode, initialDate }) {
   const [transferTo, setTransferTo] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
   const [transferMemo, setTransferMemo] = useState('')
-  const [recurringPaymentType, setRecurringPaymentType] = useState('') // 'asset' or 'credit'
+  const [recurringPaymentType, setRecurringPaymentType] = useState('')
   const [recurringAssetId, setRecurringAssetId] = useState('')
   const [recurringCardName, setRecurringCardName] = useState('')
   const [assets, setAssets] = useState([])
@@ -53,40 +61,40 @@ export default function Add({ session, darkMode, initialDate }) {
   const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
 
+  const dm = darkMode
+  const P = PALETTE[accentColor] || PALETTE.rose
+  const accent = P.a
+  const accentLight = dm ? P.a + '20' : P.al
+  const bg = dm ? '#0d0f14' : '#faf8f5'
+  const surface = dm ? '#141720' : '#ffffff'
+  const ink = dm ? '#e8eaf0' : '#1c1816'
+  const muted = dm ? '#8892a4' : '#9a918a'
+  const border = dm ? '#252a3a' : '#e8e2da'
+  const inputBg = dm ? '#1c2030' : '#faf8f5'
+
   useEffect(() => { fetchCategories(); fetchAssets() }, [])
 
   async function fetchCategories() {
-    const { data } = await supabase
-      .from('categories')
-      .select('*')
-      .eq('user_id', session.user.id)
-      .order('sort_order')
-
-    // 初回のみデフォルトカテゴリを挿入
+    const { data } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
     if (!data || data.length === 0) {
       const { data: prof } = await supabase.from('profiles').select('categories_initialized').eq('id', session.user.id).single()
       if (!prof?.categories_initialized) {
         await supabase.rpc('insert_default_categories', { uid: session.user.id })
         await supabase.from('profiles').update({ categories_initialized: true }).eq('id', session.user.id)
       }
-      const { data: data2 } = await supabase
-        .from('categories')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('sort_order')
+      const { data: data2 } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
       if (data2) {
         setCategories(data2)
-        const incomeFirst = data2.find(c => c.type === 'income')
-        if (incomeFirst) setCategory(incomeFirst.name)
+        const first = data2.find(c => c.type === 'income')
+        if (first) setCategory(first.name)
         const expFirst = data2.find(c => c.type === 'expense')
         if (expFirst) setRecurringCategory(expFirst.name)
       }
       return
     }
-
     setCategories(data)
-    const incomeFirst = data.find(c => c.type === 'income')
-    if (incomeFirst) setCategory(incomeFirst.name)
+    const first = data.find(c => c.type === 'income')
+    if (first) setCategory(first.name)
     const expFirst = data.find(c => c.type === 'expense')
     if (expFirst) setRecurringCategory(expFirst.name)
   }
@@ -103,8 +111,8 @@ export default function Add({ session, darkMode, initialDate }) {
   }
 
   function getCats(t) {
-    const typeMap = { income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }
-    return categories.filter(c => c.type === typeMap[t])
+    const typeMap = { income: 'income', expense: 'expense', saving: 'saving' }
+    return categories.filter(c => c.type === (typeMap[t] || 'expense'))
   }
 
   function handleTypeChange(t) {
@@ -120,8 +128,7 @@ export default function Add({ session, darkMode, initialDate }) {
       const first = getCats('income')[0]
       if (first) setCategory(first.name)
     } else if (t === 'deferred') {
-      setCardName('')
-      setDeferredBillingAssetId('')
+      setCardName(''); setDeferredBillingAssetId('')
       const first = getCats('expense')[0]
       if (first) setCategory(first.name)
     }
@@ -130,41 +137,29 @@ export default function Add({ session, darkMode, initialDate }) {
   async function handleSubmit() {
     if (!amount || parseInt(amount) <= 0) return alert('金額を入力してください')
     setLoading(true)
-
     let payload = { user_id: session.user.id, amount: parseInt(amount), date, category, memo }
-
     if (tab === 'normal') {
       payload.type = type
       if (selectedAssetId) payload.asset_id = selectedAssetId
     } else if (tab === 'deferred') {
-      // カード/後払いサービス選択必須
       if (!cardName) return alert('カード / 後払いサービスを選択してください')
-      // 引き落とし先必須チェック
       if (!deferredBillingAssetId) {
         const go = window.confirm('引き落とし先が設定されていません。\n\n資産管理画面で口座・財布などを登録してから設定してください。\n\n→ 資産管理画面へ移動しますか？')
         if (go) { navigate('/assets'); return }
-        setLoading(false)
-        return
+        setLoading(false); return
       }
-      // カードの種別でtype決定
       const selectedService = paymentServices.find(p => p.name === cardName)
       if (selectedService?.kind === 'credit_card') {
-        payload.type = 'credit'
-        payload.is_credit = true
-        payload.credit_card = cardName
+        payload.type = 'credit'; payload.is_credit = true; payload.credit_card = cardName
       } else {
-        payload.type = 'deferred'
-        payload.credit_card = cardName
+        payload.type = 'deferred'; payload.credit_card = cardName
       }
       payload.billing_month = billingMonth.trim()
       payload.is_paid = false
       payload.asset_id = deferredBillingAssetId
     }
-
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
-
-    // 資産残高を更新（Supabaseから最新残高を直接取得して更新）
     if (selectedAssetId) {
       const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', selectedAssetId).single()
       if (latestAsset) {
@@ -173,153 +168,178 @@ export default function Add({ session, darkMode, initialDate }) {
         if (payload.type === 'income') newBalance += amt
         else if (payload.type === 'expense') newBalance -= amt
         else if (payload.type === 'saving') newBalance -= amt
-        // credit/deferredは支払い時に残高を変えるのでここでは変えない
         await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
       }
     }
-
     setDone(true)
-    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate('/') }, 800)
+    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate('/') }, 900)
     setLoading(false)
   }
 
   async function handleRecurring() {
     if (!recurringName || !recurringAmount) return alert('名前と金額を入力してください')
     setLoading(true)
-    const { error } = await supabase.from('recurring_schedules').insert({
-      user_id: session.user.id,
-      name: recurringName,
-      amount: parseInt(recurringAmount),
-      category: recurringCategory,
-      payment_day: parseInt(recurringDay),
+    await supabase.from('recurring_schedules').insert({
+      user_id: session.user.id, name: recurringName, amount: parseInt(recurringAmount),
+      category: recurringCategory, payment_day: parseInt(recurringDay),
       payment_months: parseInt(recurringMonths) || 1,
-      asset_id: recurringAssetId || null,
-      credit_card: recurringCardName || null,
-      is_credit: !!recurringCardName,
-      is_active: true,
+      asset_id: recurringAssetId || null, credit_card: recurringCardName || null,
+      is_credit: !!recurringCardName, is_active: true,
     })
-    if (error) { alert('エラーが発生しました'); setLoading(false); return }
     setDone(true)
-    setTimeout(() => { setDone(false); navigate('/') }, 800)
+    setTimeout(() => { setDone(false); navigate('/') }, 900)
     setLoading(false)
   }
 
   async function handleTransfer() {
-    if (!transferAmount || parseInt(transferAmount) <= 0) return alert('金額を入力してく� さい')
-    if (!transferFrom) return alert('振替元を選んでく� さい')
-    if (!transferTo) return alert('振替先を選んでく� さい')
-    if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでく� さい')
+    if (!transferAmount || parseInt(transferAmount) <= 0) return alert('金額を入力してください')
+    if (!transferFrom) return alert('振替元を選んでください')
+    if (!transferTo) return alert('振替先を選んでください')
+    if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでください')
     setLoading(true)
     const amt = parseInt(transferAmount)
     const fromAsset = assets.find(a => a.id === transferFrom)
     const toAsset = assets.find(a => a.id === transferTo)
-    // 振替元から引く
     await supabase.from('assets').update({ balance: (fromAsset.balance || 0) - amt }).eq('id', transferFrom)
-    // 振替先に足す
     await supabase.from('assets').update({ balance: (toAsset.balance || 0) + amt }).eq('id', transferTo)
-    // 履歴用に2件のtransactionを追加
     await supabase.from('transactions').insert([
       { user_id: session.user.id, type: 'transfer_out', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferFrom },
       { user_id: session.user.id, type: 'transfer_in', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferTo },
     ])
     setDone(true)
-    setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/') }, 800)
+    setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/') }, 900)
     setLoading(false)
   }
 
-  const dm = darkMode
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
+  // 共通スタイル
   const inputStyle = {
-    width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '14px', background: surface, outline: 'none', color: ink,
+    width: '100%', padding: '13px 14px', border: `1px solid ${border}`,
+    borderRadius: '12px', fontSize: '15px', background: inputBg,
+    outline: 'none', color: ink, boxSizing: 'border-box',
   }
-  const labelStyle = { fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }
-  const sectionStyle = { marginBottom: '14px' }
+  const labelStyle = { fontSize: '12px', color: muted, marginBottom: '7px', display: 'block', fontWeight: '500' }
+  const sectionGap = { marginBottom: '18px' }
 
+  // カテゴリボタン
   const CatButtons = ({ catType }) => (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
       {getCats(catType).map(c => (
         <button key={c.id} onClick={() => setCategory(c.name)} style={{
-          padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-          border: `1px solid ${category === c.name ? c.color : '#e8e2da'}`,
+          padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+          border: `2px solid ${category === c.name ? c.color : border}`,
           background: category === c.name ? c.color : surface,
           color: category === c.name ? '#fff' : ink,
-          display: 'flex', alignItems: 'center', gap: '5px',
+          fontWeight: category === c.name ? '600' : '400',
+          display: 'flex', alignItems: 'center', gap: '6px',
         }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: category === c.name ? '#fff' : c.color, display: 'inline-block', flexShrink: 0 }} />
+          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
           {c.name}
         </button>
       ))}
     </div>
   )
 
+  // 資産ボタン
+  const AssetButtons = ({ value, onChange, excludeCredit = false }) => {
+    const list = excludeCredit ? assets.filter(a => a.type !== 'credit') : assets
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <button onClick={() => onChange('')} style={{
+          padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+          border: `2px solid ${value === '' ? ink : border}`,
+          background: value === '' ? ink : surface, color: value === '' ? bg : ink,
+        }}>未選択</button>
+        {list.map(a => (
+          <button key={a.id} onClick={() => onChange(a.id)} style={{
+            padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+            border: `2px solid ${value === a.id ? a.color : border}`,
+            background: value === a.id ? a.color : surface,
+            color: value === a.id ? '#fff' : ink,
+            display: 'flex', alignItems: 'center', gap: '5px',
+          }}>
+            <span>{a.icon}</span>
+            <span>{a.name}</span>
+            <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
+          </button>
+        ))}
+      </div>
+    )
+  }
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, color: ink, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: '80px', maxWidth: '700px', margin: '0 auto', background: bg, color: ink, minHeight: '100vh' }}>
 
       {showCatManager && (
-        <CategoryManager session={session} darkMode={darkMode} onClose={() => { setShowCatManager(false); fetchCategories() }} />
+        <CategoryManager session={session} darkMode={darkMode} accentColor={accentColor}
+          onClose={() => { setShowCatManager(false); fetchCategories(); fetchAssets() }} />
       )}
 
       {/* ヘッダー */}
-      <div style={{ background: '#1c1816', color: '#faf8f5', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>ADD ENTRY</div>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>収支を追加</div>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>ADD ENTRY</div>
+            <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>収支を追加</div>
+          </div>
+          <button onClick={() => setShowCatManager(true)} style={{
+            background: surface, border: `1px solid ${accent}`, color: accent,
+            padding: '8px 14px', borderRadius: '20px', fontSize: '12px',
+            cursor: 'pointer', fontWeight: '600',
+          }}>
+            ⚙️ カテゴリ管理
+          </button>
         </div>
-        <button onClick={() => setShowCatManager(true)} style={{
-          background: '#2a2725', border: 'none', color: '#faf8f5',
-          padding: '6px 12px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer',
-        }}>
-          カテゴリ管理
-        </button>
       </div>
 
       {/* タブ */}
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {TABS.map(t => (
           <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
-            flex: 1, padding: '10px 4px', background: 'none', border: 'none',
-            borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent',
-            fontSize: '13px', cursor: 'pointer',
-            color: tab === t.key ? '#1c1816' : '#9a918a',
+            flex: 1, padding: '12px 4px', background: 'none', border: 'none',
+            borderBottom: tab === t.key ? `2px solid ${accent}` : '2px solid transparent',
+            fontSize: '12px', cursor: 'pointer',
+            color: tab === t.key ? accent : muted,
             fontWeight: tab === t.key ? '700' : '400',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
           }}>
-            {t.label}
+            <span style={{ fontSize: '16px' }}>{t.icon}</span>
+            <span>{t.label}</span>
           </button>
         ))}
       </div>
 
-      <div style={{ padding: '16px', maxWidth: '600px', margin: '0 auto' }}>
+      <div style={{ padding: '20px 16px' }}>
 
-        {/* 通常タブ */}
+        {/* ── 通常タブ ── */}
         {tab === 'normal' && (
           <>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+            {/* 種別ボタン */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '20px' }}>
               {[
-                { key: 'income', label: '＋ 収入', color: '#2d6a4f' },
-                { key: 'expense', label: '－ 支出', color: '#c8553d' },
-                { key: 'saving', label: '貯金', color: '#1d4e8f' },
+                { key: 'income',  label: '収入',   emoji: '＋', color: dm ? '#4ade80' : '#16a34a' },
+                { key: 'expense', label: '支出',   emoji: '－', color: dm ? '#f87171' : '#dc2626' },
+                { key: 'saving',  label: '貯金',   emoji: '🐷', color: accent },
               ].map(t => (
                 <button key={t.key} onClick={() => handleTypeChange(t.key)} style={{
-                  flex: 1, padding: '10px 4px', borderRadius: '4px', fontSize: '13px', cursor: 'pointer',
-                  border: `1px solid ${type === t.key ? t.color : '#e8e2da'}`,
-                  background: type === t.key ? t.color : surface,
-                  color: type === t.key ? '#fff' : '#9a918a',
+                  padding: '14px 8px', borderRadius: '14px', fontSize: '14px', cursor: 'pointer',
+                  border: `2px solid ${type === t.key ? t.color : border}`,
+                  background: type === t.key ? (dm ? t.color + '22' : t.color + '12') : surface,
+                  color: type === t.key ? t.color : muted,
                   fontWeight: type === t.key ? '700' : '400',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px',
                 }}>
-                  {t.label}
+                  <span style={{ fontSize: '20px' }}>{t.emoji}</span>
+                  <span>{t.label}</span>
                 </button>
               ))}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionStyle }}>
+            {/* 金額・日付 */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
               <div>
                 <label style={labelStyle}>金額</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" style={inputStyle} />
+                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
               </div>
               <div>
                 <label style={labelStyle}>日付</label>
@@ -327,47 +347,53 @@ export default function Add({ session, darkMode, initialDate }) {
               </div>
             </div>
 
-            <div style={sectionStyle}>
-              <label style={labelStyle}>カテゴリ</label>
+            {/* カテゴリ */}
+            <div style={sectionGap}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
+                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
+              </div>
               <CatButtons catType={type} />
             </div>
 
-            <div style={sectionStyle}>
+            {/* メモ */}
+            <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：ランチ、ユニクロ..." style={inputStyle} />
+              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
+                placeholder="例：ランチ、ユニクロ..." style={inputStyle} />
             </div>
-            <div style={sectionStyle}>
-              <label style={labelStyle}>資産（任意）</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button onClick={() => setSelectedAssetId('')} style={{
-                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${selectedAssetId === '' ? ink : border}`,
-                  background: selectedAssetId === '' ? ink : surface, color: selectedAssetId === '' ? bg : ink,
-                }}>未選択</button>
-                {assets.map(a => (
-                  <button key={a.id} onClick={() => setSelectedAssetId(a.id)} style={{
-                    padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                    border: `1px solid ${selectedAssetId === a.id ? a.color : border}`,
-                    background: selectedAssetId === a.id ? a.color : surface,
-                    color: selectedAssetId === a.id ? '#fff' : ink,
-                  }}>{a.icon} {a.name}</button>
-                ))}
-              </div>
+
+            {/* 資産 */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>口座・資産（任意）</label>
+              <AssetButtons value={selectedAssetId} onChange={setSelectedAssetId} />
             </div>
+
+            {/* 追加ボタン */}
+            <button onClick={handleSubmit} disabled={loading} style={{
+              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
+              color: '#fff', border: 'none', borderRadius: '14px',
+              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+            }}>
+              {done ? '✅ 追加しました！' : loading ? '処理中...' : '追加する'}
+            </button>
           </>
         )}
 
-        {/* 後払い・クレカ統合タブ */}
+        {/* ── 後払い・クレカタブ ── */}
         {tab === 'deferred' && (
           <>
-            <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#c8553d' }}>
+            <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6' }}>
               💳 クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionStyle }}>
+            {/* 金額・日付 */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
               <div>
                 <label style={labelStyle}>使った金額</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" style={inputStyle} />
+                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
               </div>
               <div>
                 <label style={labelStyle}>使った日付</label>
@@ -379,24 +405,33 @@ export default function Add({ session, darkMode, initialDate }) {
               </div>
             </div>
 
-            {/* カード選択：payment_servicesから取得（必須） */}
-            <div style={sectionStyle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
-                <label style={{ ...labelStyle, marginBottom: 0 }}>カード / 後払いサービス <span style={{ color: '#c8553d' }}>*必須</span></label>
-                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: muted, background: 'none', border: `1px solid ${border}`, borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}>＋ 追加</button>
+            {/* 請求月バッジ */}
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '12px', color: muted }}>請求月（自動計算）</span>
+              <span style={{ fontSize: '16px', fontWeight: '700', color: accent }}>
+                {billingMonth.replace('-', '年')}月
+              </span>
+            </div>
+
+            {/* カード選択 */}
+            <div style={sectionGap}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <label style={{ ...labelStyle, marginBottom: 0 }}>カード / 後払いサービス <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
               </div>
               {paymentServices.length === 0 ? (
-                <div style={{ fontSize: '12px', color: muted, padding: '8px', background: surface, borderRadius: '6px', border: `1px solid ${border}` }}>
+                <div style={{ fontSize: '13px', color: muted, padding: '12px', background: surface, borderRadius: '12px', border: `1px solid ${border}`, textAlign: 'center' }}>
                   カテゴリ管理からクレカ・後払いサービスを登録してください
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {paymentServices.map(p => (
                     <button key={p.id} onClick={() => setCardName(p.name)} style={{
-                      padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                      border: `1px solid ${cardName === p.name ? p.color : border}`,
+                      padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                      border: `2px solid ${cardName === p.name ? p.color : border}`,
                       background: cardName === p.name ? p.color : surface,
                       color: cardName === p.name ? '#fff' : ink,
+                      fontWeight: cardName === p.name ? '600' : '400',
                     }}>
                       {p.kind === 'credit_card' ? '💳' : '📦'} {p.name}
                     </button>
@@ -405,172 +440,142 @@ export default function Add({ session, darkMode, initialDate }) {
               )}
             </div>
 
-            <div style={{ background: '#f2f9f5', border: '1px solid #a8d5b5', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px' }}>
-              <div style={{ fontSize: '11px', color: '#2d6a4f', ...MONO }}>請求月（自動計算）</div>
-              <div style={{ fontSize: '15px', fontWeight: '700', color: '#2d6a4f', marginTop: '4px' }}>
-                → {billingMonth.replace('-', '年')}月請求予定
-              </div>
-            </div>
-
-            <div style={sectionStyle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+            {/* カテゴリ */}
+            <div style={sectionGap}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
-                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: muted, background: 'none', border: `1px solid ${border}`, borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}>＋ 追加</button>
+                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
               </div>
               <CatButtons catType="expense" />
             </div>
 
-            <div style={sectionStyle}>
+            {/* メモ */}
+            <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)} placeholder="例：ユニクロ、SHEIN注文..." style={inputStyle} />
+              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
+                placeholder="例：ユニクロ、SHEIN注文..." style={inputStyle} />
             </div>
 
             {/* 引き落とし先 */}
-            <div style={sectionStyle}>
-              <label style={labelStyle}>引き落とし先 <span style={{ color: '#c8553d' }}>*必須</span>（支払い時に口座残高を自動更新）</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button onClick={() => setDeferredBillingAssetId('')} style={{
-                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${deferredBillingAssetId === '' ? ink : border}`,
-                  background: deferredBillingAssetId === '' ? ink : surface, color: deferredBillingAssetId === '' ? bg : ink,
-                }}>未設定</button>
-                {assets.filter(a => a.type !== 'credit').map(a => (
-                  <button key={a.id} onClick={() => setDeferredBillingAssetId(a.id)} style={{
-                    padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                    border: `1px solid ${deferredBillingAssetId === a.id ? a.color : border}`,
-                    background: deferredBillingAssetId === a.id ? a.color : surface,
-                    color: deferredBillingAssetId === a.id ? '#fff' : ink,
-                  }}>{a.icon} {a.name}</button>
-                ))}
-              </div>
+            <div style={sectionGap}>
+              <label style={labelStyle}>引き落とし先 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+              <AssetButtons value={deferredBillingAssetId} onChange={setDeferredBillingAssetId} excludeCredit={true} />
             </div>
+
+            <button onClick={handleSubmit} disabled={loading} style={{
+              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
+              color: '#fff', border: 'none', borderRadius: '14px',
+              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+            }}>
+              {done ? '✅ 追加しました！' : loading ? '処理中...' : '追加する'}
+            </button>
           </>
         )}
 
-        {/* 定期タブ */}
+        {/* ── 定期タブ ── */}
         {tab === 'recurring' && (
           <>
-            <div style={{ background: '#fdf9ed', border: '1px solid #f0d080', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#b8860b' }}>
+            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#d4a800' : '#b8860b', lineHeight: '1.6' }}>
               🔁 一度登録すると毎月（または数ヶ月ごと）自動で記録されます
             </div>
 
-            <div style={sectionStyle}>
+            <div style={sectionGap}>
               <label style={labelStyle}>支出名</label>
-              <input type="text" value={recurringName} onChange={e => setRecurringName(e.target.value)} placeholder="例：まつぱな、薬の購入..." style={inputStyle} />
+              <input type="text" value={recurringName} onChange={e => setRecurringName(e.target.value)}
+                placeholder="例：Netflix、家賃..." style={inputStyle} />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionStyle }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
               <div>
                 <label style={labelStyle}>金額</label>
-                <input type="number" value={recurringAmount} onChange={e => setRecurringAmount(e.target.value)} placeholder="0" style={inputStyle} />
+                <input type="number" value={recurringAmount} onChange={e => setRecurringAmount(e.target.value)}
+                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
               </div>
               <div>
                 <label style={labelStyle}>毎月何日</label>
-                <input type="number" value={recurringDay} onChange={e => setRecurringDay(parseInt(e.target.value))} min={1} max={28} style={inputStyle} />
+                <input type="number" value={recurringDay} onChange={e => setRecurringDay(parseInt(e.target.value))}
+                  min={1} max={28} style={inputStyle} />
               </div>
             </div>
 
-            <div style={sectionStyle}>
+            <div style={sectionGap}>
               <label style={labelStyle}>カテゴリ</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {getCats('expense').map(c => (
                   <button key={c.id} onClick={() => setRecurringCategory(c.name)} style={{
-                    padding: '7px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${recurringCategory === c.name ? c.color : '#e8e2da'}`,
+                    padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                    border: `2px solid ${recurringCategory === c.name ? c.color : border}`,
                     background: recurringCategory === c.name ? c.color : surface,
-                    color: recurringCategory === c.name ? '#fff' : '#4a4540',
-                    display: 'flex', alignItems: 'center', gap: '5px',
+                    color: recurringCategory === c.name ? '#fff' : ink,
+                    fontWeight: recurringCategory === c.name ? '600' : '400',
+                    display: 'flex', alignItems: 'center', gap: '6px',
                   }}>
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: recurringCategory === c.name ? '#fff' : c.color, display: 'inline-block', flexShrink: 0 }} />
+                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: recurringCategory === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
                     {c.name}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div style={sectionStyle}>
+            <div style={sectionGap}>
               <label style={labelStyle}>繰り返し間隔</label>
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '8px' }}>
                 {[{ val: 1, label: '毎月' }, { val: 2, label: '2ヶ月' }, { val: 3, label: '3ヶ月' }, { val: 6, label: '半年' }].map(opt => (
                   <button key={opt.val} onClick={() => setRecurringMonths(opt.val)} style={{
-                    flex: 1, padding: '8px 4px', borderRadius: '4px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${recurringMonths === opt.val ? '#b8860b' : '#e8e2da'}`,
-                    background: recurringMonths === opt.val ? '#b8860b' : surface,
-                    color: recurringMonths === opt.val ? '#fff' : '#9a918a',
-                  }}>
-                    {opt.label}
-                  </button>
+                    padding: '10px 4px', borderRadius: '10px', fontSize: '13px', cursor: 'pointer',
+                    border: `2px solid ${recurringMonths === opt.val ? dm ? '#d4a800' : '#b8860b' : border}`,
+                    background: recurringMonths === opt.val ? (dm ? '#d4a800' : '#b8860b') : surface,
+                    color: recurringMonths === opt.val ? '#fff' : muted,
+                    fontWeight: recurringMonths === opt.val ? '700' : '400',
+                  }}>{opt.label}</button>
                 ))}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '12px', color: '#9a918a', ...MONO }}>または直接入力：</span>
-                <input
-                  type="text" inputMode="numeric" value={recurringMonths}
-                  onChange={e => {
-                    const val = e.target.value.replace(/[^0-9]/g, '')
-                    if (val === '') { setRecurringMonths(''); return }
-                    const num = parseInt(val)
-                    if (num >= 1 && num <= 12) setRecurringMonths(num)
-                  }}
-                  onBlur={e => { if (!e.target.value || parseInt(e.target.value) < 1) setRecurringMonths(1) }}
-                  style={{ width: '60px', padding: '6px 8px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: surface, outline: 'none', textAlign: 'center', color: ink }}
-                />
-                <span style={{ fontSize: '12px', color: '#9a918a' }}>ヶ月ごと</span>
-              </div>
             </div>
 
-            <div style={{ background: '#f2f6fd', border: '1px solid #b0c8f0', borderRadius: '4px', padding: '10px 12px', marginBottom: '14px', fontSize: '13px', color: '#1d4e8f' }}>
-              📅 今月から12ヶ月分を自動登録（{recurringMonths === 1 ? '毎月' : `${recurringMonths}ヶ月ごと`}・毎月{recurringDay}日）
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: muted }}>📅 毎月{recurringDay}日 · {recurringMonths === 1 ? '毎月' : `${recurringMonths}ヶ月ごと`}</span>
+              <span style={{ fontSize: '14px', fontWeight: '700', color: dm ? '#d4a800' : '#b8860b' }}>今月から自動登録</span>
             </div>
 
-            <div style={{ marginBottom: '14px' }}>
+            <div style={sectionGap}>
               <label style={labelStyle}>支払い元（任意）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                <button onClick={() => { setRecurringPaymentType(''); setRecurringAssetId(''); setRecurringCardName('') }} style={{
-                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${recurringPaymentType === '' ? ink : border}`,
-                  background: recurringPaymentType === '' ? ink : surface, color: recurringPaymentType === '' ? bg : ink,
-                }}>未設定</button>
-                <button onClick={() => { setRecurringPaymentType('asset'); setRecurringCardName('') }} style={{
-                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${recurringPaymentType === 'asset' ? '#3b82f6' : border}`,
-                  background: recurringPaymentType === 'asset' ? '#3b82f6' : surface, color: recurringPaymentType === 'asset' ? '#fff' : ink,
-                }}>🏦 口座・電子マネー</button>
-                <button onClick={() => { setRecurringPaymentType('credit'); setRecurringAssetId('') }} style={{
-                  padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${recurringPaymentType === 'credit' ? '#c8553d' : border}`,
-                  background: recurringPaymentType === 'credit' ? '#c8553d' : surface, color: recurringPaymentType === 'credit' ? '#fff' : ink,
-                }}>💳 クレカ</button>
+                {[
+                  { key: '', label: '未設定' },
+                  { key: 'asset', label: '🏦 口座' },
+                  { key: 'credit', label: '💳 クレカ' },
+                ].map(opt => (
+                  <button key={opt.key} onClick={() => { setRecurringPaymentType(opt.key); setRecurringAssetId(''); setRecurringCardName('') }} style={{
+                    padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                    border: `2px solid ${recurringPaymentType === opt.key ? accent : border}`,
+                    background: recurringPaymentType === opt.key ? accent : surface,
+                    color: recurringPaymentType === opt.key ? '#fff' : muted,
+                    fontWeight: recurringPaymentType === opt.key ? '600' : '400',
+                  }}>{opt.label}</button>
+                ))}
               </div>
               {recurringPaymentType === 'asset' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {assets.map(a => (
-                    <button key={a.id} onClick={() => setRecurringAssetId(a.id)} style={{
-                      padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                      border: `1px solid ${recurringAssetId === a.id ? a.color : border}`,
-                      background: recurringAssetId === a.id ? a.color : surface,
-                      color: recurringAssetId === a.id ? '#fff' : ink,
-                    }}>{a.icon} {a.name}</button>
-                  ))}
-                </div>
+                <AssetButtons value={recurringAssetId} onChange={setRecurringAssetId} />
               )}
               {recurringPaymentType === 'credit' && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {(creditCards.length > 0 ? creditCards : CARDS.map(c => ({ id: c, name: c, color: '#c8553d' }))).map(c => (
-                    <button key={c.id || c} onClick={() => setRecurringCardName(c.name || c)} style={{
-                      padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                      border: `1px solid ${recurringCardName === (c.name || c) ? (c.color || '#c8553d') : border}`,
-                      background: recurringCardName === (c.name || c) ? (c.color || '#c8553d') : surface,
-                      color: recurringCardName === (c.name || c) ? '#fff' : ink,
-                    }}>💳 {c.name || c}</button>
+                  {creditCards.map(c => (
+                    <button key={c.id} onClick={() => setRecurringCardName(c.name)} style={{
+                      padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                      border: `2px solid ${recurringCardName === c.name ? c.color : border}`,
+                      background: recurringCardName === c.name ? c.color : surface,
+                      color: recurringCardName === c.name ? '#fff' : ink,
+                    }}>💳 {c.name}</button>
                   ))}
                 </div>
               )}
             </div>
 
             <button onClick={handleRecurring} disabled={loading} style={{
-              width: '100%', padding: '14px', background: '#b8860b', color: '#fff',
-              border: 'none', borderRadius: '6px', fontSize: '14px', cursor: 'pointer',
+              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#d4a800' : '#b8860b'),
+              color: '#fff', border: 'none', borderRadius: '14px',
+              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.7 : 1,
             }}>
               {done ? '✅ 登録しました！' : loading ? '登録中...' : '🔁 定期支出を登録する'}
@@ -578,67 +583,72 @@ export default function Add({ session, darkMode, initialDate }) {
           </>
         )}
 
-        {/* 振替タブ */}
+        {/* ── 振替タブ ── */}
         {tab === 'transfer' && (
           <>
-            <div style={{ background: dm ? '#1a2030' : '#f0f7ff', border: '1px solid #3b82f6', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '13px', color: '#3b82f6' }}>
-              🔄 資産間の移動です。總資産は変わりません。
+            <div style={{ background: dm ? '#0d1628' : '#eff6ff', border: `1px solid ${dm ? '#1e3a6e' : '#bfdbfe'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#60a5fa' : '#1d4ed8', lineHeight: '1.6' }}>
+              🔄 資産間の移動です。総資産は変わりません。
             </div>
-            <div style={{ marginBottom: '14px' }}>
+
+            <div style={sectionGap}>
               <label style={labelStyle}>金額</label>
               <input type="number" value={transferAmount} onChange={e => setTransferAmount(e.target.value)}
-                placeholder="0" style={inputStyle} />
+                placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
             </div>
-            <div style={{ marginBottom: '14px' }}>
-              <label style={labelStyle}>振替元</label>
+
+            <div style={sectionGap}>
+              <label style={labelStyle}>振替元（どこから）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {assets.map(a => (
                   <button key={a.id} onClick={() => setTransferFrom(a.id)} style={{
                     padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${transferFrom === a.id ? a.color : border}`,
+                    border: `2px solid ${transferFrom === a.id ? a.color : border}`,
                     background: transferFrom === a.id ? a.color : surface,
                     color: transferFrom === a.id ? '#fff' : ink,
-                  }}>{a.icon} {a.name} <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span></button>
+                    display: 'flex', alignItems: 'center', gap: '5px',
+                  }}>
+                    <span>{a.icon}</span><span>{a.name}</span>
+                    <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
+                  </button>
                 ))}
               </div>
             </div>
-            <div style={{ textAlign: 'center', fontSize: '20px', marginBottom: '14px', color: '#3b82f6' }}>↓</div>
-            <div style={{ marginBottom: '14px' }}>
-              <label style={labelStyle}>振替先</label>
+
+            <div style={{ textAlign: 'center', fontSize: '24px', marginBottom: '18px', color: dm ? '#60a5fa' : '#3b82f6' }}>↓</div>
+
+            <div style={sectionGap}>
+              <label style={labelStyle}>振替先（どこへ）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {assets.filter(a => a.id !== transferFrom).map(a => (
                   <button key={a.id} onClick={() => setTransferTo(a.id)} style={{
                     padding: '8px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${transferTo === a.id ? a.color : border}`,
+                    border: `2px solid ${transferTo === a.id ? a.color : border}`,
                     background: transferTo === a.id ? a.color : surface,
                     color: transferTo === a.id ? '#fff' : ink,
-                  }}>{a.icon} {a.name} <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span></button>
+                    display: 'flex', alignItems: 'center', gap: '5px',
+                  }}>
+                    <span>{a.icon}</span><span>{a.name}</span>
+                    <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
+                  </button>
                 ))}
               </div>
             </div>
-            <div style={{ marginBottom: '14px' }}>
+
+            <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
               <input type="text" value={transferMemo} onChange={e => setTransferMemo(e.target.value)}
                 placeholder="例：貯蓄用に移動" style={inputStyle} />
             </div>
+
             <button onClick={handleTransfer} disabled={loading} style={{
-              width: '100%', padding: '14px', background: '#3b82f6', color: '#fff',
-              border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer',
-              fontWeight: '700', opacity: loading ? 0.7 : 1,
+              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#60a5fa' : '#3b82f6'),
+              color: '#fff', border: 'none', borderRadius: '14px',
+              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.7 : 1,
             }}>
               {done ? '✅ 振替しました！' : loading ? '処理中...' : '🔄 振替する'}
             </button>
           </>
-        )}
-
-        {tab !== 'recurring' && tab !== 'transfer' && (
-          <button onClick={handleSubmit} disabled={loading} style={{
-            width: '100%', padding: '14px', background: '#1c1816', color: '#faf8f5',
-            border: 'none', borderRadius: '6px', fontSize: '14px', cursor: 'pointer',
-            opacity: loading ? 0.7 : 1, marginTop: '4px',
-          }}>
-            {done ? '✅ 追加しました！' : loading ? '処理中...' : '追加する'}
-          </button>
         )}
 
       </div>

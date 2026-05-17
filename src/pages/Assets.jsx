@@ -14,7 +14,6 @@ const ASSET_TYPES = [
 const COLORS = ['#2d6a4f', '#3b82f6', '#f97316', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899']
 const MONO = { fontFamily: 'monospace' }
 
-// created_at を日本時間の「M/d HH:mm」形式に変換
 function fmtJST(created_at) {
   if (!created_at) return ''
   const d = new Date(created_at)
@@ -25,10 +24,19 @@ function fmtJST(created_at) {
   })
 }
 
-// 振替タイプの判定ヘルパー
 const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
-export default function Assets({ session, darkMode }) {
+const PALETTE = {
+  rose:   { a: '#c47880', al: '#fdf0f2' },
+  sky:    { a: '#5a7898', al: '#eef4fa' },
+  green:  { a: '#5a8a78', al: '#eef6f2' },
+  yellow: { a: '#a89a30', al: '#faf8e8' },
+  orchid: { a: '#8878a8', al: '#f4f0f8' },
+  blue:   { a: '#6888a8', al: '#eef4fa' },
+  violet: { a: '#987878', al: '#f8f0f0' },
+}
+
+export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
   const [creditCards, setCreditCards] = useState([])
@@ -43,6 +51,9 @@ export default function Assets({ session, darkMode }) {
   const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true })
 
   const dm = darkMode
+  const P = PALETTE[accentColor] || PALETTE.rose
+  const accent = P.a
+  const accentLight = dm ? P.a + '20' : P.al
   const bg = dm ? '#0d0f14' : '#faf8f5'
   const surface = dm ? '#141720' : '#ffffff'
   const ink = dm ? '#e8eaf0' : '#1c1816'
@@ -68,11 +79,8 @@ export default function Assets({ session, darkMode }) {
   async function handleAdd() {
     if (!form.name) return alert('名前を入力してください')
     await supabase.from('assets').insert({
-      user_id: session.user.id,
-      name: form.name,
-      type: form.type,
-      balance: parseFloat(form.balance) || 0,
-      color: form.color,
+      user_id: session.user.id, name: form.name, type: form.type,
+      balance: parseFloat(form.balance) || 0, color: form.color,
       icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
       include_in_balance: form.include_in_balance !== false,
     })
@@ -84,10 +92,8 @@ export default function Assets({ session, darkMode }) {
   async function handleEdit() {
     if (!form.name) return alert('名前を入力してください')
     await supabase.from('assets').update({
-      name: form.name,
-      type: form.type,
-      balance: parseFloat(form.balance) || 0,
-      color: form.color,
+      name: form.name, type: form.type,
+      balance: parseFloat(form.balance) || 0, color: form.color,
       icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
       include_in_balance: form.include_in_balance !== false,
     }).eq('id', showEdit.id)
@@ -112,6 +118,7 @@ export default function Assets({ session, darkMode }) {
     setCardForm({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' })
     fetchAssets()
   }
+
   async function handleEditCard() {
     if (!cardForm.name) return alert('カード名を入力してください')
     await supabase.from('credit_cards').update({
@@ -122,6 +129,7 @@ export default function Assets({ session, darkMode }) {
     setShowEditCard(null)
     fetchAssets()
   }
+
   async function handleDeleteCard(id) {
     if (!confirm('このクレカを削除しますか？')) return
     await supabase.from('credit_cards').delete().eq('id', id)
@@ -136,23 +144,23 @@ export default function Assets({ session, darkMode }) {
     boxSizing: 'border-box',
   }
 
-  // 取引の表示色を返す（振替はグレー）
   function txColor(t) {
     if (isTransfer(t.type)) return muted
-    return t.type === 'income' ? '#2d6a4f' : '#c8553d'
+    return t.type === 'income' ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
   }
 
-  // 取引の符号・プレフィックスを返す（振替は ⇄）
   function txPrefix(t) {
     if (t.type === 'transfer_in') return '⇄ +'
     if (t.type === 'transfer_out') return '⇄ -'
     return t.type === 'income' ? '+' : '-'
   }
 
-  return (
-    <div style={{ paddingBottom: '80px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+  const recentTx = transactions.filter(t => t.asset_id && t.type !== 'transfer_in')
 
-      {/* モーダル */}
+  return (
+    <div style={{ paddingBottom: '80px', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+
+      {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
@@ -160,17 +168,11 @@ export default function Assets({ session, darkMode }) {
             <div style={{ fontSize: '16px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>
-
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>資産名</label>
-              <input
-                value={form.name}
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                placeholder="例：財布、PayPay、北國銀行"
-                style={inputStyle}
-              />
+              <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                placeholder="例：財布、PayPay、北國銀行" style={inputStyle} />
             </div>
-
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>種類</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -184,18 +186,11 @@ export default function Assets({ session, darkMode }) {
                 ))}
               </div>
             </div>
-
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>残高</label>
-              <input
-                type="number"
-                value={form.balance}
-                onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
-                placeholder="0"
-                style={inputStyle}
-              />
+              <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
+                placeholder="0" style={inputStyle} />
             </div>
-
             <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>手元残高に含める</div>
@@ -203,7 +198,7 @@ export default function Assets({ session, darkMode }) {
               </div>
               <button onClick={() => setForm(f => ({ ...f, include_in_balance: !f.include_in_balance }))} style={{
                 width: '48px', height: '26px', borderRadius: '13px',
-                background: form.include_in_balance ? '#2d6a4f' : border,
+                background: form.include_in_balance ? accent : border,
                 border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,
               }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: form.include_in_balance ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
@@ -220,7 +215,6 @@ export default function Assets({ session, darkMode }) {
                 ))}
               </div>
             </div>
-
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => { setShowAdd(false); setShowEdit(null) }} style={{
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
@@ -234,180 +228,6 @@ export default function Assets({ session, darkMode }) {
           </div>
         </div>
       )}
-
-      {/* ヘッダー */}
-      <div style={{ background: dm ? '#141720' : '#1c1816', color: '#faf8f5', padding: '16px 20px' }}>
-        <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>ASSETS</div>
-        <div style={{ fontSize: '18px', fontWeight: '700' }}>資産管理</div>
-      </div>
-
-      {/* 総資産 + 最近の取引 横並び */}
-      <style>{`
-        .assets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
-        @media (max-width: 500px) { .assets-grid { grid-template-columns: 1fr; } }
-        .assets-recent-tx { font-size: 10px; word-break: break-all; }
-        .assets-recent-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
-        .assets-recent-amount { font-size: 12px; font-weight: bold; font-family: monospace; white-space: nowrap; flex-shrink: 0; }
-      `}</style>
-      <div className="assets-grid" style={{ margin: '16px' }}>
-        {/* 総資産 */}
-        <div style={{ padding: '20px', background: card, borderRadius: '16px', border: `1px solid ${border}`, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '4px' }}>総資産</div>
-            <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#2d6a4f', ...MONO }}>¥{totalBalance.toLocaleString()}</div>
-            <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>{assets.length}件の資産</div>
-          </div>
-          <div style={{ borderTop: `1px solid ${border}`, paddingTop: '12px' }}>
-            <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '8px' }}>今月の収支</div>
-            {(() => {
-              const now = new Date()
-              const monthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`
-              // 振替（transfer_out / transfer_in）を収支から除外
-              const monthTx = transactions.filter(t =>
-                t.asset_id &&
-                t.date?.startsWith(monthKey) &&
-                !isTransfer(t.type)
-              )
-              const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-              const exp = monthTx.filter(t => t.type === 'expense' || t.type === 'credit' || t.type === 'deferred' || t.type === 'saving' || t.type === 'payment').reduce((s, t) => s + t.amount, 0)
-              return (
-                <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '12px', color: muted }}>収入</span>
-                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#2d6a4f', fontFamily: 'monospace' }}>+¥{inc.toLocaleString()}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '12px', color: muted }}>支出</span>
-                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#c8553d', fontFamily: 'monospace' }}>-¥{exp.toLocaleString()}</span>
-                  </div>
-                </>
-              )
-            })()}
-          </div>
-        </div>
-
-        {/* 最近の取引 */}
-        <div style={{ padding: '14px', background: card, borderRadius: '16px', border: `1px solid ${border}`, minWidth: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <div style={{ fontSize: '11px', color: muted, ...MONO }}>最近の取引</div>
-            {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length > 5 && (
-              <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '11px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap' }}>すべて →</button>
-            )}
-          </div>
-          {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').length === 0 ? (
-            <div style={{ color: muted, fontSize: '12px', textAlign: 'center', padding: '8px' }}>まだ記録なし</div>
-          ) : transactions.filter(t => t.asset_id && t.type !== 'transfer_in').slice(0, 5).map(t => {
-            const a = assets.find(x => x.id === t.asset_id)
-            return (
-              <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: `1px solid ${border}`, gap: '6px' }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
-                  <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '1px' }}>
-                    <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                    {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
-                    {isTransfer(t.type) && (
-                      <span style={{ color: '#3b82f6', fontSize: '10px', background: '#e0eeff', borderRadius: '4px', padding: '1px 4px' }}>振替</span>
-                    )}
-                  </div>
-                </div>
-                <div className="assets-recent-amount" style={{ color: txColor(t) }}>
-                  {txPrefix(t)}¥{t.amount.toLocaleString()}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 全履歴モーダル */}
-      {showAllHistory && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowAllHistory(false)} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '480px', maxHeight: '80vh', overflow: 'hidden', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>全取引履歴</div>
-              <button onClick={() => setShowAllHistory(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
-            </div>
-            <div style={{ overflowY: 'auto', padding: '8px 20px' }}>
-              {transactions.filter(t => t.asset_id && t.type !== 'transfer_in').map(t => {
-                const a = assets.find(x => x.id === t.asset_id)
-                return (
-                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
-                    <div>
-                      <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
-                      <div style={{ fontSize: '11px', marginTop: '2px', display: 'flex', gap: '6px' }}>
-                        <span style={{ color: muted, fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                        {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
-                        {isTransfer(t.type) && (
-                          <span style={{ color: '#3b82f6', fontSize: '10px', background: '#e0eeff', borderRadius: '4px', padding: '1px 5px' }}>振替</span>
-                        )}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
-                      {txPrefix(t)}¥{t.amount.toLocaleString()}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-
-      {/* 資産一覧 */}
-      <div style={{ margin: '0 16px' }}>
-        {loading ? (
-          <div style={{ textAlign: 'center', color: muted, padding: '40px', ...MONO }}>読み込み中...</div>
-        ) : assets.length === 0 ? (
-          <div style={{ textAlign: 'center', color: muted, padding: '40px' }}>
-            <div style={{ fontSize: '32px', marginBottom: '8px' }}>💰</div>
-            <div style={{ fontSize: '14px' }}>資産がまだありません</div>
-            <div style={{ fontSize: '12px', marginTop: '4px' }}>下のボタンから追加してね！</div>
-          </div>
-        ) : (
-          assets.map(asset => (
-            <div key={asset.id} style={{
-              background: card, borderRadius: '14px', padding: '16px', marginBottom: '10px',
-              border: `1px solid ${border}`, display: 'flex', alignItems: 'center', gap: '14px',
-            }}>
-              <div style={{
-                width: '44px', height: '44px', borderRadius: '12px',
-                background: asset.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '22px', flexShrink: 0,
-              }}>{asset.icon}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>{asset.name}</div>
-                <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                  {ASSET_TYPES.find(t => t.key === asset.type)?.label}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '18px', fontWeight: 'bold', color: asset.color, ...MONO }}>
-                  ¥{(asset.balance || 0).toLocaleString()}
-                </div>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '4px', justifyContent: 'flex-end' }}>
-                  <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false }); setShowEdit(asset) }}
-                    style={{ fontSize: '12px', color: muted, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>編集</button>
-                  <button onClick={() => handleDelete(asset.id)}
-                    style={{ fontSize: '12px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>削除</button>
-                </div>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* 追加ボタン */}
-      <div style={{ margin: '16px' }}>
-        <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
-          width: '100%', padding: '14px', background: '#2d6a4f', color: '#fff',
-          border: 'none', borderRadius: '12px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer',
-        }}>
-          ＋ 資産を追加する
-        </button>
-      </div>
-
 
       {/* クレカ追加/編集モーダル */}
       {(showAddCard || showEditCard) && (
@@ -435,7 +255,8 @@ export default function Assets({ session, darkMode }) {
                 <button onClick={() => setCardForm(f => ({ ...f, billing_asset_id: '' }))} style={{
                   padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                   border: `1px solid ${cardForm.billing_asset_id === '' ? ink : border}`,
-                  background: cardForm.billing_asset_id === '' ? ink : surface, color: cardForm.billing_asset_id === '' ? bg : ink,
+                  background: cardForm.billing_asset_id === '' ? ink : surface,
+                  color: cardForm.billing_asset_id === '' ? bg : ink,
                 }}>未設定</button>
                 {assets.filter(a => a.type === 'bank' || a.type === 'savings' || a.type === 'debit').map(a => (
                   <button key={a.id} onClick={() => setCardForm(f => ({ ...f, billing_asset_id: a.id }))} style={{
@@ -471,6 +292,215 @@ export default function Assets({ session, darkMode }) {
           </div>
         </div>
       )}
+
+      {/* 全履歴モーダル */}
+      {showAllHistory && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowAllHistory(false)} />
+          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '480px', maxHeight: '80vh', overflow: 'hidden', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>全取引履歴</div>
+              <button onClick={() => setShowAllHistory(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '8px 20px' }}>
+              {recentTx.map(t => {
+                const a = assets.find(x => x.id === t.asset_id)
+                return (
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
+                    <div>
+                      <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
+                      <div style={{ fontSize: '11px', marginTop: '2px', display: 'flex', gap: '6px' }}>
+                        <span style={{ color: muted, fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
+                        {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                        {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, borderRadius: '4px', padding: '1px 5px', fontSize: '10px' }}>振替</span>}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
+                      {txPrefix(t)}¥{t.amount.toLocaleString()}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ヘッダー */}
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>ASSETS</div>
+            <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産管理</div>
+          </div>
+          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
+            background: accent, border: 'none', color: '#fff', cursor: 'pointer',
+            fontSize: '12px', fontWeight: '700', padding: '8px 16px', borderRadius: '20px',
+          }}>＋ 追加</button>
+        </div>
+      </div>
+
+      {/* PC: 2カラム / スマホ: 1カラム */}
+      <style>{`
+        .assets-layout { display: block; padding: 16px; }
+        .assets-right { display: none; }
+        .assets-recent-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .assets-recent-amount { font-size: 13px; font-weight: bold; font-family: monospace; white-space: nowrap; flex-shrink: 0; }
+        @media (min-width: 768px) {
+          .assets-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+          .assets-right { display: block; }
+        }
+      `}</style>
+
+      <div className="assets-layout">
+
+        {/* 左カラム：総資産・収支・資産一覧 */}
+        <div>
+          {/* 総資産カード */}
+          <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '18px', marginBottom: '12px' }}>
+            <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '6px' }}>総資産</div>
+            <div style={{ fontSize: '28px', fontWeight: 'bold', color: accent, ...MONO, marginBottom: '4px' }}>
+              ¥{totalBalance.toLocaleString()}
+            </div>
+            <div style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>{assets.length}件の資産</div>
+            <div style={{ borderTop: `1px solid ${border}`, paddingTop: '14px' }}>
+              <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '8px' }}>今月の収支</div>
+              {(() => {
+                const now = new Date()
+                const mk = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`
+                const monthTx = transactions.filter(t => t.asset_id && t.date?.startsWith(mk) && !isTransfer(t.type))
+                const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+                const exp = monthTx.filter(t => ['expense','credit','deferred','saving','payment'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+                return (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '13px', color: muted }}>収入</span>
+                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#4ade80' : '#16a34a', fontFamily: 'monospace' }}>+¥{inc.toLocaleString()}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '13px', color: muted }}>支出</span>
+                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#f87171' : '#dc2626', fontFamily: 'monospace' }}>-¥{exp.toLocaleString()}</span>
+                    </div>
+                  </>
+                )
+              })()}
+            </div>
+          </div>
+
+          {/* 資産一覧 */}
+          {loading ? (
+            <div style={{ textAlign: 'center', color: muted, padding: '40px', ...MONO }}>読み込み中...</div>
+          ) : assets.length === 0 ? (
+            <div style={{ textAlign: 'center', color: muted, padding: '40px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
+              <div style={{ fontSize: '32px', marginBottom: '8px' }}>💰</div>
+              <div style={{ fontSize: '14px', color: ink }}>資産がまだありません</div>
+            </div>
+          ) : assets.map(asset => (
+            <div key={asset.id} style={{
+              background: card, borderRadius: '14px', padding: '14px 16px', marginBottom: '8px',
+              border: `1px solid ${border}`, display: 'flex', alignItems: 'center', gap: '12px',
+            }}>
+              <div style={{
+                width: '42px', height: '42px', borderRadius: '12px',
+                background: asset.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: '22px', flexShrink: 0,
+              }}>{asset.icon}</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: ink }}>{asset.name}</div>
+                <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
+                  {ASSET_TYPES.find(t => t.key === asset.type)?.label}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '17px', fontWeight: 'bold', color: asset.color, ...MONO }}>
+                  ¥{(asset.balance || 0).toLocaleString()}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '4px', justifyContent: 'flex-end' }}>
+                  <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false }); setShowEdit(asset) }}
+                    style={{ fontSize: '12px', color: muted, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>編集</button>
+                  <button onClick={() => handleDelete(asset.id)}
+                    style={{ fontSize: '12px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>削除</button>
+                </div>
+              </div>
+            </div>
+          ))}
+
+          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
+            width: '100%', padding: '13px', background: 'none', color: accent,
+            border: `1px dashed ${accent}`, borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer', marginTop: '4px',
+          }}>
+            ＋ 資産を追加する
+          </button>
+
+          {/* スマホ用：最近の取引（PCでは右カラムに表示） */}
+          <div className="assets-right" style={{ display: 'none' }}>
+          </div>
+          <div style={{ marginTop: '12px' }} className="sp-recent">
+            <style>{`.sp-recent { display: block; } @media (min-width: 768px) { .sp-recent { display: none; } }`}</style>
+            <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>最近の取引</div>
+                {recentTx.length > 5 && (
+                  <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer' }}>すべて →</button>
+                )}
+              </div>
+              {recentTx.length === 0 ? (
+                <div style={{ color: muted, fontSize: '13px', textAlign: 'center', padding: '16px' }}>まだ記録なし</div>
+              ) : recentTx.slice(0, 5).map(t => {
+                const a = assets.find(x => x.id === t.asset_id)
+                return (
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: `1px solid ${border}`, gap: '8px' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
+                      <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', marginTop: '2px' }}>
+                        <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
+                        {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                        {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
+                      </div>
+                    </div>
+                    <div className="assets-recent-amount" style={{ color: txColor(t) }}>
+                      {txPrefix(t)}¥{t.amount.toLocaleString()}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* 右カラム：最近の取引（PCのみ） */}
+        <div className="assets-right">
+          <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>最近の取引</div>
+              {recentTx.length > 5 && (
+                <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer' }}>すべて →</button>
+              )}
+            </div>
+            {recentTx.length === 0 ? (
+              <div style={{ color: muted, fontSize: '13px', textAlign: 'center', padding: '24px' }}>まだ記録なし</div>
+            ) : recentTx.slice(0, 5).map(t => {
+              const a = assets.find(x => x.id === t.asset_id)
+              return (
+                <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}`, gap: '8px' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
+                    <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
+                      <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
+                      {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                      {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
+                    </div>
+                  </div>
+                  <div className="assets-recent-amount" style={{ color: txColor(t) }}>
+                    {txPrefix(t)}¥{t.amount.toLocaleString()}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+      </div>
     </div>
   )
 }

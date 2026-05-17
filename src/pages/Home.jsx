@@ -464,19 +464,21 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-          <div>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
-            <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>
-              給料日まであと{daysToPayday}日
-              {showCredit && <span style={{ marginLeft: '8px' }}>クレカ支払日まであと{daysToCreditPayday}日</span>}
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
+
+        {/* 年月 + 月ナビ */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
             <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', fontSize: '16px' }}>‹</button>
             <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', fontSize: '16px' }}>›</button>
           </div>
         </div>
+        <div style={{ fontSize: '10px', color: muted, marginBottom: '12px' }}>
+          給料日まであと{daysToPayday}日
+          {showCredit && <span style={{ marginLeft: '8px' }}>クレカ支払日まであと{daysToCreditPayday}日</span>}
+        </div>
+
+        {/* 総資産 + 隠すボタン */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <div>
             <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>総資産</div>
@@ -489,6 +491,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             {hideAmounts ? '👁 表示' : '🙈 隠す'}
           </button>
         </div>
+
+        {/* 収入・支出・貯金 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
           {[
             { label: '収入', val: income, color: dm ? '#4ade80' : '#16a34a' },
@@ -497,10 +501,25 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           ].map(item => (
             <div key={item.label} style={{ background: surface, borderRadius: '10px', padding: '8px 10px', border: `1px solid ${border}` }}>
               <div style={{ fontSize: '9px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: item.color }}>¥{item.val.toLocaleString()}</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: item.color }}>
+                ¥{item.val.toLocaleString()}
+              </div>
             </div>
           ))}
         </div>
+
+        {/* 資産管理へのリンク */}
+        <button onClick={() => navigate('/assets')} style={{
+          width: '100%', padding: '9px', marginBottom: '8px',
+          background: surface, border: `1px solid ${accent}`,
+          borderRadius: '10px', color: accent, fontSize: '12px',
+          fontWeight: '600', cursor: 'pointer', display: 'flex',
+          alignItems: 'center', justifyContent: 'center', gap: '6px',
+        }}>
+          🏦 資産管理を確認する →
+        </button>
+
+        {/* 手元残高＋貯金率バー */}
         <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
             <span style={{ fontSize: '11px', color: muted }}>
@@ -508,7 +527,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <span style={{ fontSize: '9px', color: muted, marginLeft: '4px' }}>（日常口座のみ）</span>
             </span>
             <span style={{ fontSize: '18px', fontWeight: '600', color: effectiveBalance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') }}>
-              {hideAmounts ? '¥ ****' : `¥${effectiveBalance.toLocaleString()}`}
+              ¥{effectiveBalance.toLocaleString()}
             </span>
           </div>
           <div style={{ height: '4px', background: border, borderRadius: '2px', overflow: 'hidden' }}>
@@ -637,11 +656,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 <span style={{ fontSize: '13px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{thisMonthCreditTotal.toLocaleString()}</span>
               </div>
             )}
-
-            {/* アドバイス */}
-            <div style={{ background: advice.bg, border: `1px solid ${advice.border}`, borderLeft: `3px solid ${advice.color}`, borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: advice.color, lineHeight: '1.7' }}>
-              {advice.text}
-            </div>
 
             {/* カテゴリ別支出 */}
             {cats.length > 0 && (

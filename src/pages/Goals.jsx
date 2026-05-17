@@ -69,7 +69,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm }) 
         </div>
       </div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <button onClick={onSave} style={{ flex: 1, padding: '10px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>{saveLabel}</button>
+        <button onClick={onSave} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>{saveLabel}</button>
         <button onClick={onCancel} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>キャンセル</button>
       </div>
     </div>
@@ -90,7 +90,7 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
   }
 
   return (
-    <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '14px 16px', marginBottom: '10px' }}>
+    <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '10px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{goal.label}</div>
@@ -121,8 +121,21 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
   )
 }
 
-export default function Goals({ session, darkMode }) {
+const PALETTE = {
+  rose:   { a: '#c47880', al: '#fdf0f2' },
+  sky:    { a: '#5a7898', al: '#eef4fa' },
+  green:  { a: '#5a8a78', al: '#eef6f2' },
+  yellow: { a: '#a89a30', al: '#faf8e8' },
+  orchid: { a: '#8878a8', al: '#f4f0f8' },
+  blue:   { a: '#6888a8', al: '#eef4fa' },
+  violet: { a: '#987878', al: '#f8f0f0' },
+}
+
+export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const dm = darkMode
+  const P = PALETTE[accentColor] || PALETTE.rose
+  const accent = P.a
+  const accentLight = dm ? P.a + '20' : P.al
   const bg = dm ? '#0d0f14' : '#faf8f5'
   const surface = dm ? '#141720' : '#ffffff'
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
@@ -321,22 +334,23 @@ export default function Goals({ session, darkMode }) {
       `}</style>
 
       {/* ヘッダー */}
-      <div style={{ background: '#1c1816', color: '#faf8f5', padding: '20px 20px 16px' }}>
-        <div style={{ fontSize: '11px', ...MONO, letterSpacing: '0.1em', color: '#888', marginBottom: '4px' }}>GOALS & EVENTS</div>
-        <div style={{ fontSize: '18px', fontWeight: '700', marginBottom: '14px' }}>目標・イベント</div>
-        <div style={{ background: '#2a2725', borderRadius: '8px', padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div>
-            <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '4px' }}>給料日まで</div>
-            <div style={{ fontSize: '22px', fontWeight: '900', ...MONO, color: '#fbbf24' }}>あと{daysToPayday}日</div>
-            <div style={{ fontSize: '10px', color: '#888', marginTop: '2px' }}>毎月{payday}日払い設定</div>
-          </div>
-          <div>
-            <div style={{ fontSize: '9px', ...MONO, color: '#888', marginBottom: '4px' }}>累計貯金</div>
-            <div style={{ fontSize: '18px', fontWeight: '700', ...MONO, color: '#60a5fa' }}>¥{totalSavings.toLocaleString()}</div>
+            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>GOALS & EVENTS</div>
+            <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>目標・イベント</div>
           </div>
         </div>
-        <div style={{ fontSize: '11px', color: '#888', marginTop: '8px', ...MONO }}>
-          プロフィールから変更できます
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div style={{ background: surface, borderRadius: '12px', padding: '12px 14px', border: `1px solid ${border}` }}>
+            <div style={{ fontSize: '9px', color: muted, ...MONO, marginBottom: '4px' }}>給料日まで</div>
+            <div style={{ fontSize: '22px', fontWeight: '700', color: accent }}>あと{daysToPayday}日</div>
+            <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>毎月{payday}日払い設定</div>
+          </div>
+          <div style={{ background: surface, borderRadius: '12px', padding: '12px 14px', border: `1px solid ${border}` }}>
+            <div style={{ fontSize: '9px', color: muted, ...MONO, marginBottom: '4px' }}>累計貯金</div>
+            <div style={{ fontSize: '18px', fontWeight: '700', color: dm ? '#4ade80' : '#16a34a' }}>¥{totalSavings.toLocaleString()}</div>
+          </div>
         </div>
       </div>
 
@@ -345,9 +359,9 @@ export default function Goals({ session, darkMode }) {
         {[{ key: 'goals', label: '貯金目標' }, { key: 'events', label: 'イベント' }, { key: 'budget', label: '予算' }, { key: 'challenge', label: 'チャレンジ' }].map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
             flex: 1, padding: '10px 4px', background: 'none', border: 'none',
-            borderBottom: activeTab === t.key ? `2px solid ${ink}` : '2px solid transparent',
+            borderBottom: activeTab === t.key ? `2px solid ${accent}` : '2px solid transparent',
             fontSize: '11px', cursor: 'pointer',
-            color: activeTab === t.key ? ink : muted,
+            color: activeTab === t.key ? accent : muted,
             fontWeight: activeTab === t.key ? '700' : '400',
           }}>
             {t.label}
@@ -525,7 +539,7 @@ export default function Goals({ session, darkMode }) {
                 onKeyDown={e => e.key === 'Enter' && addChallenge()}
                 placeholder="新しいチャレンジを追加..."
                 style={{ flex: 1, padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }} />
-              <button onClick={addChallenge} style={{ padding: '10px 16px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}>追加</button>
+              <button onClick={addChallenge} style={{ padding: '10px 16px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}>追加</button>
             </div>
             {challenges.filter(c => c.done).length > 0 && (
               <div style={{ marginTop: '16px', textAlign: 'center', padding: '12px', background: dm ? '#0a1a10' : '#f2f9f5', borderRadius: '6px' }}>

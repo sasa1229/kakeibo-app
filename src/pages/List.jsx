@@ -479,8 +479,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           ))}
           <button onClick={() => setShowRecurringList(true)} style={{
             padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
-            border: `1px solid ${border}`, background: surface, color: muted, marginLeft: 'auto',
-          }}>🔄 定期</button>
+            border: `1px solid ${accent}`, background: accentLight, color: accent, marginLeft: 'auto', fontWeight: '600',
+          }}>🔄 定期払い一覧</button>
         </div>
       </div>
 
