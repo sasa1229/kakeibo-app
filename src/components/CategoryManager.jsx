@@ -44,11 +44,12 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
   const muted = dm ? '#8892a4' : '#9a918a'
   const border = dm ? '#252a3a' : '#e8e2da'
   const inputBg = dm ? '#1c2030' : '#faf8f5'
+  const accent = dm ? '#6ee7b7' : '#2d6a4f'  // ← これが抜けていたのが原因
 
   const inputStyle = {
-    width: '100%', padding: '8px 10px', border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '13px', background: inputBg,
-    outline: 'none', color: ink,
+    width: '100%', padding: '11px 13px', border: `1px solid ${border}`,
+    borderRadius: '12px', fontSize: '14px', background: inputBg,
+    outline: 'none', color: ink, boxSizing: 'border-box',
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -149,7 +150,7 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
             <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null) }} style={{
               flex: 1, padding: '10px 4px', background: 'none', border: 'none',
-              borderBottom: activeType === key ? `2px solid ${ink}` : '2px solid transparent',
+              borderBottom: activeType === key ? `2px solid ${accent}` : '2px solid transparent',
               fontSize: '12px', cursor: 'pointer',
               color: activeType === key ? ink : muted,
               fontWeight: activeType === key ? '700' : '400',
@@ -166,7 +167,7 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
           ) : filtered.length === 0 ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
           ) : filtered.map(item => (
-            <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '12px', marginBottom: '8px' }}>
+            <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
               {editId === item.id ? (
                 <div>
                   <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>色を選択</div>
@@ -184,7 +185,7 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button onClick={() => handleEdit(item)} style={{ flex: 1, padding: '8px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>保存</button>
-                    <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '8px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>キャンセル</button>
+                    <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
                   </div>
                 </div>
               ) : (
@@ -207,7 +208,7 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
 
           {/* 新規追加フォーム */}
           {adding && (
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '6px', padding: '12px', marginBottom: '8px' }}>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
               <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '6px' }}>色を選択</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                 {PRESET_COLORS.map(c => (
@@ -223,7 +224,7 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={handleAdd} style={{ flex: 1, padding: '8px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>追加する</button>
-                <button onClick={() => { setAdding(false); setNewName('') }} style={{ flex: 1, padding: '8px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>キャンセル</button>
+                <button onClick={() => { setAdding(false); setNewName('') }} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
               </div>
             </div>
           )}
@@ -232,9 +233,9 @@ export default function CategoryManager({ session, onClose, darkMode, initialTab
         {/* 追加ボタン */}
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
           <button onClick={() => { setAdding(true); setEditId(null) }} style={{
-            width: '100%', padding: '12px', background: surface,
-            border: `1px dashed ${muted}`, borderRadius: '6px',
-            fontSize: '13px', cursor: 'pointer', color: muted,
+            width: '100%', padding: '13px', background: surface,
+            border: `1.5px dashed ${accent}`, borderRadius: '12px',
+            fontSize: '14px', cursor: 'pointer', color: accent, fontWeight: '500',
           }}>
             ＋ {isPaymentTab ? (activeType === 'credit_card' ? 'クレカを追加する' : '後払いサービスを追加する') : 'カテゴリを追加する'}
           </button>

@@ -48,6 +48,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [carryoverEnabled, setCarryoverEnabled] = useState(false)
   const [accentColor, setAccentColor] = useState('rose')
 
+  // ナビスタイルをstateで管理（これが修正のポイント）
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
   const daysSince = createdAt ? (() => {
@@ -200,6 +203,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
   async function handleLogout() { await supabase.auth.signOut() }
 
+  // ナビスタイル変更：stateを更新してReactが再レンダリングするようにする
+  function handleNavStyleChange(key) {
+    localStorage.setItem('navStyle', key)
+    setNavStyle(key)
+    window.dispatchEvent(new Event('navStyleChange'))
+  }
+
   const inputStyle = { width: '100%', height: '44px', padding: '0 14px', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', background: inputBg, outline: 'none', color: ink }
   const numInputStyle = { ...inputStyle, textAlign: 'right', WebkitAppearance: 'none', MozAppearance: 'textfield' }
   const fieldStyle = { display: 'flex', flexDirection: 'column', gap: '6px' }
@@ -224,8 +234,16 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     </div>
   )
 
+  // 左バー時はpaddingBottomではなくpaddingLeftを追加
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{
+      paddingBottom: isSideNav ? '20px' : '70px',
+      paddingLeft: isSideNav ? '70px' : '0',
+      maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh',
+      boxSizing: 'border-box',
+    }}>
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
@@ -440,18 +458,35 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </div>
                 <Toggle value={darkMode} onChange={toggleDarkMode} />
               </div>
+              {/* ナビゲーション切替：stateで管理するので即時反映される */}
               <div style={{ padding: '13px 16px' }} className="nav-style-setting">
                 <style>{`.nav-style-setting { display: block; } @media (min-width: 768px) { .nav-style-setting { display: none !important; } }`}</style>
                 <div style={{ fontSize: '14px', color: ink, marginBottom: '8px' }}>ナビゲーション（スマホ）</div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {[{ key: 'bottom', label: '⬇️ 下バー' }, { key: 'side', label: '◀️ 左バー' }].map(opt => {
-                    const current = localStorage.getItem('navStyle') || 'bottom'
-                    const active = current === opt.key
+                    const active = navStyle === opt.key
                     return (
-                      <button key={opt.key} onClick={() => { localStorage.setItem('navStyle', opt.key); window.dispatchEvent(new Event('navStyleChange')) }} style={{ flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', border: `1px solid ${active ? accent : border}`, background: active ? accent : surface, color: active ? '#fff' : muted, fontWeight: active ? '700' : '400' }}>{opt.label}</button>
+                      <button
+                        key={opt.key}
+                        onClick={() => handleNavStyleChange(opt.key)}
+                        style={{
+                          flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px', cursor: 'pointer',
+                          border: `1px solid ${active ? accent : border}`,
+                          background: active ? accent : surface,
+                          color: active ? '#fff' : muted,
+                          fontWeight: active ? '700' : '400',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
                     )
                   })}
                 </div>
+                {navStyle === 'side' && (
+                  <div style={{ marginTop: '8px', fontSize: '11px', color: muted, background: surface2, borderRadius: '8px', padding: '6px 10px' }}>
+                    💡 左端をスワイプ、またはメニューボタンで開きます
+                  </div>
+                )}
               </div>
             </div>
 
