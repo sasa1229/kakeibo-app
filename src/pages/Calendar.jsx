@@ -22,6 +22,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [categories, setCategories] = useState([])
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -36,6 +37,11 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const monthKey = format(currentDate, 'yyyy-MM')
 
   useEffect(() => { fetchData() }, [currentDate])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -95,8 +101,10 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const selectedKey = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null
   const selectedItems = selectedKey ? (dayMap[selectedKey]?.items || []) : []
 
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>

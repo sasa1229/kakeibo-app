@@ -162,8 +162,14 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [newEvent, setNewEvent] = useState({ label: '', target_amount: '', color: '#f97316', keyword: '', due_date: '', is_event: true, priority: 99 })
   const [editGoalId, setEditGoalId] = useState(null)
   const [editGoalData, setEditGoalData] = useState(null)
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchAll() {
     setLoading(true)
@@ -324,9 +330,10 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
   const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, fontSize: '11px', ...MONO, color: muted, letterSpacing: '0.1em' }
   const inputStyle = { width: '100%', padding: '8px 10px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }
+  const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
       <style>{`
         @media (min-width: 768px) {
           .goals-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }

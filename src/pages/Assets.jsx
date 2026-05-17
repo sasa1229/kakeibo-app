@@ -49,6 +49,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [showAdd, setShowAdd] = useState(false)
   const [showEdit, setShowEdit] = useState(null)
   const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true })
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -62,6 +63,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const card = dm ? '#1a1f2e' : '#ffffff'
 
   useEffect(() => { fetchAssets() }, [])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchAssets() {
     setLoading(true)
@@ -157,8 +163,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   const recentTx = transactions.filter(t => t.asset_id && t.type !== 'transfer_in')
 
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (

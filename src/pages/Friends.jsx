@@ -33,6 +33,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const [comments, setComments] = useState([])
   const [newComment, setNewComment] = useState('')
   const [sendingComment, setSendingComment] = useState(false)
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showCloseRequest, setShowCloseRequest] = useState(false)
   const commentEndRef = useRef(null)
@@ -58,6 +59,11 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const userId = session.user.id
 
   useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
   useEffect(() => {
     // コメント送信後だけスクロール（フラグで管理）
     if (shouldScrollComment && commentEndRef.current) {
@@ -248,12 +254,13 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
 
   const sectionStyle = { background: surface, borderRadius: '8px', border: `1px solid ${border}`, marginBottom: '12px', overflow: 'hidden' }
   const sectionHeaderStyle = { fontSize: '10px', fontFamily: 'monospace', color: muted, letterSpacing: '0.1em', padding: '12px 16px 8px' }
+  const isSideNav = navStyle === 'side'
 
   if (selectedFriend) {
     const f = selectedFriend
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'instant' })
     return (
-      <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+      <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
         <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '14px 20px' }}>
           <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false); setShowAllFriendTx(false) }} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', marginBottom: '10px', padding: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>← 戻る</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -452,7 +459,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const normalFriends = friends.filter(f => !f.isClose)
 
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
         <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>FRIENDS</div>
         <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>フレンド</div>

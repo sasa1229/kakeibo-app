@@ -23,6 +23,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [aiResult, setAiResult] = useState('')
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [activeTab, setActiveTab] = useState('category')
 
   const dm = darkMode
@@ -39,6 +40,11 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
 
   useEffect(() => { fetchData() }, [currentDate])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -119,8 +125,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
     { key: 'ai',       label: 'AI分析' },
   ]
 
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>

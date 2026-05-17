@@ -10,16 +10,23 @@ const navItems = [
   { path: '/profile',  label: '設定',    icon: 'ti-settings' },
 ]
 
+const PALETTE = {
+  rose:   '#c47880', sky: '#5a7898', green: '#5a8a78',
+  yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
+}
+
 export default function BottomNav({ darkMode, accentColor = 'rose' }) {
   const location = useLocation()
   const navigate = useNavigate()
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
-  const PALETTE = {
-    rose:   '#c47880', sky: '#5a7898', green: '#5a8a78',
-    yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
-  }
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
+
   const accent = PALETTE[accentColor] || PALETTE.rose
-
   const bg = darkMode ? '#141720' : '#ffffff'
   const border = darkMode ? '#252a3a' : '#e8e2da'
   const activeColor = accent
@@ -33,6 +40,76 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
     navigate(path)
   }
 
+  // ========== 左バー ==========
+  if (navStyle === 'side') {
+    return (
+      <>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+        <style>{`
+          @media (min-width: 768px) { .mobile-sidenav { display: none !important; } }
+          .side-btn-item { transition: background 0.15s, color 0.15s; }
+          .side-btn-item:active { transform: scale(0.93); }
+        `}</style>
+        <div className="mobile-sidenav" style={{
+          position: 'fixed', top: 0, left: 0, bottom: 0,
+          width: '62px',
+          background: bg, borderRight: '0.5px solid ' + border,
+          zIndex: 100,
+          display: 'flex', flexDirection: 'column', alignItems: 'center',
+          paddingTop: 'env(safe-area-inset-top, 12px)',
+          paddingBottom: 'env(safe-area-inset-bottom, 12px)',
+        }}>
+          {navItems.map(item => {
+            const active = location.pathname === item.path
+            if (item.isAdd) {
+              return (
+                <button
+                  key={item.path}
+                  onClick={() => handleNav(item.path)}
+                  className="side-btn-item"
+                  style={{
+                    width: '62px', height: '62px',
+                    background: 'none', border: 'none', cursor: 'pointer',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                  }}
+                >
+                  <div style={{
+                    width: '40px', height: '40px', borderRadius: '50%',
+                    background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    boxShadow: '0 2px 8px ' + accent + '55',
+                    border: '2.5px solid ' + bg,
+                  }}>
+                    <i className={'ti ' + item.icon} style={{ fontSize: '20px', color: '#fff' }} aria-hidden="true" />
+                  </div>
+                  <span style={{ fontSize: '8px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.03em' }}>{item.label}</span>
+                </button>
+              )
+            }
+            return (
+              <button
+                key={item.path}
+                onClick={() => handleNav(item.path)}
+                className="side-btn-item"
+                style={{
+                  width: '62px', height: '62px',
+                  background: active ? accent + '18' : 'none',
+                  border: 'none', cursor: 'pointer',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                  color: active ? activeColor : inactiveColor,
+                  borderLeft: active ? '2.5px solid ' + accent : '2.5px solid transparent',
+                }}
+              >
+                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} aria-hidden="true" />
+                <span style={{ fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.03em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </>
+    )
+  }
+
+  // ========== 下バー（デフォルト）==========
   return (
     <>
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
@@ -44,7 +121,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
       <div className="mobile-bottomnav" style={{
         position: 'fixed', bottom: 0, left: 0, right: 0,
         height: 'calc(62px + env(safe-area-inset-bottom, 0px))',
-        background: bg, borderTop: `0.5px solid ${border}`,
+        background: bg, borderTop: '0.5px solid ' + border,
         zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
       }}>
         <nav style={{ display: 'flex', width: '100%', maxWidth: '480px', height: '62px', alignItems: 'center' }}>
@@ -59,10 +136,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                   <div style={{
                     width: '46px', height: '46px', borderRadius: '50%',
                     background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    marginTop: '-18px', border: `3px solid ${bg}`,
-                    boxShadow: `0 2px 8px ${accent}55`,
+                    marginTop: '-18px', border: '3px solid ' + bg,
+                    boxShadow: '0 2px 8px ' + accent + '55',
                   }}>
-                    <i className={`ti ${item.icon}`} style={{ fontSize: '22px', color: '#fff' }} aria-hidden="true" />
+                    <i className={'ti ' + item.icon} style={{ fontSize: '22px', color: '#fff' }} aria-hidden="true" />
                   </div>
                   <span style={{ fontSize: '9px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.04em' }}>{item.label}</span>
                 </button>
@@ -73,9 +150,9 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 flex: 1, height: '62px', background: 'none', border: 'none', cursor: 'pointer',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
                 color: active ? activeColor : inactiveColor,
-                borderTop: active ? `2px solid ${accent}` : '2px solid transparent',
+                borderTop: active ? '2px solid ' + accent : '2px solid transparent',
               }}>
-                <i className={`ti ${item.icon}`} style={{ fontSize: '20px' }} aria-hidden="true" />
+                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} aria-hidden="true" />
                 <span style={{ fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.04em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )

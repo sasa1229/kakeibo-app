@@ -43,6 +43,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [quickLoading, setQuickLoading] = useState(false)
   const [quickDone, setQuickDone] = useState(false)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null) // {memo, date} 未設定アラート用
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   const PALETTE = {
     rose:   { a: '#c47880', al: '#fdf0f2', at: '#5a2830' },
@@ -67,6 +68,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const nextMonthKey = format(addMonths(currentDate, 1), 'yyyy-MM')
 
   useEffect(() => { fetchData() }, [currentDate])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -268,8 +274,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     setQuickLoading(false)
   }
 
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 引き落とし先未設定カスタムモーダル */}
       {paymentAlertModal && (

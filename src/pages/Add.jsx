@@ -38,6 +38,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState('')
   const [cardName, setCardName] = useState('')
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
   const [recurringName, setRecurringName] = useState('')
@@ -74,6 +75,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const inputBg = dm ? '#1c2030' : '#faf8f5'
 
   useEffect(() => { fetchCategories(); fetchAssets() }, [])
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   async function fetchCategories() {
     const { data } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
@@ -286,9 +292,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     return creditCards
   })()
 
+  const isSideNav = navStyle === 'side'
+
   return (
     <div style={{
-      paddingBottom: '80px', maxWidth: '700px', margin: '0 auto',
+      paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '70px' : '0',
+      maxWidth: '700px', margin: '0 auto',
       background: bg, color: ink, minHeight: '100vh',
       boxSizing: 'border-box', overflowX: 'hidden',
     }}>
