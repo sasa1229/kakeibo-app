@@ -124,7 +124,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         return true
       })
       const dismissedKey = `recurringDismissedIds_${todayMonthKey}`
-      const dismissedIds = JSON.parse(sessionStorage.getItem(dismissedKey) || '[]')
+      const dismissedIds = JSON.parse(localStorage.getItem(dismissedKey) || '[]')
       // 「閉じる」で dismiss したIDを除いた未処理のものだけ表示
       const stillDue = due.filter(s => !dismissedIds.includes(s.id))
       if (stillDue.length > 0) {
@@ -362,9 +362,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               // 今表示中のIDだけ dismiss として保存（新規登録分は除外される）
               const todayMk = format(new Date(), 'yyyy-MM')
               const dismissedKey = `recurringDismissedIds_${todayMk}`
-              const existing = JSON.parse(sessionStorage.getItem(dismissedKey) || '[]')
+              const existing = JSON.parse(localStorage.getItem(dismissedKey) || '[]')
               const merged = [...new Set([...existing, ...pendingRecurring.map(s => s.id)])]
-              sessionStorage.setItem(dismissedKey, JSON.stringify(merged))
+              localStorage.setItem(dismissedKey, JSON.stringify(merged))
               setShowRecurringModal(false)
             }}
               style={{ width: '100%', padding: '12px', background: 'transparent', color: muted, border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', cursor: 'pointer' }}>

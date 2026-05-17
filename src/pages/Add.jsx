@@ -16,7 +16,13 @@ const TABS = [
 export default function Add({ session, darkMode, initialDate }) {
   const navigate = useNavigate()
   // initialDate (例: '2025-03') が渡されていればその月の日付を基準にする、なければ今日
-  const baseDate = initialDate ? new Date(initialDate + '-02') : new Date()
+  // initialDateがyyyy-MM形式の場合は今日の日付を使う、yyyy-MM-dd形式ならそのまま使う
+  const baseDate = (() => {
+    if (!initialDate) return new Date()
+    if (initialDate.length === 10) return new Date(initialDate) // yyyy-MM-dd
+    // yyyy-MM形式の場合は今日の日付を使う（'-02'になるバグを防ぐ）
+    return new Date()
+  })()
   const [tab, setTab] = useState('normal')
   const [type, setType] = useState('income')
   const [amount, setAmount] = useState('')
@@ -158,12 +164,12 @@ export default function Add({ session, darkMode, initialDate }) {
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
 
-    // 資産残高を更新
+    // 資産残高を更新（Supabaseから最新残高を直接取得して更新）
     if (selectedAssetId) {
-      const asset = assets.find(a => a.id === selectedAssetId)
-      if (asset) {
+      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', selectedAssetId).single()
+      if (latestAsset) {
         const amt = parseInt(amount)
-        let newBalance = asset.balance
+        let newBalance = latestAsset.balance
         if (payload.type === 'income') newBalance += amt
         else if (payload.type === 'expense') newBalance -= amt
         else if (payload.type === 'saving') newBalance -= amt
