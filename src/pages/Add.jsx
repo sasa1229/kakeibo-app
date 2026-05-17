@@ -165,6 +165,7 @@ export default function Add({ session, darkMode, initialDate }) {
         const amt = parseInt(amount)
         let newBalance = asset.balance
         if (payload.type === 'income') newBalance += amt
+        else if (payload.type === 'expense') newBalance -= amt
         else if (payload.type === 'saving') newBalance -= amt
         // credit/deferredは支払い時に残高を変えるのでここでは変えない
         await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
