@@ -166,7 +166,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '70px' : '0', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (

@@ -10,6 +10,17 @@ const navItems = [
   { path: '/profile',  label: '設定',    icon: 'ti-settings' },
 ]
 
+// 左バー専用（Friendsを追加）
+const sideNavItems = [
+  { path: '/',         label: 'ホーム',  icon: 'ti-home' },
+  { path: '/list',     label: '明細',    icon: 'ti-list' },
+  { path: '/add',      label: '追加',    icon: 'ti-plus', isAdd: true },
+  { path: '/goals',    label: '目標',    icon: 'ti-target' },
+  { path: '/assets',   label: '資産',    icon: 'ti-building-bank' },
+  { path: '/friends',  label: '友達',    icon: 'ti-users' },
+  { path: '/profile',  label: '設定',    icon: 'ti-settings' },
+]
+
 const PALETTE = {
   rose:   '#c47880', sky: '#5a7898', green: '#5a8a78',
   yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
@@ -56,10 +67,11 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
           background: bg, borderRight: '0.5px solid ' + border,
           zIndex: 100,
           display: 'flex', flexDirection: 'column', alignItems: 'center',
-          paddingTop: 'env(safe-area-inset-top, 12px)',
-          paddingBottom: 'env(safe-area-inset-bottom, 12px)',
+          justifyContent: 'center',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}>
-          {navItems.map(item => {
+          {sideNavItems.map(item => {
             const active = location.pathname === item.path
             if (item.isAdd) {
               return (
@@ -68,18 +80,18 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                   onClick={() => handleNav(item.path)}
                   className="side-btn-item"
                   style={{
-                    width: '62px', height: '62px',
+                    width: '62px', height: '56px',
                     background: 'none', border: 'none', cursor: 'pointer',
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
                   }}
                 >
                   <div style={{
-                    width: '40px', height: '40px', borderRadius: '50%',
+                    width: '38px', height: '38px', borderRadius: '50%',
                     background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     boxShadow: '0 2px 8px ' + accent + '55',
                     border: '2.5px solid ' + bg,
                   }}>
-                    <i className={'ti ' + item.icon} style={{ fontSize: '20px', color: '#fff' }} aria-hidden="true" />
+                    <i className={'ti ' + item.icon} style={{ fontSize: '19px', color: '#fff' }} aria-hidden="true" />
                   </div>
                   <span style={{ fontSize: '8px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.03em' }}>{item.label}</span>
                 </button>
@@ -91,7 +103,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 onClick={() => handleNav(item.path)}
                 className="side-btn-item"
                 style={{
-                  width: '62px', height: '62px',
+                  width: '62px', height: '56px',
                   background: active ? accent + '18' : 'none',
                   border: 'none', cursor: 'pointer',
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',

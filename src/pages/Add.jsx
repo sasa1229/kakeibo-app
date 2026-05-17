@@ -44,8 +44,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [recurringName, setRecurringName] = useState('')
   const [recurringAmount, setRecurringAmount] = useState('')
   const [recurringCategory, setRecurringCategory] = useState('')
-  const [recurringMonths, setRecurringMonths] = useState(1)
-  const [recurringMonthsCustom, setRecurringMonthsCustom] = useState('')  // 自由入力用
+  const [recurringMonths, setRecurringMonths] = useState('custom')
+  const [recurringMonthsCustom, setRecurringMonthsCustom] = useState('1')
   const [recurringDay, setRecurringDay] = useState(1)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
@@ -296,9 +296,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   return (
     <div style={{
-      paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '70px' : '0',
+      paddingLeft: isSideNav ? '62px' : '0',
+      background: bg, minHeight: '100vh',
+      boxSizing: 'border-box',
+    }}>
+    <div style={{
+      paddingBottom: isSideNav ? '20px' : '80px',
       maxWidth: '700px', margin: '0 auto',
-      background: bg, color: ink, minHeight: '100vh',
+      color: ink, minHeight: '100vh',
       boxSizing: 'border-box', overflowX: 'hidden',
     }}>
 
@@ -552,42 +557,42 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               </div>
             </div>
 
-            {/* ── 繰り返し間隔（プリセット＋自由入力） ── */}
+            {/* ── 繰り返し間隔（プリセット＋直接入力） ── */}
             <div style={sectionGap}>
               <label style={labelStyle}>繰り返し間隔</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+              {/* 直接入力欄（常時表示） */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <input
+                  type="number"
+                  value={actualRecurringMonths}
+                  onChange={e => {
+                    const v = Math.max(1, Math.min(24, parseInt(e.target.value) || 1))
+                    setRecurringMonths('custom')
+                    setRecurringMonthsCustom(String(v))
+                  }}
+                  min={1}
+                  max={24}
+                  style={{ ...inputStyle, maxWidth: '80px', textAlign: 'center', fontSize: '18px', fontWeight: '700', fontFamily: 'monospace' }}
+                />
+                <span style={{ fontSize: '14px', color: muted }}>ヶ月ごと</span>
+              </div>
+              {/* プリセットショートカット */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '6px' }}>
                 {[
                   { val: 1, label: '毎月' },
                   { val: 2, label: '2ヶ月' },
                   { val: 3, label: '3ヶ月' },
                   { val: 6, label: '半年' },
-                  { val: 'custom', label: 'その他' },
                 ].map(opt => (
-                  <button key={opt.val} onClick={() => setRecurringMonths(opt.val)} style={{
-                    padding: '10px 2px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer',
-                    border: `2px solid ${recurringMonths === opt.val ? dm ? '#d4a800' : '#b8860b' : border}`,
-                    background: recurringMonths === opt.val ? (dm ? '#d4a800' : '#b8860b') : surface,
-                    color: recurringMonths === opt.val ? '#fff' : muted,
-                    fontWeight: recurringMonths === opt.val ? '700' : '400',
+                  <button key={opt.val} onClick={() => { setRecurringMonths('custom'); setRecurringMonthsCustom(String(opt.val)) }} style={{
+                    padding: '8px 2px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer',
+                    border: `2px solid ${actualRecurringMonths === opt.val ? dm ? '#d4a800' : '#b8860b' : border}`,
+                    background: actualRecurringMonths === opt.val ? (dm ? '#d4a800' : '#b8860b') : surface,
+                    color: actualRecurringMonths === opt.val ? '#fff' : muted,
+                    fontWeight: actualRecurringMonths === opt.val ? '700' : '400',
                   }}>{opt.label}</button>
                 ))}
               </div>
-              {/* カスタム入力欄 */}
-              {recurringMonths === 'custom' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input
-                    type="number"
-                    value={recurringMonthsCustom}
-                    onChange={e => setRecurringMonthsCustom(e.target.value)}
-                    placeholder="例：4"
-                    min={1}
-                    max={24}
-                    style={{ ...inputStyle, maxWidth: '100px' }}
-                    autoFocus
-                  />
-                  <span style={{ fontSize: '14px', color: muted }}>ヶ月ごと</span>
-                </div>
-              )}
             </div>
 
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -716,6 +721,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         )}
 
       </div>
+    </div>
     </div>
   )
 }
