@@ -10,7 +10,7 @@ const PRESET_COLORS = [
   '#1d4e8f','#8b5cf6','#c2185b','#5e35b1',
 ]
 
-function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm }) {
+function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, accent = '#c47880' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const inputBg = dm ? '#1c2030' : '#faf8f5'
   const ink = dm ? '#e8eaf0' : '#1c1816'
@@ -76,7 +76,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm }) 
   )
 }
 
-function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, dm }) {
+function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, dm, accent = '#c47880' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const ink = dm ? '#e8eaf0' : '#1c1816'
   const muted = dm ? '#8892a4' : '#9a918a'
@@ -84,7 +84,7 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
 
   if (isEditing) {
     return (
-      <GoalForm data={editData} onChange={onEditChange} onSave={onEditSave}
+      <GoalForm data={editData} onChange={onEditChange} onSave={onEditSave} accent={accent}
         onCancel={onEditCancel} saveLabel="保存する" isEvent={goal.is_event} dm={dm} />
     )
   }
@@ -392,7 +392,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                   const pct = Math.min(100, Math.round(current / goal.target_amount * 100))
                   const days = getDaysUntil(goal.due_date)
                   return (
-                    <GoalCard key={goal.id} goal={goal} current={current} pct={pct} days={days}
+                    <GoalCard accent={accent} key={goal.id} goal={goal} current={current} pct={pct} days={days}
                       isEditing={editGoalId === goal.id} editData={editGoalData}
                       onEditChange={handleEditGoalChange} onEditSave={handleEditGoalSave}
                       onEditStart={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority }) }}
@@ -401,7 +401,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                   )
                 })}
                 {showAddGoal ? (
-                  <GoalForm data={newGoal} onChange={handleNewGoalChange} onSave={() => handleAddGoal(newGoal, false)}
+                  <GoalForm data={newGoal} onChange={handleNewGoalChange} onSave={() => handleAddGoal(newGoal, false)} accent={accent}
                     onCancel={() => setShowAddGoal(false)} saveLabel="目標を追加する" isEvent={false} dm={dm} />
                 ) : (
                   <button onClick={() => setShowAddGoal(true)} style={{ width: '100%', padding: '12px', background: surface, border: `1px dashed ${muted}`, borderRadius: '6px', fontSize: '13px', cursor: 'pointer', color: muted }}>
@@ -426,7 +426,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                   const pct = Math.min(100, Math.round(current / goal.target_amount * 100))
                   const days = getDaysUntil(goal.due_date)
                   return (
-                    <GoalCard key={goal.id} goal={goal} current={current} pct={pct} days={days}
+                    <GoalCard accent={accent} key={goal.id} goal={goal} current={current} pct={pct} days={days}
                       isEditing={editGoalId === goal.id} editData={editGoalData}
                       onEditChange={handleEditGoalChange} onEditSave={handleEditGoalSave}
                       onEditStart={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority }) }}
@@ -435,7 +435,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                   )
                 })}
                 {showAddEvent ? (
-                  <GoalForm data={newEvent} onChange={handleNewEventChange} onSave={() => handleAddGoal(newEvent, true)}
+                  <GoalForm data={newEvent} onChange={handleNewEventChange} onSave={() => handleAddGoal(newEvent, true)} accent={accent}
                     onCancel={() => setShowAddEvent(false)} saveLabel="イベントを追加する" isEvent={true} dm={dm} />
                 ) : (
                   <button onClick={() => setShowAddEvent(true)} style={{ width: '100%', padding: '12px', background: surface, border: `1px dashed ${muted}`, borderRadius: '6px', fontSize: '13px', cursor: 'pointer', color: muted }}>
