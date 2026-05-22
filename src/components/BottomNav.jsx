@@ -1,32 +1,33 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 
+// 下バー：フレンド追加・追加が真ん中（7タブ）
 const navItems = [
-  { path: '/',         label: 'ホーム',  icon: 'ti-home' },
-  { path: '/list',     label: '明細',    icon: 'ti-list' },
-  { path: '/add',      label: '追加',    icon: 'ti-plus', isAdd: true },
-  { path: '/goals',    label: '目標',    icon: 'ti-target' },
-  { path: '/assets',   label: '資産',    icon: 'ti-building-bank' },
-  { path: '/profile',  label: '設定',    icon: 'ti-settings' },
+  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
+  { path: '/list',     label: '明細',     icon: 'ti-list' },
+  { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
+  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
+  { path: '/goals',    label: '目標',     icon: 'ti-target' },
+  { path: '/assets',   label: '資産',     icon: 'ti-building-bank' },
+  { path: '/profile',  label: '設定',     icon: 'ti-settings' },
 ]
 
-// 左バー専用（Friendsを追加）
 const sideNavItems = [
-  { path: '/',         label: 'ホーム',  icon: 'ti-home' },
-  { path: '/list',     label: '明細',    icon: 'ti-list' },
-  { path: '/add',      label: '追加',    icon: 'ti-plus', isAdd: true },
-  { path: '/goals',    label: '目標',    icon: 'ti-target' },
-  { path: '/assets',   label: '資産',    icon: 'ti-building-bank' },
-  { path: '/friends',  label: '友達',    icon: 'ti-users' },
-  { path: '/profile',  label: '設定',    icon: 'ti-settings' },
+  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
+  { path: '/list',     label: '明細',     icon: 'ti-list' },
+  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
+  { path: '/goals',    label: '目標',     icon: 'ti-target' },
+  { path: '/assets',   label: '資産',     icon: 'ti-building-bank' },
+  { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
+  { path: '/profile',  label: '設定',     icon: 'ti-settings' },
 ]
 
 const PALETTE = {
-  rose:   '#c47880', sky: '#5a7898', green: '#5a8a78',
+  rose: '#c47880', sky: '#5a7898', green: '#5a8a78',
   yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
 }
 
-export default function BottomNav({ darkMode, accentColor = 'rose' }) {
+export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount = 0 }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -51,6 +52,17 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
     navigate(path)
   }
 
+  // バッジコンポーネント
+  const Badge = () => unreadCount > 0 ? (
+    <div style={{
+      position: 'absolute', top: '4px', right: '50%', transform: 'translateX(10px)',
+      minWidth: '16px', height: '16px', borderRadius: '8px',
+      background: '#ef4444', border: `2px solid ${bg}`,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: '9px', color: '#fff', fontWeight: '700',
+    }}>{unreadCount > 9 ? '9+' : unreadCount}</div>
+  ) : null
+
   // ========== 左バー ==========
   if (navStyle === 'side') {
     return (
@@ -62,57 +74,41 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
           .side-btn-item:active { transform: scale(0.93); }
         `}</style>
         <div className="mobile-sidenav" style={{
-          position: 'fixed', top: 0, left: 0, bottom: 0,
-          width: '62px',
+          position: 'fixed', top: 0, left: 0, bottom: 0, width: '62px',
           background: bg, borderRight: '0.5px solid ' + border,
-          zIndex: 100,
-          display: 'flex', flexDirection: 'column', alignItems: 'center',
+          zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center',
           justifyContent: 'center',
           paddingTop: 'env(safe-area-inset-top, 0px)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}>
           {sideNavItems.map(item => {
             const active = location.pathname === item.path
+            const isFriends = item.path === '/friends'
             if (item.isAdd) {
               return (
-                <button
-                  key={item.path}
-                  onClick={() => handleNav(item.path)}
-                  className="side-btn-item"
-                  style={{
-                    width: '62px', height: '56px',
-                    background: 'none', border: 'none', cursor: 'pointer',
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
-                  }}
-                >
-                  <div style={{
-                    width: '38px', height: '38px', borderRadius: '50%',
-                    background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: '0 2px 8px ' + accent + '55',
-                    border: '2.5px solid ' + bg,
-                  }}>
-                    <i className={'ti ' + item.icon} style={{ fontSize: '19px', color: '#fff' }} aria-hidden="true" />
+                <button key={item.path} onClick={() => handleNav(item.path)} className="side-btn-item" style={{
+                  width: '62px', height: '56px', background: 'none', border: 'none', cursor: 'pointer',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                }}>
+                  <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px ' + accent + '55', border: '2.5px solid ' + bg }}>
+                    <i className={'ti ' + item.icon} style={{ fontSize: '19px', color: '#fff' }} />
                   </div>
-                  <span style={{ fontSize: '8px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.03em' }}>{item.label}</span>
+                  <span style={{ fontSize: '8px', color: active ? accent : inactiveColor, fontFamily: 'monospace' }}>{item.label}</span>
                 </button>
               )
             }
             return (
-              <button
-                key={item.path}
-                onClick={() => handleNav(item.path)}
-                className="side-btn-item"
-                style={{
-                  width: '62px', height: '56px',
-                  background: active ? accent + '18' : 'none',
-                  border: 'none', cursor: 'pointer',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
-                  color: active ? activeColor : inactiveColor,
-                  borderLeft: active ? '2.5px solid ' + accent : '2.5px solid transparent',
-                }}
-              >
-                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} aria-hidden="true" />
-                <span style={{ fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.03em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+              <button key={item.path} onClick={() => handleNav(item.path)} className="side-btn-item" style={{
+                width: '62px', height: '56px', background: active ? accent + '18' : 'none',
+                border: 'none', cursor: 'pointer',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                color: active ? activeColor : inactiveColor,
+                borderLeft: active ? '2.5px solid ' + accent : '2.5px solid transparent',
+                position: 'relative',
+              }}>
+                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} />
+                {isFriends && <Badge />}
+                <span style={{ fontSize: '8px', fontFamily: 'monospace', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}
@@ -121,7 +117,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
     )
   }
 
-  // ========== 下バー（デフォルト）==========
+  // ========== 下バー ==========
   return (
     <>
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
@@ -136,9 +132,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
         background: bg, borderTop: '0.5px solid ' + border,
         zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
       }}>
-        <nav style={{ display: 'flex', width: '100%', maxWidth: '480px', height: '62px', alignItems: 'center' }}>
+        <nav style={{ display: 'flex', width: '100%', maxWidth: '560px', height: '62px', alignItems: 'center' }}>
           {navItems.map(item => {
             const active = location.pathname === item.path
+            const isFriends = item.path === '/friends'
             if (item.isAdd) {
               return (
                 <button key={item.path} onClick={() => handleNav(item.path)} className="nav-btn-item" style={{
@@ -151,7 +148,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                     marginTop: '-18px', border: '3px solid ' + bg,
                     boxShadow: '0 2px 8px ' + accent + '55',
                   }}>
-                    <i className={'ti ' + item.icon} style={{ fontSize: '22px', color: '#fff' }} aria-hidden="true" />
+                    <i className={'ti ' + item.icon} style={{ fontSize: '22px', color: '#fff' }} />
                   </div>
                   <span style={{ fontSize: '9px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.04em' }}>{item.label}</span>
                 </button>
@@ -163,8 +160,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
                 color: active ? activeColor : inactiveColor,
                 borderTop: active ? '2px solid ' + accent : '2px solid transparent',
+                position: 'relative',
               }}>
-                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} aria-hidden="true" />
+                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} />
+                {isFriends && <Badge />}
                 <span style={{ fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.04em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )

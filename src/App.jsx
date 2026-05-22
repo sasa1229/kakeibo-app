@@ -13,6 +13,7 @@ import Friends from './pages/Friends'
 import Assets from './pages/Assets'
 import InviteAccept from './pages/InviteAccept'
 import BottomNav from './components/BottomNav'
+import MessageNotification from './components/MessageNotification'
 
 const PALETTE = {
   rose:   { a: '#c47880', al: '#fdf0f2' },
@@ -91,6 +92,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
   const [accentColor, setAccentColor] = useState('rose')
+  const [unreadMessages, setUnreadMessages] = useState([])
 
   useEffect(() => {
     const initAuth = async () => {
@@ -130,6 +132,68 @@ export default function App() {
     setDarkMode(newMode)
     if (session) await supabase.from('profiles').update({ dark_mode: newMode }).eq('id', session.user.id)
   }
+
+  // 未読メッセージをポーリング（30秒ごと）
+  useEffect(() => {
+    if (!session) return
+    async function checkUnread() {
+      const userId = session.user.id
+
+      // 自分宛のメッセージを全件取得
+      const { data: msgs } = await supabase
+        .from('friend_comments')
+        .select('id, from_user_id, content, created_at')
+        .eq('to_user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+
+      if (!msgs || msgs.length === 0) { setUnreadMessages([]); return }
+
+      // 既読管理：localStorageで既読済みIDセットを管理
+      const readIdsRaw = localStorage.getItem('readMessageIds')
+      const readIds = readIdsRaw ? new Set(JSON.parse(readIdsRaw)) : new Set()
+
+      const unread = msgs.filter(m => !readIds.has(m.id))
+      if (unread.length === 0) { setUnreadMessages([]); return }
+
+      // 送信者名を取得
+      const senderIds = [...new Set(unread.map(m => m.from_user_id))]
+      const { data: profiles } = await supabase
+        .from('profiles').select('id, display_name, avatar_emoji').in('id', senderIds)
+
+      const withNames = unread.map(m => ({
+        ...m,
+        senderName: profiles?.find(p => p.id === m.from_user_id)?.display_name || 'フレンド',
+        senderAvatar: profiles?.find(p => p.id === m.from_user_id)?.avatar_emoji || '🐱',
+      }))
+      setUnreadMessages(withNames)
+    }
+    checkUnread()
+    const interval = setInterval(checkUnread, 30000)
+    return () => clearInterval(interval)
+  }, [session])
+
+  // フレンドページを開いたら既読にする（IDベース）
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const handleFriendsVisit = () => {
+        // 現在の未読メッセージIDを全部既読に
+        setUnreadMessages(prev => {
+          if (prev.length > 0) {
+            const readIdsRaw = localStorage.getItem('readMessageIds')
+            const readIds = readIdsRaw ? JSON.parse(readIdsRaw) : []
+            const newReadIds = [...new Set([...readIds, ...prev.map(m => m.id)])]
+            // 古すぎるIDは削除（最大200件）
+            const trimmed = newReadIds.slice(-200)
+            localStorage.setItem('readMessageIds', JSON.stringify(trimmed))
+          }
+          return []
+        })
+      }
+      window.addEventListener('friendsPageVisited', handleFriendsVisit)
+      return () => window.removeEventListener('friendsPageVisited', handleFriendsVisit)
+    }
+  }, [])
 
   useEffect(() => {
     document.body.style.background = darkMode ? '#0d0f14' : '#faf8f5'
@@ -204,8 +268,16 @@ export default function App() {
         </Routes>
       </div>
 
+      {/* 未読メッセージ通知（PC/スマホ両対応） */}
+      <MessageNotification
+        session={session}
+        darkMode={darkMode}
+        accentColor={accentColor}
+        unreadMessages={unreadMessages}
+      />
+
       {/* スマホ用BottomNav */}
-      <BottomNav darkMode={darkMode} accentColor={accentColor} />
+      <BottomNav darkMode={darkMode} accentColor={accentColor} unreadCount={unreadMessages.length} />
     </BrowserRouter>
   )
 }

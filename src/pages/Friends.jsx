@@ -58,7 +58,11 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const userId = session.user.id
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    fetchAll()
+    // フレンドページを開いたら既読イベントを発火
+    window.dispatchEvent(new Event('friendsPageVisited'))
+  }, [])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -234,8 +238,26 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
       .order('created_at', { ascending: true }).limit(100)
     setComments(commentData || [])
     setDetailLoading(false)
-    // 読み込み後に最新コメントへスクロール
-    if (commentData && commentData.length > 0) setShouldScrollComment(true)
+    // 開いたとき：コメントリスト内を最新（一番下）までスクロール（画面全体はトップのまま）
+    if (commentData && commentData.length > 0) {
+      setTimeout(() => {
+        const el = document.getElementById('comment-list')
+        if (el) el.scrollTop = el.scrollHeight
+      }, 100)
+    }
+    // 相手から来た未読メッセージを既読に更新
+    const unreadIds = (commentData || [])
+      .filter(c => c.from_user_id === friend.friendId && !c.read_at)
+      .map(c => c.id)
+    if (unreadIds.length > 0) {
+      await supabase.from('friend_comments')
+        .update({ read_at: new Date().toISOString() })
+        .in('id', unreadIds)
+      // stateも更新
+      setComments(prev => prev.map(c =>
+        unreadIds.includes(c.id) ? { ...c, read_at: new Date().toISOString() } : c
+      ))
+    }
   }
 
   async function sendComment(content) {
@@ -258,7 +280,6 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
 
   if (selectedFriend) {
     const f = selectedFriend
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'instant' })
     return (
       <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
         <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '14px 20px' }}>
@@ -423,15 +444,27 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                 <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '12px' }}>まだコメントがないよ！</div>
               ) : comments.map(c => (
                 <div key={c.id} style={{ display: 'flex', flexDirection: c.from_user_id === userId ? 'row-reverse' : 'row', gap: '8px', alignItems: 'flex-end' }}>
-                  <div style={{ background: c.from_user_id === userId ? '#1c1816' : surface2, color: c.from_user_id === userId ? '#faf8f5' : ink, padding: '8px 12px', borderRadius: '16px', fontSize: '14px', maxWidth: '70%' }}>{c.content}</div>
-                  <div style={{ fontSize: '10px', color: muted }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at.endsWith('Z') ? c.created_at : c.created_at + 'Z'))}</div>
+                  {/* 自分のメッセージの場合：既読表示を左に */}
+                  {c.from_user_id === userId && (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
+                      <div style={{ fontSize: '10px', color: muted }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at.endsWith('Z') ? c.created_at : c.created_at + 'Z'))}</div>
+                      {c.read_at && (
+                        <div style={{ fontSize: '10px', color: accent, fontWeight: '500' }}>既読</div>
+                      )}
+                    </div>
+                  )}
+                  <div style={{ background: c.from_user_id === userId ? accent : surface2, color: c.from_user_id === userId ? '#fff' : ink, padding: '8px 12px', borderRadius: c.from_user_id === userId ? '16px 4px 16px 16px' : '4px 16px 16px 16px', fontSize: '14px', maxWidth: '70%', lineHeight: '1.5' }}>{c.content}</div>
+                  {/* 相手のメッセージの場合：時刻を右に */}
+                  {c.from_user_id !== userId && (
+                    <div style={{ fontSize: '10px', color: muted, flexShrink: 0 }}>{new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.created_at.endsWith('Z') ? c.created_at : c.created_at + 'Z'))}</div>
+                  )}
                 </div>
               ))}
               <div ref={commentEndRef} />
             </div>
             <div style={{ padding: '8px 16px 12px', display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input ref={inputRef} value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && newComment.trim()) { e.preventDefault(); sendComment(newComment) } }} placeholder="コメントを送る..." style={{ flex: 1, minWidth: 0, padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: surface2, outline: 'none', color: ink }} />
-              <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: '#1c1816', color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 14px', fontSize: '13px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' })}>送信</button>
+              <button onClick={() => { btnPress('send'); sendComment(newComment) }} disabled={sendingComment || !newComment.trim()} style={btnStyle('send', { background: accent, color: '#fff', border: 'none', borderRadius: '20px', padding: '8px 14px', fontSize: '13px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' })}>送信</button>
             </div>
           </div>
 
