@@ -7,13 +7,13 @@ import { ja } from 'date-fns/locale'
 const MONO = { fontFamily: 'monospace' }
 
 const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2', at: '#5a2830' },
-  sky:    { a: '#5a7898', al: '#eef4fa', at: '#2a4060' },
-  green:  { a: '#5a8a78', al: '#eef6f2', at: '#1e4838' },
-  yellow: { a: '#a89a30', al: '#faf8e8', at: '#484010' },
-  orchid: { a: '#8878a8', al: '#f4f0f8', at: '#382850' },
-  blue:   { a: '#6888a8', al: '#eef4fa', at: '#204060' },
-  violet: { a: '#987878', al: '#f8f0f0', at: '#402828' },
+  rose:   { a: '#c47880', al: '#fdf0f2' },
+  sky:    { a: '#5a7898', al: '#eef4fa' },
+  green:  { a: '#5a8a78', al: '#eef6f2' },
+  yellow: { a: '#a89a30', al: '#faf8e8' },
+  orchid: { a: '#8878a8', al: '#f4f0f8' },
+  blue:   { a: '#6888a8', al: '#eef4fa' },
+  violet: { a: '#987878', al: '#f8f0f0' },
 }
 
 function fmtJST(created_at, updated_at) {
@@ -42,6 +42,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('all')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [showDateFilter, setShowDateFilter] = useState(false)
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
@@ -49,7 +52,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
-  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -70,11 +72,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }, [monthKey])
 
   useEffect(() => { fetchData() }, [currentDate])
-  useEffect(() => {
-    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
-    window.addEventListener('navStyleChange', handler)
-    return () => window.removeEventListener('navStyleChange', handler)
-  }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -96,7 +93,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const tx = transactions.find(t => t.id === id)
     if (tx && tx.asset_id) {
       const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
-      // Supabaseから最新残高を直接取得して更新
       if (!isPaymentType(tx.type)) {
         const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', tx.asset_id).single()
         if (latestAsset) {
@@ -169,7 +165,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       memo: editForm.memo, category: editForm.category,
       asset_id: editForm.asset_id || null, updated_at: new Date().toISOString(),
     }).eq('id', editTx.id)
-
     const oldAssetId = editTx.asset_id
     const newAssetId = editForm.asset_id || null
     const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
@@ -209,7 +204,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     if (t.type === 'transfer_in') return false
     const matchSearch = search === '' || (t.memo || '').includes(search) || t.category.includes(search)
     const matchType = filterType === 'all' ? true : filterType === 'payment' ? t.type === 'payment' : t.type === filterType
-    return matchSearch && matchType
+    const matchDateFrom = !dateFrom || t.date >= dateFrom
+    const matchDateTo = !dateTo || t.date <= dateTo
+    return matchSearch && matchType && matchDateFrom && matchDateTo
   })
 
   const grouped = filtered.reduce((acc, t) => {
@@ -229,10 +226,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     borderRadius: '10px', fontSize: '14px', background: inputBg, color: ink,
     outline: 'none', boxSizing: 'border-box',
   }
-  const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 引き落とし先未設定モーダル */}
       {paymentAlertModal && (
@@ -398,56 +394,31 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
 
-      {/* ヘッダー：ホームと同じアクセントカラーベース */}
+      {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
-
-        {/* 上段：タイトル＋ボタン */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div>
             <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>TRANSACTIONS</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>明細</div>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button onClick={() => navigate('/calendar')} style={{
-              background: surface, border: `1px solid ${border}`, color: muted,
-              fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer',
-            }}>📅</button>
-            <button onClick={() => navigate('/analysis')} style={{
-              background: surface, border: `1px solid ${border}`, color: muted,
-              fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer',
-            }}>📊</button>
-            <button onClick={() => navigate('/add', { state: { month: monthKey } })} style={{
-              background: accent, border: 'none', color: '#fff',
-              fontSize: '12px', fontWeight: '700', padding: '6px 14px', borderRadius: '20px', cursor: 'pointer',
-            }}>＋ 追加</button>
+            <button onClick={() => navigate('/calendar')} style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer' }}>📅</button>
+            <button onClick={() => navigate('/analysis')} style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer' }}>📊</button>
+            <button onClick={() => navigate('/add', { state: { month: monthKey } })} style={{ background: accent, border: 'none', color: '#fff', fontSize: '12px', fontWeight: '700', padding: '6px 14px', borderRadius: '20px', cursor: 'pointer' }}>＋ 追加</button>
           </div>
         </div>
 
-        {/* 月ナビ：大きく見やすく */}
         <div style={{ background: surface, borderRadius: '14px', padding: '12px 16px', border: `1px solid ${border}`, marginBottom: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{
-              background: accentLight, border: `1px solid ${border}`, color: accent,
-              width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>‹</button>
+            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>‹</button>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '22px', fontWeight: '700', color: ink }}>
-                {format(currentDate, 'yyyy年M月', { locale: ja })}
-              </div>
-              <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                {filtered.length}件の取引
-              </div>
+              <div style={{ fontSize: '22px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
+              <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{filtered.length}件の取引</div>
             </div>
-            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{
-              background: accentLight, border: `1px solid ${border}`, color: accent,
-              width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>›</button>
+            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>›</button>
           </div>
         </div>
 
-        {/* 収支サマリー */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
           {[
             { label: '収入', val: income, color: dm ? '#4ade80' : '#16a34a' },
@@ -484,11 +455,33 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               color: filterType === f.key ? '#fff' : muted,
             }}>{f.label}</button>
           ))}
+          <button onClick={() => setShowDateFilter(v => !v)} style={{
+            padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
+            border: `1px solid ${(dateFrom || dateTo) ? accent : border}`,
+            background: (dateFrom || dateTo) ? accentLight : surface,
+            color: (dateFrom || dateTo) ? accent : muted,
+            fontWeight: (dateFrom || dateTo) ? '600' : '400',
+          }}>📅 日付</button>
           <button onClick={() => setShowRecurringList(true)} style={{
             padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
-            border: `1px solid ${accent}`, background: accentLight, color: accent, marginLeft: 'auto', fontWeight: '600',
-          }}>🔄 定期払い一覧</button>
+            border: `1px solid ${accent}`, background: accentLight, color: accent, fontWeight: '600',
+          }}>🔄 定期</button>
         </div>
+
+        {/* 日付範囲フィルター */}
+        {showDateFilter && (
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '8px', paddingTop: '8px', borderTop: `1px solid ${border}` }}>
+            <span style={{ fontSize: '11px', color: muted }}>期間</span>
+            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
+              style={{ padding: '5px 8px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '12px', background: surface, color: ink, outline: 'none' }} />
+            <span style={{ fontSize: '11px', color: muted }}>〜</span>
+            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
+              style={{ padding: '5px 8px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '12px', background: surface, color: ink, outline: 'none' }} />
+            {(dateFrom || dateTo) && (
+              <button onClick={() => { setDateFrom(''); setDateTo('') }} style={{ padding: '4px 10px', borderRadius: '8px', border: 'none', background: border, color: muted, fontSize: '11px', cursor: 'pointer' }}>クリア</button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 取引一覧 */}
@@ -497,15 +490,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div>
         ) : sortedDates.length === 0 ? (
           <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '40px' }}>
-            {search || filterType !== 'all' ? '該当する取引がありません' : 'まだ記録がありません'}
+            {search || filterType !== 'all' || dateFrom || dateTo ? '該当する取引がありません' : 'まだ記録がありません'}
           </div>
         ) : sortedDates.map(date => (
           <div key={date} style={{ marginBottom: '16px' }}>
-            {/* 日付ヘッダー */}
             <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO, letterSpacing: '0.05em', paddingLeft: '4px' }}>
               {format(new Date(date), 'M月d日（EEE）', { locale: ja })}
             </div>
-
             {grouped[date].map(t => {
               const isIncome = t.type === 'income'
               const isSaving = t.type === 'saving'
@@ -514,7 +505,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const amtColor = isTransferTx ? muted : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
               const sign = isTransferTx ? '⇄ ' : isPaymentTx ? '-' : isIncome ? '+' : '-'
               const catColor = getCatColor(t.category)
-
               return (
                 <div key={t.id} style={{
                   background: surface, border: `1px solid ${border}`, borderRadius: '12px',
@@ -522,10 +512,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   display: 'flex', alignItems: 'center', gap: '10px',
                   opacity: t.is_paid ? 0.55 : 1,
                 }}>
-                  {/* カテゴリドット */}
                   <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
-
-                  {/* テキスト情報 */}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {t.memo || t.category}
@@ -537,22 +524,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         const a = assets.find(x => x.id === t.asset_id)
                         return a ? <span style={{ color: a.color, background: a.color + '22', padding: '1px 5px', borderRadius: '4px' }}>{a.icon} {a.name}</span> : null
                       })()}
-                      {t.is_credit && (
-                        <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>
-                          クレカ · {t.billing_month?.replace('-', '年')}月請求
-                        </span>
-                      )}
-                      {t.type === 'deferred' && (
-                        <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>
-                          {t.credit_card} · {t.billing_month?.replace('-', '年')}月請求
-                        </span>
-                      )}
-                      {t.is_recurring && (
-                        <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>定期</span>
-                      )}
-                      {isPaymentTx && (
-                        <span style={{ color: dm ? '#4ade80' : '#16a34a', background: dm ? 'rgba(74,222,128,0.1)' : '#f0fdf4', padding: '1px 5px', borderRadius: '4px' }}>💳 引き落とし</span>
-                      )}
+                      {t.is_credit && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>クレカ · {t.billing_month?.replace('-', '年')}月請求</span>}
+                      {t.type === 'deferred' && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>{t.credit_card} · {t.billing_month?.replace('-', '年')}月請求</span>}
+                      {t.is_recurring && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>定期</span>}
+                      {isPaymentTx && <span style={{ color: dm ? '#4ade80' : '#16a34a', background: dm ? 'rgba(74,222,128,0.1)' : '#f0fdf4', padding: '1px 5px', borderRadius: '4px' }}>💳 引き落とし</span>}
                       {(t.is_credit || t.type === 'deferred') && (
                         <button onClick={() => handleTogglePaid(t)} style={{
                           fontSize: '10px', padding: '2px 7px', borderRadius: '4px', cursor: 'pointer', border: 'none',
@@ -565,21 +540,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                       )}
                     </div>
                   </div>
-
-                  {/* 金額 */}
                   <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color: amtColor, flexShrink: 0 }}>
                     {sign}¥{t.amount.toLocaleString()}
                   </div>
-
-                  {/* 編集・削除 */}
                   {!isTransferTx && (
-                    <button onClick={() => openEdit(t)} style={{
-                      background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', padding: '2px 4px', flexShrink: 0,
-                    }}>✏️</button>
+                    <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', padding: '2px 4px', flexShrink: 0 }}>✏️</button>
                   )}
-                  <button onClick={() => handleDelete(t.id)} style={{
-                    background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0,
-                  }}>×</button>
+                  <button onClick={() => handleDelete(t.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0 }}>×</button>
                 </div>
               )
             })}

@@ -25,6 +25,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
+  const [budgets, setBudgets] = useState({})
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
@@ -76,11 +77,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled').eq('id', session.user.id).single(),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
+      supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
@@ -99,6 +101,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       if (first) setQuickCategory(first.name)
     }
     if (assetData) setAssets(assetData)
+    if (budgetData) {
+      const map = {}
+      budgetData.forEach(b => { map[b.category] = b.amount })
+      setBudgets(map)
+    }
     if (profileData) {
       setProfile(profileData)
       if (profileData.hide_amounts !== undefined) setHideAmounts(!!profileData.hide_amounts)
@@ -217,7 +224,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const catMap = {}
   transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
     .forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amount })
-  const cats = Object.entries(catMap).sort((a, b) => b[1] - a[1]).slice(0, 5)
+  // 登録済みカテゴリのみ表示（削除済みカテゴリは除外）
+  const validCatNames = new Set(categories.filter(c => c.type === 'expense').map(c => c.name))
+  const cats = Object.entries(catMap)
+    .filter(([cat]) => validCatNames.size === 0 || validCatNames.has(cat))
+    .sort((a, b) => b[1] - a[1]).slice(0, 5)
+  // カテゴリの予算情報（budgetsテーブルから取得）
+  const catBudgetMap = budgets
+  // 予算超過チェック
+  const overBudgetCats = cats.filter(([cat, amt]) => catBudgetMap[cat] && amt > catBudgetMap[cat])
   const maxCat = cats[0]?.[1] || 1
 
   function getDaysTo(day) {
@@ -656,11 +671,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               </div>
             )}
 
-            {/* 来月請求予定 */}
+            {/* 来月請求予定（クリックで来月の明細へ） */}
             {showCredit && thisMonthCreditTotal > 0 && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div onClick={() => {
+                const nextMk = format(addMonths(currentDate, 1), 'yyyy-MM')
+                sessionStorage.setItem('listMonth', nextMk)
+                navigate('/list')
+              }} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                 <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: muted, flexShrink: 0 }} />
                 <span style={{ fontSize: '12px', color: muted, flex: 1 }}>来月の請求予定</span>
+                <span style={{ fontSize: '12px', color: accent }}>明細へ →</span>
                 <span style={{ fontSize: '13px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{thisMonthCreditTotal.toLocaleString()}</span>
               </div>
             )}
@@ -673,16 +693,40 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                   <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{expense.toLocaleString()}</span>
                 </div>
                 <div style={{ padding: '10px 14px' }}>
-                  {cats.map(([cat, amt]) => (
-                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(cat), flexShrink: 0 }} />
-                      <div style={{ fontSize: '12px', width: '80px', flexShrink: 0, color: ink }}>{cat}</div>
-                      <div style={{ flex: 1, height: '5px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.round(amt / maxCat * 100)}%`, background: getCatColor(cat), borderRadius: '3px' }} />
-                      </div>
-                      <div style={{ fontSize: '12px', fontWeight: '600', color: getCatColor(cat), minWidth: '70px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
+                  {/* 予算超過アラート */}
+                  {overBudgetCats.length > 0 && (
+                    <div style={{ background: dm ? 'rgba(239,68,68,0.12)' : '#fff5f5', border: `1px solid ${dm ? '#7f1d1d' : '#fca5a5'}`, borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', fontSize: '12px', color: dm ? '#f87171' : '#dc2626' }}>
+                      ⚠️ {overBudgetCats.map(([cat]) => cat).join('・')} が予算を超えています！
                     </div>
-                  ))}
+                  )}
+                  {cats.map(([cat, amt]) => {
+                    const budget = catBudgetMap[cat]
+                    const isOver = budget && amt > budget
+                    const barWidth = budget
+                      ? Math.min(100, Math.round(amt / budget * 100))
+                      : Math.round(amt / maxCat * 100)
+                    const barColor = isOver ? (dm ? '#f87171' : '#dc2626') : getCatColor(cat)
+                    return (
+                      <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: barColor, flexShrink: 0 }} />
+                        <div style={{ fontSize: '12px', width: '80px', flexShrink: 0, color: ink }}>{cat}</div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ position: 'relative', height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${barWidth}%`, background: barColor, borderRadius: '3px', transition: 'width 0.5s ease' }} />
+                          </div>
+                          {budget && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                              <span style={{ fontSize: '9px', color: isOver ? barColor : muted }}>
+                                {isOver ? `¥${(amt - budget).toLocaleString()} 超過` : `残¥${(budget - amt).toLocaleString()}`}
+                              </span>
+                              <span style={{ fontSize: '9px', color: muted }}>予算¥{budget.toLocaleString()}</span>
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '12px', fontWeight: '600', color: barColor, minWidth: '70px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             )}

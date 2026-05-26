@@ -152,6 +152,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [payday, setPayday] = useState(25)
   const [activeTab, setActiveTab] = useState('goals')
   const [budgets, setBudgets] = useState({})
+  const [expenseCategories, setExpenseCategories] = useState([])
   const [editBudget, setEditBudget] = useState(null)
   const [budgetInput, setBudgetInput] = useState('')
   const [challenges, setChallenges] = useState([])
@@ -175,7 +176,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     setLoading(true)
     const [
       { data: savData }, { data: goalData }, { data: profileData },
-      { data: budgetData }, { data: challengeData }, { data: txData },
+      { data: budgetData }, { data: challengeData }, { data: txData }, { data: catData },
     ] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
@@ -183,6 +184,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
       supabase.from('challenges').select('*').eq('user_id', session.user.id).order('created_at'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
+      supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order'),
     ])
     if (savData) setSavings(savData)
     if (profileData?.payday) setPayday(profileData.payday)
@@ -193,6 +195,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       setBudgets(map)
     }
     if (challengeData) setChallenges(challengeData)
+    if (catData) setExpenseCategories(catData)
     // 初回ログイン時だけ「貯金」1件のみ挿入
     const alreadyHasGoals = goalData && goalData.length > 0
     if (!profileData?.goals_initialized && !alreadyHasGoals) {
@@ -318,8 +321,10 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
   const thisMonthKey = new Date().toISOString().slice(0, 7)
   const thisMonthTx = transactions.filter(t => t.date?.startsWith(thisMonthKey) && ['expense', 'credit', 'deferred'].includes(t.type))
+  // クレカ・後払いも含めた今月の支出カテゴリMap
   const monthCatMap = {}
-  thisMonthTx.forEach(t => { monthCatMap[t.category] = (monthCatMap[t.category] || 0) + t.amount })
+  thisMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
+    .forEach(t => { monthCatMap[t.category] = (monthCatMap[t.category] || 0) + t.amount })
   const overBudgets = Object.entries(budgets).filter(([cat, limit]) => (monthCatMap[cat] || 0) > limit)
     .map(([cat, limit]) => ({ cat, limit, spent: monthCatMap[cat] || 0, over: (monthCatMap[cat] || 0) - limit }))
 
@@ -467,7 +472,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b' }}>
               💰 カテゴリごとに月の予算を設定できます。超えると上にアラートが出ます。
             </div>
-            {['食費', '美容・コスメ', 'ファッション', '娯楽・趣味', '交際費', '日用品', '医療・薬', '交通費'].map(cat => {
+            {expenseCategories.map(c => c.name).map(cat => {
               const spent = monthCatMap[cat] || 0
               const limit = budgets[cat]
               const isOver = limit && spent > limit

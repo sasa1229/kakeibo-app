@@ -21,6 +21,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [transactions, setTransactions] = useState([])
   const [allTransactions, setAllTransactions] = useState([])
   const [categories, setCategories] = useState([])
+  const [budgets, setBudgets] = useState({})
   const [loading, setLoading] = useState(true)
   const [aiResult, setAiResult] = useState('')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -48,15 +49,17 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
+      supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) {
       setAllTransactions(txData)
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     }
     if (catData) setCategories(catData)
+    if (budgetData) { const m = {}; budgetData.forEach(b => { m[b.category] = b.amount }); setBudgets(m) }
     setLoading(false)
   }
 
@@ -84,6 +87,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   })
 
   const lastMonthTx = allTransactions.filter(t => t.date?.startsWith(lastMonthKey))
+  const lastMonthIncome = lastMonthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const lastMonthSaving = lastMonthTx.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+  const currentIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const currentSaving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
   const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const lastMonthCatMap = {}
   lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
@@ -120,6 +127,8 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
 
   const tabs = [
     { key: 'category', label: 'カテゴリ' },
+    { key: 'budget',   label: '予算' },
+    { key: 'report',   label: 'レポート' },
     { key: 'trend',    label: '推移' },
     { key: 'yearly',   label: '年間' },
     { key: 'ai',       label: 'AI分析' },
@@ -225,8 +234,8 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                           <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: c.color }} />
                           <span style={{ fontSize: '13px', color: ink }}>{c.name}</span>
                           {diff !== 0 && (
-                            <span style={{ fontSize: '11px', ...MONO, color: diff > 0 ? expColor : incColor }}>
-                              {diff > 0 ? '▲' : '▼'}¥{Math.abs(diff).toLocaleString()}
+                            <span style={{ fontSize: '11px', color: diff > 0 ? expColor : incColor }}>
+                              先月比 {diff > 0 ? '+' : '-'}¥{Math.abs(diff).toLocaleString()}
                             </span>
                           )}
                         </div>
@@ -313,6 +322,108 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
             </div>
           </>
         )}
+
+        {/* 予算タブ */}
+        {activeTab === 'budget' && (
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
+            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別 今月の使用状況（バーが満杯＝予算ぴったり、赤＝超過）</div>
+            {Object.keys(budgets).length === 0 ? (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '24px' }}>
+                目標ページの「予算」タブで予算を設定してください
+              </div>
+            ) : (
+              <>
+                {Object.entries(budgets).map(([cat, limit]) => {
+                  const spent = catMap[cat] || 0
+                  const pct = Math.min(100, Math.round(spent / limit * 100))
+                  const isOver = spent > limit
+                  const catColor = getCatColor(cat)
+                  return (
+                    <div key={cat} style={{ marginBottom: '16px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '13px', color: ink }}>{cat}</span>
+                        <span style={{ fontSize: '12px', ...MONO, color: isOver ? expColor : ink }}>
+                          ¥{spent.toLocaleString()} / ¥{limit.toLocaleString()}
+                        </span>
+                      </div>
+                      <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: isOver ? expColor : catColor, borderRadius: '4px', transition: 'width 0.5s' }} />
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
+                        <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>
+                          {isOver ? `¥${(spent - limit).toLocaleString()} 超過` : `残 ¥${(limit - spent).toLocaleString()}`}
+                        </span>
+                        <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>{pct}%</span>
+                      </div>
+                    </div>
+                  )
+                })}
+                <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', marginTop: '8px' }}>
+                  <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>今月の予算合計 vs 実際の支出</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '13px', color: ink }}>¥{Object.values(budgets).reduce((s, v) => s + v, 0).toLocaleString()}</span>
+                    <span style={{ fontSize: '13px', color: totalExpense > Object.values(budgets).reduce((s, v) => s + v, 0) ? expColor : incColor }}>
+                      実績 ¥{totalExpense.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 月次レポートタブ */}
+        {activeTab === 'report' && (() => {
+          const incomeDiff = currentIncome - lastMonthIncome
+          const expenseDiff2 = totalExpense - lastMonthExpense
+          const savingDiff = currentSaving - lastMonthSaving
+          return (
+            <>
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>先月との比較</div>
+                {[
+                  { label: '収入', cur: currentIncome, diff: incomeDiff, color: incColor },
+                  { label: '支出', cur: totalExpense, diff: expenseDiff2, color: expColor },
+                  { label: '貯金', cur: currentSaving, diff: savingDiff, color: accent },
+                ].map(item => (
+                  <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
+                    <span style={{ fontSize: '13px', color: ink }}>{item.label}</span>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '14px', fontWeight: '700', color: item.color }}>¥{item.cur.toLocaleString()}</div>
+                      <div style={{ fontSize: '10px', color: item.diff === 0 ? muted : item.diff > 0 ? (item.label === '支出' ? expColor : incColor) : (item.label === '支出' ? incColor : expColor) }}>
+                        {item.diff === 0 ? '先月と同じ' : `先月比 ${item.diff > 0 ? '+' : '-'}¥${Math.abs(item.diff).toLocaleString()}`}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別 先月比</div>
+                {categories.filter(c => c.type === 'expense').slice(0, 6).map(c => {
+                  const cur = catMap[c.name] || 0
+                  const prev = lastMonthCatMap[c.name] || 0
+                  const diff = cur - prev
+                  return (
+                    <div key={c.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${border}` }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(c.name) }} />
+                        <span style={{ fontSize: '12px', color: ink }}>{c.name}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {diff !== 0 && (
+                          <span style={{ fontSize: '10px', color: diff > 0 ? expColor : incColor }}>
+                            先月比 {diff > 0 ? '+' : '-'}¥{Math.abs(diff).toLocaleString()}
+                          </span>
+                        )}
+                        <span style={{ fontSize: '12px', ...MONO, color: cur > 0 ? expColor : muted }}>¥{cur.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )
+        })()}
 
         {/* AI分析タブ */}
         {activeTab === 'ai' && (

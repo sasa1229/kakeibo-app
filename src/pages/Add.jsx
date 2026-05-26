@@ -49,8 +49,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [recurringDay, setRecurringDay] = useState(1)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
+  const [afterSave, setAfterSave] = useState('home') // 'home' or 'list'
+  const [showNumpad, setShowNumpad] = useState(false)
+  const [receiptLoading, setReceiptLoading] = useState(false)
   const [categories, setCategories] = useState([])
   const [showCatManager, setShowCatManager] = useState(false)
+  const [catManagerKey, setCatManagerKey] = useState(0)
   const [transferFrom, setTransferFrom] = useState('')
   const [transferTo, setTransferTo] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
@@ -153,6 +157,46 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     ? (parseInt(recurringMonthsCustom) || 1)
     : recurringMonths
 
+  async function handleReceiptScan(file) {
+    if (!file) return
+    setReceiptLoading(true)
+    try {
+      const reader = new FileReader()
+      reader.onload = async (e) => {
+        const base64 = e.target.result.split(',')[1]
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 1000,
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'image', source: { type: 'base64', media_type: file.type, data: base64 } },
+                { type: 'text', text: 'このレシートから情報を読み取ってください。JSONのみで返してください。{"amount": 金額(数値), "memo": "店名やメモ", "category": "食費/交通費/日用品/娯楽・趣味/美容・コスメ/医療・薬/交際費/その他支出 のどれか", "date": "YYYY-MM-DD"}' }
+              ]
+            }]
+          })
+        })
+        const data = await res.json()
+        const text = data.content?.[0]?.text || ''
+        const clean = text.replace(/```json|```/g, '').trim()
+        const parsed = JSON.parse(clean)
+        if (parsed.amount) setAmount(String(parsed.amount))
+        if (parsed.memo) setMemo(parsed.memo)
+        if (parsed.category) setCategory(parsed.category)
+        if (parsed.date) setDate(parsed.date)
+        setReceiptLoading(false)
+      }
+      reader.readAsDataURL(file)
+    } catch (e) {
+      console.error(e)
+      alert('読み取りに失敗しました')
+      setReceiptLoading(false)
+    }
+  }
+
   async function handleSubmit() {
     if (!amount || parseInt(amount) <= 0) return alert('金額を入力してください')
     setLoading(true)
@@ -191,7 +235,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       }
     }
     setDone(true)
-    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate('/') }, 900)
+    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate(afterSave === 'list' ? '/list' : '/') }, 900)
     setLoading(false)
   }
 
@@ -251,7 +295,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           fontWeight: category === c.name ? '600' : '400',
           display: 'flex', alignItems: 'center', gap: '6px',
         }}>
-          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+          {c.icon ? (
+            <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
+          ) : (
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+          )}
           {c.name}
         </button>
       ))}
@@ -309,7 +357,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
       {showCatManager && (
         <CategoryManager session={session} darkMode={darkMode} accentColor={accentColor}
-          onClose={() => { setShowCatManager(false); fetchCategories(); fetchAssets() }} />
+          onClose={() => { setShowCatManager(false); setCatManagerKey(k => k + 1); fetchCategories(); fetchAssets() }} />
       )}
 
       {/* ヘッダー */}
@@ -376,9 +424,31 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* 金額・日付 */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
               <div>
-                <label style={labelStyle}>金額</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
-                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
+                <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
+                  <span>金額</span>
+                  <button onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '10px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '6px', padding: '2px 8px', cursor: 'pointer' }}>
+                    {showNumpad ? 'キーボード' : '🔢 テンキー'}
+                  </button>
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                    readOnly={showNumpad}
+                    placeholder="0" style={{ ...inputStyle, fontSize: '20px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
+                </div>
+                {showNumpad && (
+                  <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '8px', marginTop: '6px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                    {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
+                      <button key={k} onClick={() => {
+                        if (k === '⌫') setAmount(v => v.slice(0, -1))
+                        else setAmount(v => (v === '0' ? k : v + k).replace(/^0+(\d)/, '$1'))
+                      }} style={{
+                        padding: '14px', borderRadius: '10px', fontSize: '18px', fontWeight: '600',
+                        border: `1px solid ${border}`, background: k === '⌫' ? (dm ? '#2a1010' : '#fdf5f3') : surface,
+                        color: k === '⌫' ? '#c8553d' : ink, cursor: 'pointer',
+                      }}>{k}</button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label style={labelStyle}>日付</label>
@@ -407,6 +477,30 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <label style={labelStyle}>口座・資産（任意）</label>
               <AssetButtons value={selectedAssetId} onChange={setSelectedAssetId} />
             </div>
+
+            {/* 遷移先選択 */}
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+              <span style={{ fontSize: '11px', color: muted, alignSelf: 'center' }}>追加後：</span>
+              {[{ key: 'home', label: '🏠 ホーム' }, { key: 'list', label: '📋 明細' }].map(opt => (
+                <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
+                  padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  border: `1px solid ${afterSave === opt.key ? accent : border}`,
+                  background: afterSave === opt.key ? accent : surface,
+                  color: afterSave === opt.key ? '#fff' : muted,
+                }}>{opt.label}</button>
+              ))}
+            </div>
+
+            {/* レシート撮影ボタン */}
+            <label style={{
+              display: 'block', width: '100%', padding: '12px', marginBottom: '10px',
+              background: surface, border: `1.5px dashed ${border}`,
+              borderRadius: '12px', fontSize: '13px', color: muted,
+              cursor: receiptLoading ? 'wait' : 'pointer', textAlign: 'center',
+            }}>
+              {receiptLoading ? '📷 読み取り中...' : '📷 レシートを撮影・選択して自動入力'}
+              <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
+            </label>
 
             {/* 追加ボタン */}
             <button onClick={handleSubmit} disabled={loading} style={{
@@ -550,7 +644,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     fontWeight: recurringCategory === c.name ? '600' : '400',
                     display: 'flex', alignItems: 'center', gap: '6px',
                   }}>
-                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: recurringCategory === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+                    {c.icon ? (
+                      <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
+                    ) : (
+                      <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: recurringCategory === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+                    )}
                     {c.name}
                   </button>
                 ))}
