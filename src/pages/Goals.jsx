@@ -1,6 +1,50 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { differenceInDays } from 'date-fns'
+
+function ConfettiExplosion({ show, key: _k }) {
+  if (!show) return null
+  const colors = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff922b','#cc5de8','#ff6b9d','#63e6be','#ffd43b','#74c0fc']
+  const particles = Array.from({ length: 80 }, (_, i) => ({
+    id: i,
+    x: 10 + Math.random() * 80,
+    delay: Math.random() * 0.8,
+    dur: 1.5 + Math.random() * 1.5,
+    size: 6 + Math.random() * 8,
+    color: colors[i % colors.length],
+    rot: Math.random() * 360,
+  }))
+  return (
+    <>
+      <style>{`
+        @keyframes cfFall {
+          0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(100vh) rotate(540deg); opacity: 0; }
+        }
+        @keyframes cfPulse {
+          0%,100% { transform: scale(1); }
+          50% { transform: scale(1.05); }
+        }
+      `}</style>
+      <div style={{ position: 'fixed', top: 0, left: 0, right: 0, height: '100vh', pointerEvents: 'none', zIndex: 9999, overflow: 'hidden' }}>
+        {particles.map(p => (
+          <div key={p.id} style={{
+            position: 'absolute', left: `${p.x}%`, top: '-10px',
+            width: p.size, height: p.size * 0.55,
+            background: p.color, borderRadius: '2px',
+            animation: `cfFall ${p.dur}s ${p.delay}s ease-in forwards`,
+            transform: `rotate(${p.rot}deg)`,
+          }} />
+        ))}
+        <div style={{
+          position: 'absolute', top: '30%', left: '50%', transform: 'translateX(-50%)',
+          fontSize: '80px', animation: 'cfPulse 0.5s ease-in-out 3',
+          pointerEvents: 'none',
+        }}>🎉</div>
+      </div>
+    </>
+  )
+}
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -76,11 +120,19 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
   )
 }
 
-function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, dm, accent = '#c47880' }) {
+function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, onAchieved, dm, accent = '#c47880' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const ink = dm ? '#e8eaf0' : '#1c1816'
   const muted = dm ? '#8892a4' : '#9a918a'
   const surface = dm ? '#141720' : '#ffffff'
+  const hasTriggered = useRef(false)
+
+  useEffect(() => {
+    if (pct >= 100 && !hasTriggered.current) {
+      hasTriggered.current = true
+      onAchieved?.()
+    }
+  }, [pct])
 
   if (isEditing) {
     return (
@@ -90,7 +142,7 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
   }
 
   return (
-    <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '10px' }}>
+    <div style={{ background: pct >= 100 ? (dm ? '#0a1a10' : '#f2fdf5') : surface, border: `1px solid ${pct >= 100 ? (dm ? '#1a3a20' : '#a8d5b5') : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '10px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{goal.label}</div>
@@ -99,15 +151,15 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
         </div>
         <div style={{ textAlign: 'right', marginLeft: '10px' }}>
           <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace' }}>¥{current.toLocaleString()} / ¥{goal.target_amount.toLocaleString()}</div>
-          <div style={{ fontSize: '20px', fontWeight: '900', color: goal.color, fontFamily: 'monospace' }}>{pct}%</div>
+          <div style={{ fontSize: '20px', fontWeight: '900', color: pct >= 100 ? '#2d6a4f' : goal.color, fontFamily: 'monospace' }}>{pct}%</div>
         </div>
       </div>
       <div style={{ height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden', marginBottom: '6px' }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: goal.color, borderRadius: '3px', transition: 'width 0.8s ease' }} />
+        <div style={{ height: '100%', width: `${pct}%`, background: pct >= 100 ? '#2d6a4f' : goal.color, borderRadius: '3px', transition: 'width 0.8s ease' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace' }}>
-          {pct >= 100 ? '✅ 目標達成！' : `残り ¥${(goal.target_amount - current).toLocaleString()}`}
+        <div style={{ fontSize: '11px', color: pct >= 100 ? '#2d6a4f' : muted, fontFamily: 'monospace', fontWeight: pct >= 100 ? '700' : '400' }}>
+          {pct >= 100 ? '🎉 目標達成！おめでとう！' : `残り ¥${(goal.target_amount - current).toLocaleString()}`}
           {days !== null && days > 0 && pct < 100 && (
             <span style={{ marginLeft: '8px' }}>月々¥{Math.ceil((goal.target_amount - current) / Math.max(1, Math.ceil(days / 30))).toLocaleString()}必要</span>
           )}
@@ -164,6 +216,17 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [editGoalId, setEditGoalId] = useState(null)
   const [editGoalData, setEditGoalData] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [showConfetti, setShowConfetti] = useState(false)
+  const [confettiKey, setConfettiKey] = useState(0)
+  const shownConfettiIds = useRef(new Set())
+
+  function triggerConfetti(goalId) {
+    if (shownConfettiIds.current.has(goalId)) return
+    shownConfettiIds.current.add(goalId)
+    setConfettiKey(k => k + 1)
+    setShowConfetti(true)
+    setTimeout(() => setShowConfetti(false), 4000)
+  }
 
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -338,7 +401,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+      <ConfettiExplosion show={showConfetti} key={confettiKey} />
       <style>{`
         @media (min-width: 768px) {
           .goals-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
@@ -390,7 +454,11 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ background: dm ? '#1a2540' : '#f2f6fd', border: `1px solid ${dm ? '#2a3a60' : '#b0c8f0'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#7098d8' : '#1d4e8f', lineHeight: '1.7' }}>
               💡 貯金カテゴリ名をキーワードと一致させると進捗に反映されます
             </div>
-            {loading ? <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div> : (
+            {loading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {[...Array(3)].map((_, i) => <div key={i} className={dm ? 'sk-dark' : 'sk'} style={{ height: '80px', borderRadius: '12px' }} />)}
+              </div>
+            ) : (
               <>
                 {goalList.map(goal => {
                   const current = getGoalSavings(goal.keyword, false)
@@ -402,7 +470,9 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onEditChange={handleEditGoalChange} onEditSave={handleEditGoalSave}
                       onEditStart={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority }) }}
                       onEditCancel={() => { setEditGoalId(null); setEditGoalData(null) }}
-                      onDelete={() => handleDeleteGoal(goal.id)} dm={dm} />
+                      onDelete={() => handleDeleteGoal(goal.id)}
+                      onAchieved={() => triggerConfetti(goal.id)}
+                      dm={dm} />
                   )
                 })}
                 {showAddGoal ? (
@@ -424,7 +494,11 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ background: dm ? '#1c1f2a' : '#f5f2ee', borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: muted, lineHeight: '1.7' }}>
               💡 貯金時のメモにキーワードの一部を含めると自動で積み立てに反映されます
             </div>
-            {loading ? <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div> : (
+            {loading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {[...Array(3)].map((_, i) => <div key={i} className={dm ? 'sk-dark' : 'sk'} style={{ height: '80px', borderRadius: '12px' }} />)}
+              </div>
+            ) : (
               <>
                 {eventList.map(goal => {
                   const current = getGoalSavings(goal.keyword, true)
@@ -436,7 +510,9 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onEditChange={handleEditGoalChange} onEditSave={handleEditGoalSave}
                       onEditStart={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority }) }}
                       onEditCancel={() => { setEditGoalId(null); setEditGoalData(null) }}
-                      onDelete={() => handleDeleteGoal(goal.id)} dm={dm} />
+                      onDelete={() => handleDeleteGoal(goal.id)}
+                      onAchieved={() => triggerConfetti(goal.id)}
+                      dm={dm} />
                   )
                 })}
                 {showAddEvent ? (

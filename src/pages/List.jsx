@@ -1,5 +1,66 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+
+function SwipeRow({ children, onDelete }) {
+  const rowRef = useRef(null)
+  const startX = useRef(null)
+  const isDragging = useRef(false)
+
+  function onTouchStart(e) {
+    startX.current = e.touches[0].clientX
+    isDragging.current = true
+  }
+  function onTouchMove(e) {
+    if (!isDragging.current || startX.current === null) return
+    const dx = Math.max(-90, Math.min(0, e.touches[0].clientX - startX.current))
+    if (rowRef.current) {
+      rowRef.current.style.transform = `translateX(${dx}px)`
+      rowRef.current.style.transition = 'none'
+    }
+  }
+  function onTouchEnd() {
+    isDragging.current = false
+    if (!rowRef.current) return
+    const cur = parseFloat(rowRef.current.style.transform.replace(/[^-\d.]/g, '') || '0')
+    if (cur < -45) {
+      rowRef.current.style.transform = 'translateX(-80px)'
+      rowRef.current.style.transition = 'transform 0.2s ease'
+    } else {
+      rowRef.current.style.transform = 'translateX(0)'
+      rowRef.current.style.transition = 'transform 0.2s ease'
+    }
+    startX.current = null
+  }
+  function execDelete(e) {
+    e.stopPropagation()
+    if (rowRef.current) {
+      rowRef.current.style.transform = 'translateX(-110%)'
+      rowRef.current.style.transition = 'transform 0.25s ease'
+    }
+    setTimeout(onDelete, 250)
+  }
+  function resetSwipe() {
+    if (rowRef.current) {
+      rowRef.current.style.transform = 'translateX(0)'
+      rowRef.current.style.transition = 'transform 0.2s ease'
+    }
+  }
+
+  return (
+    <div style={{ position: 'relative', marginBottom: '6px', overflow: 'hidden', borderRadius: '12px' }}>
+      <div style={{ position: 'absolute', inset: 0, background: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px', borderRadius: '12px' }}>
+        <button onClick={execDelete} style={{ background: 'none', border: 'none', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+          <span style={{ fontSize: '18px' }}>🗑</span>
+          <span>削除</span>
+        </button>
+      </div>
+      <div ref={rowRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClick={resetSwipe}
+        style={{ position: 'relative', zIndex: 1, willChange: 'transform' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
 import { supabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -52,6 +113,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
+  const [receiptPreview, setReceiptPreview] = useState(null)
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -154,6 +216,43 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   function openEdit(t) {
     setEditTx(t)
     setEditForm({ type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '' })
+    setReceiptPreview(localStorage.getItem(`receipt_${t.id}`) || null)
+  }
+
+  function handleReceiptCapture(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const base64 = ev.target.result
+      setReceiptPreview(base64)
+      if (editTx) localStorage.setItem(`receipt_${editTx.id}`, base64)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  function exportCSV() {
+    const typeLabel = { income: '収入', expense: '支出', saving: '貯金', credit: 'クレカ', deferred: '後払い', payment: 'クレカ支払い', transfer_out: '振替出', transfer_in: '振替入' }
+    const headers = ['日付', '種別', 'カテゴリ', 'メモ', '金額（円）', '資産']
+    const rows = filtered.map(t => {
+      const asset = assets.find(a => a.id === t.asset_id)
+      return [
+        t.date,
+        typeLabel[t.type] || t.type,
+        t.category || '',
+        t.memo || '',
+        t.type === 'income' ? t.amount : -t.amount,
+        asset ? asset.name : '',
+      ]
+    })
+    const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `家計簿_${monthKey}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   async function handleEditSave() {
@@ -227,8 +326,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     outline: 'none', boxSizing: 'border-box',
   }
 
+  function getCatIcon(name) {
+    return categories.find(c => c.name === name)?.icon || null
+  }
+
   return (
-    <div style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div className="page-root" style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 引き落とし先未設定モーダル */}
       {paymentAlertModal && (
@@ -336,6 +439,22 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </div>
               </div>
             )}
+            <div style={{ marginBottom: '20px' }}>
+              <label style={{ fontSize: '11px', color: muted, marginBottom: '6px', display: 'block', ...MONO }}>レシート写真</label>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                {receiptPreview && (
+                  <img src={receiptPreview} alt="レシート" style={{ width: '64px', height: '64px', objectFit: 'cover', borderRadius: '8px', border: `1px solid ${border}`, flexShrink: 0 }} />
+                )}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '12px', color: muted, cursor: 'pointer', background: inputBg }}>
+                  📷 {receiptPreview ? '撮り直す' : '撮影 / 選択'}
+                  <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleReceiptCapture} />
+                </label>
+                {receiptPreview && (
+                  <button onClick={() => { setReceiptPreview(null); if (editTx) localStorage.removeItem(`receipt_${editTx.id}`) }}
+                    style={{ fontSize: '11px', color: dm ? '#f87171' : '#dc2626', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>削除</button>
+                )}
+              </div>
+            </div>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => setEditTx(null)} style={{
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
@@ -402,6 +521,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>明細</div>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
+            <button onClick={exportCSV} title="CSVダウンロード" style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer' }}>📥 CSV</button>
             <button onClick={() => navigate('/calendar')} style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer' }}>📅</button>
             <button onClick={() => navigate('/analysis')} style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer' }}>📊</button>
             <button onClick={() => navigate('/add', { state: { month: monthKey } })} style={{ background: accent, border: 'none', color: '#fff', fontSize: '12px', fontWeight: '700', padding: '6px 14px', borderRadius: '20px', cursor: 'pointer' }}>＋ 追加</button>
@@ -487,7 +607,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
         {loading ? (
-          <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '40px' }}>読み込み中...</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className={dm ? 'sk-dark' : 'sk'} style={{ height: '64px', borderRadius: '12px' }} />
+            ))}
+          </div>
         ) : sortedDates.length === 0 ? (
           <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '40px' }}>
             {search || filterType !== 'all' || dateFrom || dateTo ? '該当する取引がありません' : 'まだ記録がありません'}
@@ -505,14 +629,22 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const amtColor = isTransferTx ? muted : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
               const sign = isTransferTx ? '⇄ ' : isPaymentTx ? '-' : isIncome ? '+' : '-'
               const catColor = getCatColor(t.category)
+              const catIcon = getCatIcon(t.category)
+              const hasReceipt = !!localStorage.getItem(`receipt_${t.id}`)
               return (
-                <div key={t.id} style={{
+                <SwipeRow key={t.id} onDelete={() => handleDelete(t.id)}>
+                <div style={{
                   background: surface, border: `1px solid ${border}`, borderRadius: '12px',
-                  padding: '11px 14px', marginBottom: '6px',
+                  padding: '11px 14px',
                   display: 'flex', alignItems: 'center', gap: '10px',
                   opacity: t.is_paid ? 0.55 : 1,
                 }}>
-                  <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
+                  <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
+                    {catIcon
+                      ? <span style={{ fontSize: '16px' }}>{catIcon}</span>
+                      : <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: catColor, margin: '0 auto' }} />
+                    }
+                  </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {t.memo || t.category}
@@ -528,6 +660,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                       {t.type === 'deferred' && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>{t.credit_card} · {t.billing_month?.replace('-', '年')}月請求</span>}
                       {t.is_recurring && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>定期</span>}
                       {isPaymentTx && <span style={{ color: dm ? '#4ade80' : '#16a34a', background: dm ? 'rgba(74,222,128,0.1)' : '#f0fdf4', padding: '1px 5px', borderRadius: '4px' }}>💳 引き落とし</span>}
+                      {hasReceipt && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>📷</span>}
                       {(t.is_credit || t.type === 'deferred') && (
                         <button onClick={() => handleTogglePaid(t)} style={{
                           fontSize: '10px', padding: '2px 7px', borderRadius: '4px', cursor: 'pointer', border: 'none',
@@ -548,6 +681,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   )}
                   <button onClick={() => handleDelete(t.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0 }}>×</button>
                 </div>
+                </SwipeRow>
               )
             })}
           </div>

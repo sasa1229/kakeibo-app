@@ -41,6 +41,11 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const [pressedBtn, setPressedBtn] = useState('')
   const [showAllFriendTx, setShowAllFriendTx] = useState(false)
   const [shouldScrollComment, setShouldScrollComment] = useState(false)
+  const [householdPartner, setHouseholdPartner] = useState(null)
+  const [householdData, setHouseholdData] = useState(null)
+  const [householdLoading, setHouseholdLoading] = useState(false)
+  const [splitAmount, setSplitAmount] = useState('')
+  const [splitRatio, setSplitRatio] = useState(50)
 
   const btnPress = (key) => { setPressedBtn(key); setTimeout(() => setPressedBtn(''), 150) }
   const btnStyle = (key, base) => ({ ...base, transform: pressedBtn === key ? 'scale(0.94)' : 'scale(1)', transition: 'transform 0.1s, background 0.1s' })
@@ -162,6 +167,39 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
     await fetchAll()
   }
 
+  async function loadHouseholdData(friend) {
+    setHouseholdPartner(friend)
+    setHouseholdLoading(true)
+    setHouseholdData(null)
+    const monthKey = format(new Date(), 'yyyy-MM')
+    const [{ data: myTx }, { data: myTxAll }, { data: partnerTx }, { data: partnerTxAll }] = await Promise.all([
+      supabase.from('transactions').select('*').eq('user_id', userId).gte('date', `${monthKey}-01`),
+      supabase.from('transactions').select('*').eq('user_id', userId),
+      supabase.from('transactions').select('*').eq('user_id', friend.friendId).gte('date', `${monthKey}-01`),
+      supabase.from('transactions').select('*').eq('user_id', friend.friendId),
+    ])
+    function calcStats(txMonth, txAll) {
+      const income = (txMonth || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const paidCredit = (txAll || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
+      return { income, expense, saving, balance: income - cashExp - paidCredit - saving }
+    }
+    const my = calcStats(myTx, myTxAll)
+    const partner = calcStats(partnerTx, partnerTxAll)
+    setHouseholdData({
+      my, partner,
+      combined: {
+        income: my.income + partner.income,
+        expense: my.expense + partner.expense,
+        saving: my.saving + partner.saving,
+        balance: my.balance + partner.balance,
+      }
+    })
+    setHouseholdLoading(false)
+  }
+
   async function generateInviteLink() {
     setInviteLoading(true)
     await supabase.from('invite_tokens').delete().eq('created_by', userId).is('used_by', null)
@@ -281,7 +319,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   if (selectedFriend) {
     const f = selectedFriend
     return (
-      <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+      <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
         <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '14px 20px' }}>
           <button onClick={() => { setSelectedFriend(null); setShowDeleteConfirm(false); setShowCloseRequest(false); setShowAllFriendTx(false) }} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', marginBottom: '10px', padding: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>← 戻る</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -492,15 +530,15 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
   const normalFriends = friends.filter(f => !f.isClose)
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
         <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>FRIENDS</div>
         <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>フレンド</div>
       </div>
 
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
-        {[{ key: 'friends', label: 'フレンド一覧' }, { key: 'invite', label: '招待する' }].map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, padding: '12px', border: 'none', cursor: 'pointer', background: 'none', fontSize: '13px', fontWeight: tab === t.key ? '700' : '400', color: tab === t.key ? accent : muted, borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent' }}>{t.label}</button>
+        {[{ key: 'friends', label: 'フレンド一覧' }, { key: 'household', label: '🏠 世帯' }, { key: 'invite', label: '招待する' }].map(t => (
+          <button key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, padding: '12px', border: 'none', cursor: 'pointer', background: 'none', fontSize: '12px', fontWeight: tab === t.key ? '700' : '400', color: tab === t.key ? accent : muted, borderBottom: tab === t.key ? `2px solid ${ink}` : '2px solid transparent' }}>{t.label}</button>
         ))}
       </div>
 
@@ -565,6 +603,127 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                 </button>
               ))}
             </div>
+          </>
+        )}
+
+        {tab === 'household' && (
+          <>
+            {closeFriends.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px 16px' }}>
+                <div style={{ fontSize: '40px', marginBottom: '12px' }}>🏠</div>
+                <div style={{ fontSize: '14px', fontWeight: '600', color: ink, marginBottom: '6px' }}>パートナーがまだいません</div>
+                <div style={{ fontSize: '12px', color: muted, lineHeight: '1.7' }}>フレンド一覧から「親しい人」に申請すると世帯の収支をまとめて確認できます</div>
+              </div>
+            ) : (
+              <>
+                <div style={sectionStyle}>
+                  <div style={sectionHeaderStyle}>パートナーを選択</div>
+                  {closeFriends.map(f => (
+                    <button key={f.id} onClick={() => loadHouseholdData(f)}
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', background: householdPartner?.id === f.id ? accentLight : 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
+                      <div style={{ fontSize: '26px' }}>{f.avatar}</div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
+                        <div style={{ fontSize: '11px', color: muted }}>⭐ 親しい人</div>
+                      </div>
+                      {householdPartner?.id === f.id && <div style={{ fontSize: '11px', color: accent, fontWeight: '700' }}>選択中 ✓</div>}
+                    </button>
+                  ))}
+                </div>
+
+                {householdLoading && (
+                  <div style={{ textAlign: 'center', padding: '32px', color: muted, fontSize: '13px' }}>読み込み中...</div>
+                )}
+
+                {!householdLoading && householdData && householdPartner && (
+                  <>
+                    <div style={sectionStyle}>
+                      <div style={sectionHeaderStyle}>🏠 世帯合計（今月）</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', padding: '12px' }}>
+                        {[
+                          { label: '合計収入', val: householdData.combined.income, color: dm ? '#4ade80' : '#16a34a' },
+                          { label: '合計支出', val: householdData.combined.expense, color: dm ? '#f87171' : '#dc2626' },
+                          { label: '合計貯金', val: householdData.combined.saving, color: accent },
+                          { label: '合計残高', val: householdData.combined.balance, color: householdData.combined.balance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') },
+                        ].map(item => (
+                          <div key={item.label} style={{ background: surface2, borderRadius: '10px', padding: '12px 14px' }}>
+                            <div style={{ fontSize: '10px', color: muted, marginBottom: '4px' }}>{item.label}</div>
+                            <div style={{ fontSize: '15px', fontWeight: '700', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={sectionStyle}>
+                      <div style={sectionHeaderStyle}>個別内訳</div>
+                      <div style={{ padding: '12px' }}>
+                        {[
+                          { label: 'あなた', stats: householdData.my, avatar: null },
+                          { label: householdPartner.displayName, stats: householdData.partner, avatar: householdPartner.avatar },
+                        ].map(({ label, stats, avatar }) => (
+                          <div key={label} style={{ background: surface2, borderRadius: '10px', padding: '12px 14px', marginBottom: '8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                              {avatar && <span style={{ fontSize: '18px' }}>{avatar}</span>}
+                              <span style={{ fontSize: '13px', fontWeight: '700', color: ink }}>{label}</span>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+                              {[
+                                { label: '収入', val: stats.income, color: dm ? '#4ade80' : '#16a34a' },
+                                { label: '支出', val: stats.expense, color: dm ? '#f87171' : '#dc2626' },
+                                { label: '貯金', val: stats.saving, color: accent },
+                              ].map(item => (
+                                <div key={item.label} style={{ textAlign: 'center' }}>
+                                  <div style={{ fontSize: '9px', color: muted }}>{item.label}</div>
+                                  <div style={{ fontSize: '12px', fontWeight: '600', color: item.color, ...MONO }}>¥{item.val.toLocaleString()}</div>
+                                </div>
+                              ))}
+                            </div>
+                            {householdData.combined.expense > 0 && (
+                              <div>
+                                <div style={{ fontSize: '9px', color: muted, marginBottom: '4px' }}>支出割合 {Math.round(stats.expense / householdData.combined.expense * 100)}%</div>
+                                <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                                  <div style={{ height: '100%', width: `${Math.min(100, Math.round(stats.expense / householdData.combined.expense * 100))}%`, background: accent, borderRadius: '3px' }} />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={sectionStyle}>
+                      <div style={sectionHeaderStyle}>割り勘計算機</div>
+                      <div style={{ padding: '12px 16px 16px' }}>
+                        <div style={{ fontSize: '12px', color: muted, marginBottom: '10px' }}>金額を入力して按分を計算</div>
+                        <input
+                          type='number' value={splitAmount} onChange={e => setSplitAmount(e.target.value)}
+                          placeholder='金額を入力 (例: 10000)'
+                          style={{ width: '100%', padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '14px', background: surface2, color: ink, outline: 'none', marginBottom: '12px', boxSizing: 'border-box' }}
+                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+                          <span style={{ fontSize: '11px', color: muted, flexShrink: 0, minWidth: '60px' }}>あなた {splitRatio}%</span>
+                          <input type='range' min='0' max='100' value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))}
+                            style={{ flex: 1, accentColor: accent }} />
+                          <span style={{ fontSize: '11px', color: muted, flexShrink: 0, minWidth: '80px', textAlign: 'right' }}>{householdPartner.displayName} {100 - splitRatio}%</span>
+                        </div>
+                        {Number(splitAmount) > 0 && (
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                            <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', textAlign: 'center', border: `1px solid ${accent}40` }}>
+                              <div style={{ fontSize: '10px', color: muted, marginBottom: '4px' }}>あなた</div>
+                              <div style={{ fontSize: '20px', fontWeight: '700', color: accent, ...MONO }}>¥{Math.round(Number(splitAmount) * splitRatio / 100).toLocaleString()}</div>
+                            </div>
+                            <div style={{ background: surface2, borderRadius: '10px', padding: '12px', textAlign: 'center', border: `1px solid ${border}` }}>
+                              <div style={{ fontSize: '10px', color: muted, marginBottom: '4px' }}>{householdPartner.displayName}</div>
+                              <div style={{ fontSize: '20px', fontWeight: '700', color: ink, ...MONO }}>¥{Math.round(Number(splitAmount) * (100 - splitRatio) / 100).toLocaleString()}</div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
 

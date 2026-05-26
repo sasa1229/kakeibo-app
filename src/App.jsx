@@ -228,6 +228,27 @@ export default function App() {
           .pc-sidenav { display: none !important; }
           .main-content { margin-left: 0; }
         }
+        @keyframes pageIn {
+          from { opacity: 0; transform: translateY(8px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .page-root { animation: pageIn 0.22s ease; }
+        @keyframes shimmer {
+          0%   { background-position: -600px 0; }
+          100% { background-position:  600px 0; }
+        }
+        .sk {
+          background: linear-gradient(90deg, #ece8e2 25%, #f5f2ee 50%, #ece8e2 75%);
+          background-size: 1200px 100%;
+          animation: shimmer 1.5s infinite linear;
+          border-radius: 6px;
+        }
+        .sk-dark {
+          background: linear-gradient(90deg, #1e2334 25%, #252e42 50%, #1e2334 75%);
+          background-size: 1200px 100%;
+          animation: shimmer 1.5s infinite linear;
+          border-radius: 6px;
+        }
       `}</style>
 
       {/* PC サイドナビ */}

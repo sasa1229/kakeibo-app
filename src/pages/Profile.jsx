@@ -191,12 +191,17 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     setExportLoading(true)
     const { data } = await supabase.from('transactions').select('*').eq('user_id', user.id).order('date', { ascending: false })
     if (data) {
-      const header = '日付,種類,カテゴリ,メモ,金額,クレカ,請求月,定期\n'
-      const rows = data.map(t => [t.date, t.type, t.category, t.memo || '', t.amount, t.credit_card || '', t.billing_month || '', t.is_recurring ? '定期' : ''].join(',')).join('\n')
-      const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' })
+      const typeLabel = { income: '収入', expense: '支出', saving: '貯金', credit: 'クレカ', deferred: '後払い', payment: 'クレカ支払い', transfer_out: '振替出', transfer_in: '振替入' }
+      const headers = ['日付', '種別', 'カテゴリ', 'メモ', '金額（円）', 'クレカ名', '請求月', '定期']
+      const csvRows = data.map(t => [
+        t.date, typeLabel[t.type] || t.type, t.category || '',
+        t.memo || '', t.type === 'income' ? t.amount : -t.amount,
+        t.credit_card || '', t.billing_month || '', t.is_recurring ? '定期' : '',
+      ])
+      const csv = [headers, ...csvRows].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n')
+      const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
-      const a = document.createElement('a'); a.href = url; a.download = `kakeibo_${format(new Date(), 'yyyyMM')}.csv`; a.click()
-      URL.revokeObjectURL(url)
+      const a = document.createElement('a'); a.href = url; a.download = `家計簿_全データ_${format(new Date(), 'yyyyMM')}.csv`; a.click()
     }
     setExportLoading(false)
   }

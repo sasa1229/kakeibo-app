@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { format, addMonths, subMonths, differenceInDays } from 'date-fns'
 import { ja } from 'date-fns/locale'
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -45,6 +46,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [quickDone, setQuickDone] = useState(false)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null) // {memo, date} 未設定アラート用
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const DEFAULT_WIDGET_ORDER = ['credit', 'recurring', 'next_credit', 'categories', 'cta']
+  const [widgetOrder, setWidgetOrder] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('homeWidgetOrder') || 'null')
+      if (saved && DEFAULT_WIDGET_ORDER.every(w => saved.includes(w))) return saved
+    } catch(e) {}
+    return DEFAULT_WIDGET_ORDER
+  })
+  const [editLayout, setEditLayout] = useState(false)
 
   const PALETTE = {
     rose:   { a: '#c47880', al: '#fdf0f2', at: '#5a2830' },
@@ -198,6 +208,22 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
 
+  function getCatIcon(name) {
+    return categories.find(c => c.name === name)?.icon || null
+  }
+
+  function moveWidget(id, dir) {
+    setWidgetOrder(order => {
+      const i = order.indexOf(id)
+      const target = dir === 'up' ? i - 1 : i + 1
+      if (target < 0 || target >= order.length) return order
+      const next = [...order]
+      ;[next[i], next[target]] = [next[target], next[i]]
+      localStorage.setItem('homeWidgetOrder', JSON.stringify(next))
+      return next
+    })
+  }
+
   // 振替判定
   const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
@@ -262,6 +288,28 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
   const advice = getAdvice()
 
+  function generateMonthlyComment() {
+    const today = new Date()
+    const day = today.getDate()
+    const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()
+    const p = day / daysInMonth
+    const topCat = cats[0]
+    const ratio = income > 0 ? expense / income : 0
+    const projected = p > 0 ? Math.round(expense / p) : 0
+    const needed = Math.max(0, Math.round(income * savingRateGoal / 100) - saving)
+    const dailyBudget = daysToPayday > 0 ? Math.round(balance / daysToPayday) : 0
+    if (income === 0) return { text: 'まず今月の収入を記録してみましょう。記録するだけで支出への意識が変わります。', emoji: '📝' }
+    if (balance < 0) return { text: `支出が収入を¥${Math.abs(balance).toLocaleString()}超えています。${topCat ? topCat[0] + '（¥' + topCat[1].toLocaleString() + '）が最多支出です。' : '各カテゴリを見直してみてください。'}`, emoji: '⚠️' }
+    if (savingRate >= savingRateGoal) {
+      const annualProjection = Math.round(saving * (12 / (p || 1)))
+      return { text: `貯金率${savingRate}%で目標${savingRateGoal}%をクリア！このペースを維持すると年間約¥${annualProjection.toLocaleString()}の貯蓄になります。`, emoji: '🎉' }
+    }
+    if (ratio > 0.75 && p < 0.75) return { text: `月の${Math.round(p * 100)}%時点で収入の${Math.round(ratio * 100)}%を使用中。残り${daysToPayday}日は1日¥${dailyBudget.toLocaleString()}以内が目安です。`, emoji: '💸' }
+    if (p >= 0.8 && ratio < 0.6) return { text: `月末が近いですが収支は優秀です（支出${Math.round(ratio * 100)}%）。残高¥${balance.toLocaleString()}で月を締めくくれそうです。`, emoji: '✅' }
+    if (needed > 0) return { text: `目標貯金率${savingRateGoal}%達成にはあと¥${needed.toLocaleString()}の貯金が必要です。${topCat ? '最多支出は' + topCat[0] + '（¥' + topCat[1].toLocaleString() + '）です。' : ''}`, emoji: '💡' }
+    return { text: `収支バランスは良好です。残高¥${balance.toLocaleString()}のうち¥${Math.round(balance * 0.3).toLocaleString()}ほど追加で貯金に回すと、さらに安心の家計になります。`, emoji: '✨' }
+  }
+
   async function handleQuickSubmit() {
     if (!quickAmount || parseInt(quickAmount) <= 0) return
     setQuickLoading(true)
@@ -292,7 +340,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 引き落とし先未設定カスタムモーダル */}
       {paymentAlertModal && (
@@ -496,10 +544,38 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', fontSize: '16px' }}>›</button>
           </div>
         </div>
-        <div style={{ fontSize: '10px', color: muted, marginBottom: '12px' }}>
-          給料日まであと{daysToPayday}日
-          {showCredit && <span style={{ marginLeft: '8px' }}>クレカ支払日まであと{daysToCreditPayday}日</span>}
-        </div>
+        {/* 残り日数バー */}
+        {(() => {
+          const td = new Date()
+          const pd = profile.payday || 25
+          const prevPay = td.getDate() >= pd
+            ? new Date(td.getFullYear(), td.getMonth(), pd)
+            : new Date(td.getFullYear(), td.getMonth() - 1, pd)
+          const nextPay = td.getDate() >= pd
+            ? new Date(td.getFullYear(), td.getMonth() + 1, pd)
+            : new Date(td.getFullYear(), td.getMonth(), pd)
+          const total = Math.max(1, differenceInDays(nextPay, prevPay))
+          const elapsed = differenceInDays(td, prevPay)
+          const pct = Math.min(100, Math.round(elapsed / total * 100))
+          const urgent = daysToPayday <= 3
+          return (
+            <div style={{ marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                <span style={{ fontSize: '10px', color: muted }}>給料日まで</span>
+                <span style={{ fontSize: '11px', color: urgent ? (dm ? '#f87171' : '#dc2626') : accent, fontWeight: '700' }}>
+                  {daysToPayday === 0 ? '🎉 今日！' : `あと${daysToPayday}日`}
+                </span>
+              </div>
+              <div style={{ height: '7px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${pct}%`, background: urgent ? (dm ? '#f87171' : '#dc2626') : accent, borderRadius: '4px', transition: 'width 0.6s ease' }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
+                <span style={{ fontSize: '9px', color: muted }}>前回から{elapsed}日経過 / {total}日周期</span>
+                {showCredit && <span style={{ fontSize: '9px', color: muted }}>クレカ支払まで{daysToCreditPayday}日</span>}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* 総資産 + 隠すボタン */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
@@ -585,6 +661,22 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         </div>
       </div>
 
+      {/* Claude月次コメント */}
+      {!loading && (() => {
+        const c = generateMonthlyComment()
+        return (
+          <div style={{ padding: '10px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
+            <div style={{ background: dm ? '#1a1730' : '#f8f5ff', border: `1px solid ${dm ? '#3a2860' : '#d4c0f8'}`, borderRadius: '12px', padding: '11px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '20px', flexShrink: 0 }}>{c.emoji}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '9px', fontFamily: 'monospace', color: dm ? '#a070e0' : '#6b46c1', fontWeight: '700', letterSpacing: '0.08em', marginBottom: '4px' }}>CLAUDE AI · 月次レポート</div>
+                <div style={{ fontSize: '12px', color: ink, lineHeight: '1.65' }}>{c.text}</div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* メインコンテンツ */}
       <div style={{ padding: '12px 16px' }}>
         <style>{`
@@ -592,152 +684,236 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             .home-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
           }
         `}</style>
+
+        {/* レイアウト編集トグル */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+          <button onClick={() => setEditLayout(v => !v)} style={{
+            fontSize: '11px', color: editLayout ? accent : muted,
+            background: editLayout ? accentLight : 'transparent',
+            border: `1px solid ${editLayout ? accent : border}`,
+            borderRadius: '20px', padding: '4px 12px', cursor: 'pointer',
+          }}>
+            {editLayout ? '✅ 完了' : '⠿ 並び替え'}
+          </button>
+        </div>
+
         <div className="home-grid" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-          {/* 左カラム */}
+          {/* 左カラム（並び替え可能ウィジェット） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-
-            {/* クレカ支払い */}
-            {nextMonthCredits.filter(t => !t.is_paid).length > 0 && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
-                <div onClick={() => setCollapseCredit(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseCredit ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
-                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: dm ? '#f08080' : '#dc2626', flexShrink: 0 }} />
-                  <div style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>今月のクレカ支払い</div>
-                  <span style={{ fontSize: '12px', color: dm ? '#f08080' : '#c04040', marginLeft: 'auto', fontWeight: '600' }}>-¥{nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0).toLocaleString()}</span>
-                  <span style={{ fontSize: '10px', color: muted }}>{collapseCredit ? '▼' : '▲'}</span>
+            {widgetOrder.map((wid, idx) => {
+              const reorderBtns = editLayout ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginLeft: '6px', flexShrink: 0 }}>
+                  <button onClick={() => moveWidget(wid, 'up')} disabled={idx === 0}
+                    style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '4px', width: '22px', height: '22px', cursor: 'pointer', color: idx === 0 ? border : muted, fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▲</button>
+                  <button onClick={() => moveWidget(wid, 'down')} disabled={idx === widgetOrder.length - 1}
+                    style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '4px', width: '22px', height: '22px', cursor: 'pointer', color: idx === widgetOrder.length - 1 ? border : muted, fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▼</button>
                 </div>
-                {!collapseCredit && nextMonthCredits.filter(t => !t.is_paid).map(t => (
-                  <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '12px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
-                      <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{t.type === 'deferred' ? t.credit_card : 'クレカ'} · 先月利用分</div>
-                    </div>
-                    <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{t.amount.toLocaleString()}</span>
-                    <button onClick={async () => {
-                      await processPayment([t])
-                      fetchData()
-                    }} style={{ padding: '5px 12px', borderRadius: '6px', cursor: 'pointer', border: 'none', fontSize: '11px', fontWeight: '600', flexShrink: 0, background: dm ? '#f08080' : '#dc2626', color: '#fff' }}>支払った</button>
-                  </div>
-                ))}
-              </div>
-            )}
+              ) : null
 
-            {/* 定期支払い */}
-            {recurringSchedules.length > 0 && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
-                <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
-                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
-                  <div style={{ fontSize: '12px', fontWeight: '600', color: accent }}>定期支払い</div>
-                  <span style={{ fontSize: '12px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>-¥{recurringSchedules.filter(s => {
-                    const vd = currentDate; const cd = new Date(s.created_at)
-                    const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                    const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                    if (vmk === cmk) return true
-                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                    return s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                  }).reduce((s, r) => s + r.amount, 0).toLocaleString()}/月</span>
-                  <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
-                </div>
-                {!collapseRecurring && recurringSchedules.map(s => {
-                  const asset = assets.find(a => a.id === s.asset_id)
-                  const vd = currentDate; const cd = new Date(s.created_at)
-                  const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                  const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                  let isDue
-                  if (vmk === cmk) { isDue = true }
-                  else {
-                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                    isDue = s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                  }
-                  return (
-                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '12px', color: ink, fontWeight: '500' }}>
-                          {s.name}
-                          {!isDue && <span style={{ fontSize: '10px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
-                        </div>
-                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                          {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} · {s.category}
-                          {asset && <span style={{ color: asset.color, marginLeft: '4px' }}>{asset.icon} {asset.name}</span>}
-                          {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px' }}>💳 {s.credit_card}</span>}
-                        </div>
+              if (wid === 'credit') {
+                const unpaidCredits = nextMonthCredits.filter(t => !t.is_paid)
+                if (unpaidCredits.length === 0) return null
+                return (
+                  <div key="credit" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
+                    <div style={{ flex: 1, background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
+                      <div onClick={() => setCollapseCredit(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseCredit ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
+                        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: dm ? '#f08080' : '#dc2626', flexShrink: 0 }} />
+                        <div style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>今月のクレカ支払い</div>
+                        <span style={{ fontSize: '12px', color: dm ? '#f08080' : '#c04040', marginLeft: 'auto', fontWeight: '600' }}>-¥{unpaidCredits.reduce((s, t) => s + t.amount, 0).toLocaleString()}</span>
+                        <span style={{ fontSize: '10px', color: muted }}>{collapseCredit ? '▼' : '▲'}</span>
                       </div>
-                      <span style={{ fontSize: '12px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* 来月請求予定（クリックで来月の明細へ） */}
-            {showCredit && thisMonthCreditTotal > 0 && (
-              <div onClick={() => {
-                const nextMk = format(addMonths(currentDate, 1), 'yyyy-MM')
-                sessionStorage.setItem('listMonth', nextMk)
-                navigate('/list')
-              }} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: muted, flexShrink: 0 }} />
-                <span style={{ fontSize: '12px', color: muted, flex: 1 }}>来月の請求予定</span>
-                <span style={{ fontSize: '12px', color: accent }}>明細へ →</span>
-                <span style={{ fontSize: '13px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{thisMonthCreditTotal.toLocaleString()}</span>
-              </div>
-            )}
-
-            {/* カテゴリ別支出 */}
-            {cats.length > 0 && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
-                <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{expense.toLocaleString()}</span>
-                </div>
-                <div style={{ padding: '10px 14px' }}>
-                  {/* 予算超過アラート */}
-                  {overBudgetCats.length > 0 && (
-                    <div style={{ background: dm ? 'rgba(239,68,68,0.12)' : '#fff5f5', border: `1px solid ${dm ? '#7f1d1d' : '#fca5a5'}`, borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', fontSize: '12px', color: dm ? '#f87171' : '#dc2626' }}>
-                      ⚠️ {overBudgetCats.map(([cat]) => cat).join('・')} が予算を超えています！
-                    </div>
-                  )}
-                  {cats.map(([cat, amt]) => {
-                    const budget = catBudgetMap[cat]
-                    const isOver = budget && amt > budget
-                    const barWidth = budget
-                      ? Math.min(100, Math.round(amt / budget * 100))
-                      : Math.round(amt / maxCat * 100)
-                    const barColor = isOver ? (dm ? '#f87171' : '#dc2626') : getCatColor(cat)
-                    return (
-                      <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: barColor, flexShrink: 0 }} />
-                        <div style={{ fontSize: '12px', width: '80px', flexShrink: 0, color: ink }}>{cat}</div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ position: 'relative', height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ height: '100%', width: `${barWidth}%`, background: barColor, borderRadius: '3px', transition: 'width 0.5s ease' }} />
+                      {!collapseCredit && unpaidCredits.map(t => (
+                        <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontSize: '12px', color: ink, fontWeight: '500' }}>{t.memo || t.category}</div>
+                            <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{t.type === 'deferred' ? t.credit_card : 'クレカ'} · 先月利用分</div>
                           </div>
-                          {budget && (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
-                              <span style={{ fontSize: '9px', color: isOver ? barColor : muted }}>
-                                {isOver ? `¥${(amt - budget).toLocaleString()} 超過` : `残¥${(budget - amt).toLocaleString()}`}
-                              </span>
-                              <span style={{ fontSize: '9px', color: muted }}>予算¥{budget.toLocaleString()}</span>
-                            </div>
-                          )}
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{t.amount.toLocaleString()}</span>
+                          <button onClick={async () => { await processPayment([t]); fetchData() }}
+                            style={{ padding: '5px 12px', borderRadius: '6px', cursor: 'pointer', border: 'none', fontSize: '11px', fontWeight: '600', flexShrink: 0, background: dm ? '#f08080' : '#dc2626', color: '#fff' }}>支払った</button>
                         </div>
-                        <div style={{ fontSize: '12px', fontWeight: '600', color: barColor, minWidth: '70px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+                      ))}
+                    </div>
+                    {reorderBtns}
+                  </div>
+                )
+              }
 
-            {/* 詳細入力ボタン */}
-            <button onClick={() => navigate('/add')} style={{ width: '100%', padding: '13px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
-              ＋ 詳細入力
-            </button>
+              if (wid === 'recurring') {
+                if (recurringSchedules.length === 0) return null
+                return (
+                  <div key="recurring" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
+                    <div style={{ flex: 1, background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
+                      <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
+                        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
+                        <div style={{ fontSize: '12px', fontWeight: '600', color: accent }}>定期支払い</div>
+                        <span style={{ fontSize: '12px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>-¥{recurringSchedules.filter(s => {
+                          const vd = currentDate; const cd = new Date(s.created_at)
+                          const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
+                          const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
+                          if (vmk === cmk) return true
+                          const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
+                          const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
+                          return s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
+                        }).reduce((s, r) => s + r.amount, 0).toLocaleString()}/月</span>
+                        <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
+                      </div>
+                      {!collapseRecurring && recurringSchedules.map(s => {
+                        const asset = assets.find(a => a.id === s.asset_id)
+                        const vd = currentDate; const cd = new Date(s.created_at)
+                        const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
+                        const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
+                        let isDue
+                        if (vmk === cmk) { isDue = true }
+                        else {
+                          const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
+                          const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
+                          isDue = s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
+                        }
+                        return (
+                          <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontSize: '12px', color: ink, fontWeight: '500' }}>
+                                {s.name}
+                                {!isDue && <span style={{ fontSize: '10px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
+                              </div>
+                              <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
+                                {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} · {s.category}
+                                {asset && <span style={{ color: asset.color, marginLeft: '4px' }}>{asset.icon} {asset.name}</span>}
+                                {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px' }}>💳 {s.credit_card}</span>}
+                              </div>
+                            </div>
+                            <span style={{ fontSize: '12px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    {reorderBtns}
+                  </div>
+                )
+              }
+
+              if (wid === 'next_credit') {
+                if (!showCredit || thisMonthCreditTotal === 0) return null
+                return (
+                  <div key="next_credit" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
+                    <div style={{ flex: 1 }} onClick={() => { const nextMk = format(addMonths(currentDate, 1), 'yyyy-MM'); sessionStorage.setItem('listMonth', nextMk); navigate('/list') }}>
+                      <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: muted, flexShrink: 0 }} />
+                        <span style={{ fontSize: '12px', color: muted, flex: 1 }}>来月の請求予定</span>
+                        <span style={{ fontSize: '12px', color: accent }}>明細へ →</span>
+                        <span style={{ fontSize: '13px', fontWeight: '600', color: dm ? '#f08080' : '#c04040' }}>-¥{thisMonthCreditTotal.toLocaleString()}</span>
+                      </div>
+                    </div>
+                    {reorderBtns}
+                  </div>
+                )
+              }
+
+              if (wid === 'categories') {
+                if (cats.length === 0) return null
+                const donutData = cats.map(([cat, amt]) => ({ name: cat, value: amt, color: getCatColor(cat) }))
+                return (
+                  <div key="categories" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
+                    <div style={{ flex: 1, background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
+                      <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <button onClick={() => navigate('/goals')}
+                            style={{ fontSize: '10px', color: accent, background: accentLight, border: `1px solid ${accent}40`, borderRadius: '6px', padding: '3px 8px', cursor: 'pointer', fontWeight: '600' }}>⚙️ 予算設定 →</button>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{expense.toLocaleString()}</span>
+                        </div>
+                      </div>
+                      {/* ドーナツチャート */}
+                      <div style={{ padding: '12px 14px 4px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ width: 100, height: 100, flexShrink: 0 }}>
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie data={donutData} cx="50%" cy="50%" innerRadius={28} outerRadius={46} dataKey="value" startAngle={90} endAngle={-270} strokeWidth={0}>
+                                {donutData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                              </Pie>
+                              <Tooltip formatter={(v) => `¥${v.toLocaleString()}`} contentStyle={{ fontSize: '11px', background: surface, border: `1px solid ${border}`, borderRadius: '6px', color: ink }} />
+                            </PieChart>
+                          </ResponsiveContainer>
+                        </div>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {donutData.map(d => (
+                            <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: d.color, flexShrink: 0 }} />
+                              <span style={{ fontSize: '11px', color: ink, flex: 1 }}>
+                                {getCatIcon(d.name) && <span style={{ marginRight: '3px' }}>{getCatIcon(d.name)}</span>}
+                                {d.name}
+                              </span>
+                              <span style={{ fontSize: '10px', color: muted }}>{expense > 0 ? Math.round(d.value / expense * 100) : 0}%</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div style={{ padding: '4px 14px 10px' }}>
+                        {/* 予算超過アラート */}
+                        {overBudgetCats.length > 0 && (
+                          <div style={{ background: dm ? 'rgba(239,68,68,0.12)' : '#fff5f5', border: `1px solid ${dm ? '#7f1d1d' : '#fca5a5'}`, borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', fontSize: '12px', color: dm ? '#f87171' : '#dc2626' }}>
+                            ⚠️ {overBudgetCats.map(([cat]) => cat).join('・')} が予算を超えています！
+                          </div>
+                        )}
+                        {cats.map(([cat, amt]) => {
+                          const budget = catBudgetMap[cat]
+                          const isOver = budget && amt > budget
+                          const barWidth = budget
+                            ? Math.min(100, Math.round(amt / budget * 100))
+                            : Math.round(amt / maxCat * 100)
+                          const barColor = isOver ? (dm ? '#f87171' : '#dc2626') : getCatColor(cat)
+                          const icon = getCatIcon(cat)
+                          return (
+                            <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                              <div style={{ fontSize: '14px', width: '20px', textAlign: 'center', flexShrink: 0 }}>
+                                {icon
+                                  ? <span>{icon}</span>
+                                  : <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: barColor, margin: '0 auto' }} />
+                                }
+                              </div>
+                              <div style={{ fontSize: '12px', width: '72px', flexShrink: 0, color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat}</div>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ position: 'relative', height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                                  <div style={{ height: '100%', width: `${barWidth}%`, background: barColor, borderRadius: '3px', transition: 'width 0.5s ease' }} />
+                                </div>
+                                {budget && (
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                                    <span style={{ fontSize: '9px', color: isOver ? barColor : muted }}>
+                                      {isOver ? `¥${(amt - budget).toLocaleString()} 超過` : `残¥${(budget - amt).toLocaleString()}`}
+                                    </span>
+                                    <span style={{ fontSize: '9px', color: muted }}>予算¥{budget.toLocaleString()}</span>
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '12px', fontWeight: '600', color: barColor, minWidth: '70px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    {reorderBtns}
+                  </div>
+                )
+              }
+
+              if (wid === 'cta') {
+                return (
+                  <div key="cta" style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
+                    <button onClick={() => navigate('/add')} style={{ flex: 1, padding: '13px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
+                      ＋ 詳細入力
+                    </button>
+                    {reorderBtns}
+                  </div>
+                )
+              }
+
+              return null
+            })}
           </div>
 
-            {/* 右カラム（最近の取引） */}
+          {/* 右カラム（最近の取引） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
               <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -745,7 +921,18 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 <button onClick={() => navigate('/list')} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer', fontWeight: '600' }}>すべて見る →</button>
               </div>
               {loading ? (
-                <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
+                <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {[...Array(4)].map((_, i) => (
+                    <div key={i} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                      <div className={dm ? 'sk-dark' : 'sk'} style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0 }} />
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '13px', width: '60%' }} />
+                        <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '10px', width: '40%' }} />
+                      </div>
+                      <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '14px', width: '60px', flexShrink: 0 }} />
+                    </div>
+                  ))}
+                </div>
               ) : transactions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
               ) : (
@@ -756,9 +943,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     const isTransferTx = isTransfer(t.type)
                     const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
                     const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
+                    const catIcon = getCatIcon(t.category)
                     return (
                       <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
-                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
+                        <div style={{ width: '20px', textAlign: 'center', flexShrink: 0 }}>
+                          {catIcon
+                            ? <span style={{ fontSize: '14px' }}>{catIcon}</span>
+                            : <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category), margin: '0 auto' }} />
+                          }
+                        </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: '13px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
                           <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -768,14 +961,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                             {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}
                             {t.type === 'deferred' && <span style={{ color: dm ? '#f08080' : '#c04040' }}>後払い</span>}
                             {t.is_recurring && <span style={{ color: accent }}>定期</span>}
-                          {t.type === 'payment' && <span style={{ color: dm ? '#4ade80' : '#16a34a' }}>💳 引き落とし</span>}
+                            {t.type === 'payment' && <span style={{ color: dm ? '#4ade80' : '#16a34a' }}>💳 引き落とし</span>}
                           </div>
                         </div>
                         <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{t.amount.toLocaleString()}</div>
                       </div>
                     )
                   })}
-
                 </>
               )}
             </div>

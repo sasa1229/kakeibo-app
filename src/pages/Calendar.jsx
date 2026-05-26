@@ -23,6 +23,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [gcalLoaded, setGcalLoaded] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [gcalMsg, setGcalMsg] = useState('')
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -42,6 +45,15 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
+  useEffect(() => {
+    if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return
+    if (document.querySelector('script[src*="accounts.google.com/gsi/client"]')) { setGcalLoaded(true); return }
+    const s = document.createElement('script')
+    s.src = 'https://accounts.google.com/gsi/client'
+    s.async = true
+    s.onload = () => setGcalLoaded(true)
+    document.head.appendChild(s)
+  }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -54,6 +66,40 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     if (catData) setCategories(catData)
     if (rsData) setRecurringSchedules(rsData)
     setLoading(false)
+  }
+
+  function exportToGoogleCalendar() {
+    if (!gcalLoaded || !window.google) { setGcalMsg('⚠️ Google APIの読み込みに失敗しました'); return }
+    if (recurringSchedules.length === 0) { setGcalMsg('📅 エクスポートする定期スケジュールがありません'); return }
+    setExporting(true)
+    setGcalMsg('')
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+      scope: 'https://www.googleapis.com/auth/calendar.events',
+      callback: async (res) => {
+        if (res.error) { setGcalMsg('❌ 認証に失敗しました'); setExporting(false); return }
+        const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${res.access_token}` }
+        const now = new Date()
+        let created = 0
+        for (const s of recurringSchedules) {
+          const day = String(s.payment_day).padStart(2, '0')
+          const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${day}`
+          const event = {
+            summary: `💳 ${s.name}`,
+            description: `定期支払い: ¥${s.amount.toLocaleString()} (${s.category || ''})`,
+            start: { date: dateStr },
+            end: { date: dateStr },
+            recurrence: [s.payment_months > 1 ? `RRULE:FREQ=MONTHLY;INTERVAL=${s.payment_months}` : 'RRULE:FREQ=MONTHLY'],
+            colorId: '11',
+          }
+          const r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', { method: 'POST', headers, body: JSON.stringify(event) })
+          if (r.ok) created++
+        }
+        setGcalMsg(created > 0 ? `✅ ${created}件のスケジュールをGoogleカレンダーに書き出しました` : '⚠️ 書き出しに失敗しました')
+        setExporting(false)
+      },
+    })
+    tokenClient.requestAccessToken()
   }
 
   function getCatColor(name) {
@@ -104,7 +150,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
@@ -112,6 +158,17 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           <div>
             <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>CALENDAR</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+              <button onClick={exportToGoogleCalendar} disabled={!gcalLoaded || exporting}
+                style={{ padding: '7px 12px', background: gcalLoaded ? accent : border, color: gcalLoaded ? '#fff' : muted, border: 'none', borderRadius: '8px', fontSize: '11px', cursor: gcalLoaded ? 'pointer' : 'default', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '5px', opacity: exporting ? 0.7 : 1 }}>
+                📅 {exporting ? '書き出し中...' : 'GCal 連携'}
+              </button>
+            ) : (
+              <div style={{ fontSize: '9px', color: muted, textAlign: 'right', lineHeight: '1.5' }}>Google連携: .envに<br />VITE_GOOGLE_CLIENT_IDを設定</div>
+            )}
+            {gcalMsg && <div style={{ fontSize: '11px', color: gcalMsg.startsWith('✅') ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#c8553d') }}>{gcalMsg}</div>}
           </div>
         </div>
 
