@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths, subMonths, differenceInDays } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'

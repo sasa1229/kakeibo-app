@@ -61,7 +61,7 @@ function SwipeRow({ children, onDelete }) {
     </div>
   )
 }
-import { supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 

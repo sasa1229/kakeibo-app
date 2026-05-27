@@ -13,6 +13,7 @@ import Friends from './pages/Friends'
 import Assets from './pages/Assets'
 import InviteAccept from './pages/InviteAccept'
 import BottomNav from './components/BottomNav'
+import OfflineBanner from './components/OfflineBanner'
 import MessageNotification from './components/MessageNotification'
 
 const PALETTE = {
@@ -299,6 +300,7 @@ export default function App() {
 
       {/* スマホ用BottomNav */}
       <BottomNav darkMode={darkMode} accentColor={accentColor} unreadCount={unreadMessages.length} />
+      <OfflineBanner />
     </BrowserRouter>
   )
 }

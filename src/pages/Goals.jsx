@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
 
 function ConfettiExplosion({ show, key: _k }) {

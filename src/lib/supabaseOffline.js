@@ -1,0 +1,155 @@
+import { supabase as _supabase } from './supabase'
+import db from './localDb'
+
+const cacheKey = (table, userId) => `${table}_${userId}`
+
+async function fromCache(table, userId) {
+  try {
+    const entry = await db.cache.get(cacheKey(table, userId))
+    return entry?.data ?? null
+  } catch { return null }
+}
+
+async function toCache(table, userId, data) {
+  try {
+    await db.cache.put({
+      key: cacheKey(table, userId),
+      data: Array.isArray(data) ? data : [data],
+      updatedAt: Date.now(),
+    })
+  } catch (e) { console.warn('cache write failed', e) }
+}
+
+async function updateInCache(table, userId, id, updates) {
+  const cached = await fromCache(table, userId)
+  if (cached) await toCache(table, userId, cached.map(item => item.id === id ? { ...item, ...updates } : item))
+}
+
+async function removeFromCache(table, userId, id) {
+  const cached = await fromCache(table, userId)
+  if (cached) await toCache(table, userId, cached.filter(item => item.id !== id))
+}
+
+async function prependToCache(table, userId, items) {
+  const cached = await fromCache(table, userId) || []
+  const newItems = Array.isArray(items) ? items : [items]
+  await toCache(table, userId, [...newItems, ...cached])
+}
+
+function createOfflineQuery(tableName, realQuery) {
+  const state = {
+    operation: 'select',
+    userId: null,
+    single: false,
+    insertData: null,
+    updateData: null,
+    filters: [],
+  }
+
+  function wrap(q) {
+    return new Proxy(q, {
+      get(target, prop) {
+        if (prop === 'then') return (resolve, reject) => resolve$(target, tableName, state).then(resolve, reject)
+        if (prop === 'catch') return fn => resolve$(target, tableName, state).catch(fn)
+        if (prop === 'finally') return fn => resolve$(target, tableName, state).finally(fn)
+
+        return (...args) => {
+          switch (prop) {
+            case 'eq':
+              state.filters.push({ col: args[0], val: args[1] })
+              if (args[0] === 'user_id') state.userId = args[1]
+              if (args[0] === 'id' && tableName === 'profiles') state.userId = args[1]
+              break
+            case 'single': state.single = true; break
+            case 'insert': {
+              state.operation = 'insert'; state.insertData = args[0]
+              const d = Array.isArray(args[0]) ? args[0][0] : args[0]
+              if (d?.user_id) state.userId = d.user_id
+              break
+            }
+            case 'update': state.operation = 'update'; state.updateData = args[0]; break
+            case 'delete': state.operation = 'delete'; break
+            case 'upsert': {
+              state.operation = 'upsert'; state.insertData = args[0]
+              const du = Array.isArray(args[0]) ? args[0][0] : args[0]
+              if (du?.user_id) state.userId = du.user_id
+              if (du?.id && tableName === 'profiles') state.userId = du.id
+              break
+            }
+          }
+          return wrap(target[prop](...args))
+        }
+      },
+    })
+  }
+  return wrap(realQuery)
+}
+
+async function resolve$(realTarget, tableName, state) {
+  // --- 読み込み ---
+  if (state.operation === 'select') {
+    if (!navigator.onLine && state.userId) {
+      const cached = await fromCache(tableName, state.userId)
+      if (cached !== null) {
+        const data = state.single ? (cached[0] ?? null) : cached
+        return { data, error: null }
+      }
+      return { data: state.single ? null : [], error: null }
+    }
+    const result = await realTarget
+    if (!result.error && result.data !== undefined && state.userId) {
+      if (state.single && result.data) {
+        const existing = await fromCache(tableName, state.userId)
+        const merged = existing?.length ? [{ ...existing[0], ...result.data }] : [result.data]
+        await toCache(tableName, state.userId, merged)
+      } else if (!state.single && result.data) {
+        await toCache(tableName, state.userId, result.data)
+      }
+    }
+    return result
+  }
+
+  // --- 書き込み（オフライン）---
+  if (!navigator.onLine) {
+    const userId = state.userId
+    if (state.operation === 'insert' || state.operation === 'upsert') {
+      const items = Array.isArray(state.insertData) ? state.insertData : [state.insertData]
+      const withTempId = items.map(item => ({
+        ...item,
+        id: item.id || `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        _pending: true,
+      }))
+      if (userId) await prependToCache(tableName, userId, withTempId)
+      await db.pending.add({ tableName, operation: state.operation, data: state.insertData, userId, filters: state.filters, createdAt: Date.now() })
+      return { data: Array.isArray(state.insertData) ? withTempId : withTempId[0], error: null }
+    }
+    if (state.operation === 'update' && userId) {
+      const idFilter = state.filters.find(f => f.col === 'id')
+      if (idFilter) await updateInCache(tableName, userId, idFilter.val, state.updateData)
+      await db.pending.add({ tableName, operation: 'update', data: state.updateData, userId, filters: state.filters, createdAt: Date.now() })
+      return { data: state.updateData, error: null }
+    }
+    if (state.operation === 'delete' && userId) {
+      const idFilter = state.filters.find(f => f.col === 'id')
+      if (idFilter) await removeFromCache(tableName, userId, idFilter.val)
+      await db.pending.add({ tableName, operation: 'delete', data: null, userId, filters: state.filters, createdAt: Date.now() })
+      return { data: null, error: null }
+    }
+    return { data: null, error: { message: 'オフライン中のため操作できません' } }
+  }
+
+  // --- 書き込み（オンライン）---
+  const result = await realTarget
+  if (!result.error && state.userId) {
+    try { await db.cache.delete(cacheKey(tableName, state.userId)) } catch {}
+  }
+  return result
+}
+
+export const supabase = new Proxy(_supabase, {
+  get(target, prop) {
+    if (prop === 'from') return tableName => createOfflineQuery(tableName, target.from(tableName))
+    const val = target[prop]
+    return typeof val === 'function' ? val.bind(target) : val
+  },
+})
