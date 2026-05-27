@@ -751,10 +751,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         const c = generateMonthlyComment()
         return (
           <div style={{ padding: '10px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
-            <div className={dm ? 'sc-dark-sm' : 'sc-sm'} style={{ background: dm ? '#1a1730' : '#f8f5ff', padding: '11px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+            <div className={dm ? 'sc-dark-sm' : 'sc-sm'} style={{ background: accentLight, padding: '12px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
               <span style={{ fontSize: '20px', flexShrink: 0 }}>{c.emoji}</span>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '9px', fontFamily: 'monospace', color: dm ? '#a070e0' : '#6b46c1', fontWeight: '700', letterSpacing: '0.08em', marginBottom: '4px' }}>CLAUDE AI · 月次レポート</div>
                 <div style={{ fontSize: '12px', color: ink, lineHeight: '1.65' }}>{c.text}</div>
               </div>
             </div>
