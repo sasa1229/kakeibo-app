@@ -91,6 +91,7 @@ function fmtJST(created_at, updated_at) {
 
 export default function List({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [currentDate, setCurrentDate] = useState(() => {
     const saved = sessionStorage.getItem('listMonth')
     if (saved) {
@@ -132,6 +133,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     sessionStorage.setItem('listMonth', monthKey)
     return () => sessionStorage.removeItem('listMonth')
   }, [monthKey])
+
+  useEffect(() => {
+    const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
+    window.addEventListener('navStyleChange', handler)
+    return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
 
   useEffect(() => { fetchData() }, [currentDate])
 
@@ -330,8 +337,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     return categories.find(c => c.name === name)?.icon || null
   }
 
+  const isSideNav = navStyle === 'side'
+
   return (
-    <div className="page-root" style={{ paddingBottom: '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 引き落とし先未設定モーダル */}
       {paymentAlertModal && (

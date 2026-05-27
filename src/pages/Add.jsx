@@ -422,7 +422,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             {/* 金額・日付 */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
               <div>
                 <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
                   <span>金額</span>
@@ -430,31 +430,29 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     {showNumpad ? 'キーボード' : '🔢 テンキー'}
                   </button>
                 </label>
-                <div style={{ position: 'relative' }}>
-                  <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
-                    readOnly={showNumpad}
-                    placeholder="0" style={{ ...inputStyle, fontSize: '20px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
-                </div>
-                {showNumpad && (
-                  <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '8px', marginTop: '6px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                    {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
-                      <button key={k} onClick={() => {
-                        if (k === '⌫') setAmount(v => v.slice(0, -1))
-                        else setAmount(v => (v === '0' ? k : v + k).replace(/^0+(\d)/, '$1'))
-                      }} style={{
-                        padding: '14px', borderRadius: '10px', fontSize: '18px', fontWeight: '600',
-                        border: `1px solid ${border}`, background: k === '⌫' ? (dm ? '#2a1010' : '#fdf5f3') : surface,
-                        color: k === '⌫' ? '#c8553d' : ink, cursor: 'pointer',
-                      }}>{k}</button>
-                    ))}
-                  </div>
-                )}
+                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                  readOnly={showNumpad}
+                  placeholder="0" style={{ ...inputStyle, fontSize: '20px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
               </div>
               <div>
                 <label style={labelStyle}>日付</label>
                 <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
               </div>
             </div>
+            {showNumpad && (
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
+                  <button key={k} onClick={() => {
+                    if (k === '⌫') setAmount(v => v.slice(0, -1))
+                    else setAmount(v => (v === '0' ? k : v + k).replace(/^0+(\d)/, '$1'))
+                  }} style={{
+                    padding: '18px 8px', borderRadius: '10px', fontSize: '20px', fontWeight: '600',
+                    border: `1px solid ${border}`, background: k === '⌫' ? (dm ? '#2a1010' : '#fdf5f3') : surface,
+                    color: k === '⌫' ? '#c8553d' : ink, cursor: 'pointer',
+                  }}>{k}</button>
+                ))}
+              </div>
+            )}
 
             {/* カテゴリ */}
             <div style={sectionGap}>

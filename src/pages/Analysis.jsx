@@ -183,12 +183,12 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
       </div>
 
       {/* タブ */}
-      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
+      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}`, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
-            flex: 1, padding: '10px', background: 'none', border: 'none',
+            flexShrink: 0, padding: '10px 14px', background: 'none', border: 'none',
             borderBottom: activeTab === t.key ? `2px solid ${accent}` : '2px solid transparent',
-            fontSize: '12px', cursor: 'pointer',
+            fontSize: '13px', cursor: 'pointer', whiteSpace: 'nowrap',
             color: activeTab === t.key ? accent : muted,
             fontWeight: activeTab === t.key ? '700' : '400',
           }}>{t.label}</button>
