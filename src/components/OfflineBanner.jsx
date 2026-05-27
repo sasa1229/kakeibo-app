@@ -28,25 +28,39 @@ export default function OfflineBanner() {
 
   if (justSynced) return (
     <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
-      background: '#2d6a4f', color: '#fff',
-      padding: '8px 16px', textAlign: 'center', fontSize: '13px',
+      position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)',
+      zIndex: 9999, pointerEvents: 'none',
+      background: 'rgba(45, 106, 79, 0.82)', color: '#fff',
+      backdropFilter: 'blur(8px)',
+      padding: '5px 14px', borderRadius: '20px',
+      fontSize: '12px', fontWeight: 600,
+      boxShadow: '0 2px 10px rgba(0,0,0,0.15)',
+      whiteSpace: 'nowrap',
+      animation: 'slideDown 0.2s ease',
     }}>
-      ✅ オフライン中のデータを同期しました
+      ✅ 同期しました
     </div>
   )
 
   return (
     <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
-      background: '#b8860b', color: '#fff',
-      padding: '8px 16px', fontSize: '13px',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+      position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)',
+      zIndex: 9999, pointerEvents: 'none',
+      background: 'rgba(120, 90, 20, 0.72)', color: '#fff',
+      backdropFilter: 'blur(8px)',
+      padding: '5px 14px', borderRadius: '20px',
+      fontSize: '12px', fontWeight: 600,
+      boxShadow: '0 2px 10px rgba(0,0,0,0.12)',
+      display: 'flex', alignItems: 'center', gap: '6px',
+      whiteSpace: 'nowrap',
     }}>
-      <span>📡 オフライン中</span>
+      <span>📡 オフライン</span>
       {pendingCount > 0 && (
-        <span style={{ background: 'rgba(0,0,0,0.2)', padding: '2px 8px', borderRadius: '10px', fontSize: '11px' }}>
-          {pendingCount}件の操作を同期待ち
+        <span style={{
+          background: 'rgba(0,0,0,0.25)', padding: '1px 7px',
+          borderRadius: '10px', fontSize: '11px',
+        }}>
+          {pendingCount}件待機中
         </span>
       )}
     </div>
