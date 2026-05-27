@@ -378,16 +378,18 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {/* クロップモーダル（全画面） */}
       {showCropModal && cropSrc && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: '#000' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: '#111', display: 'flex', flexDirection: 'column' }}>
+
           {/* ヘッダー */}
           <div style={{
-            position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
-            padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            background: 'linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%)',
+            flexShrink: 0,
+            padding: '14px 20px',
             paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            background: '#000',
           }}>
             <button onClick={() => { setShowCropModal(false); setCropSrc(null) }}
-              style={{ background: 'none', border: 'none', color: '#fff', fontSize: '15px', cursor: 'pointer', padding: '6px 0' }}>
+              style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', fontSize: '15px', cursor: 'pointer', padding: '6px 0' }}>
               キャンセル
             </button>
             <div style={{ color: '#fff', fontSize: '15px', fontWeight: '600' }}>範囲を選ぶ</div>
@@ -397,8 +399,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             </button>
           </div>
 
-          {/* クロッパー本体：上部に寄せるため mediaBox を上寄せに */}
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: '120px' }}>
+          {/* クロッパー本体：画面幅の正方形ボックス → 円がヘッダー直下の中央に来る */}
+          <div style={{
+            flexShrink: 0,
+            width: '100%',
+            height: 'min(100vw, 60vh)',
+            position: 'relative',
+            background: '#000',
+          }}>
             <Cropper
               image={cropSrc}
               crop={crop}
@@ -410,22 +418,24 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               onZoomChange={setZoom}
               onCropComplete={onCropComplete}
               style={{
-                containerStyle: { background: '#111' },
-                cropAreaStyle: { border: `3px solid ${accent}`, boxShadow: '0 0 0 9999px rgba(0,0,0,0.65)' },
-                mediaStyle: { objectPosition: 'center top' },
+                containerStyle: { background: '#000' },
+                cropAreaStyle: { border: `3px solid ${accent}`, boxShadow: '0 0 0 9999px rgba(0,0,0,0.7)' },
               }}
             />
           </div>
 
-          {/* ズームスライダー（画面下部に固定） */}
+          {/* 残りスペース（黒背景） */}
+          <div style={{ flex: 1, background: '#000' }} />
+
+          {/* ズームスライダー＋説明（画面下部） */}
           <div style={{
-            position: 'absolute', bottom: 0, left: 0, right: 0,
-            padding: '16px 32px',
-            paddingBottom: 'max(24px, env(safe-area-inset-bottom, 24px))',
-            background: 'linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 100%)',
+            flexShrink: 0,
+            padding: '20px 32px',
+            paddingBottom: 'max(28px, env(safe-area-inset-bottom, 28px))',
+            background: '#000',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px' }}>
-              <span style={{ color: '#fff', fontSize: '18px', opacity: 0.7, flexShrink: 0, lineHeight: 1 }}>—</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '8px' }}>
+              <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '13px', flexShrink: 0 }}>小</span>
               <input
                 type="range"
                 min={1}
@@ -433,12 +443,12 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 step={0.05}
                 value={zoom}
                 onChange={e => setZoom(Number(e.target.value))}
-                style={{ flex: 1, accentColor: accent, cursor: 'pointer', height: '4px' }}
+                style={{ flex: 1, accentColor: accent, cursor: 'pointer' }}
               />
-              <span style={{ color: '#fff', fontSize: '20px', opacity: 0.7, flexShrink: 0, lineHeight: 1 }}>+</span>
+              <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '13px', flexShrink: 0 }}>大</span>
             </div>
-            <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', fontSize: '11px' }}>
-              ドラッグで移動 · スライダーでズーム
+            <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.35)', fontSize: '11px' }}>
+              ドラッグで位置調整・スライダーでズーム
             </div>
           </div>
         </div>
