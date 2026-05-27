@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
@@ -79,6 +79,51 @@ function SideNav({ darkMode, accentColor }) {
         )
       })}
     </nav>
+  )
+}
+
+// 下バー時のページ順（左スワイプ→次、右スワイプ→前）
+const SWIPE_PAGE_ORDER = ['/', '/list', '/friends', '/add', '/goals', '/assets', '/profile']
+
+function SwipeWrapper({ children }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const touchStartX = useRef(null)
+  const touchStartY = useRef(null)
+
+  function onTouchStart(e) {
+    const navStyle = localStorage.getItem('navStyle') || 'bottom'
+    if (navStyle !== 'bottom') return
+    touchStartX.current = e.touches[0].clientX
+    touchStartY.current = e.touches[0].clientY
+  }
+
+  function onTouchEnd(e) {
+    const navStyle = localStorage.getItem('navStyle') || 'bottom'
+    if (navStyle !== 'bottom' || touchStartX.current === null) return
+
+    const dx = e.changedTouches[0].clientX - touchStartX.current
+    const dy = e.changedTouches[0].clientY - touchStartY.current
+    touchStartX.current = null
+    touchStartY.current = null
+
+    // 80px以上 かつ 横方向が縦の2倍以上のとき
+    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2) return
+
+    const idx = SWIPE_PAGE_ORDER.indexOf(location.pathname)
+    if (idx === -1) return
+
+    if (dx < 0 && idx < SWIPE_PAGE_ORDER.length - 1) {
+      navigate(SWIPE_PAGE_ORDER[idx + 1])
+    } else if (dx > 0 && idx > 0) {
+      navigate(SWIPE_PAGE_ORDER[idx - 1])
+    }
+  }
+
+  return (
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      {children}
+    </div>
   )
 }
 
@@ -274,21 +319,23 @@ export default function App() {
       </div>
 
       {/* メインコンテンツ */}
-      <div className="main-content">
-        <Routes>
-          <Route path="/" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
-          <Route path="/add" element={<AddWithMonth {...commonProps} />} />
-          <Route path="/list" element={<List {...commonProps} />} />
-          <Route path="/calendar" element={<Calendar {...commonProps} />} />
-          <Route path="/analysis" element={<Analysis {...commonProps} />} />
-          <Route path="/goals" element={<Goals {...commonProps} />} />
-          <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
-          <Route path="/friends" element={<Friends {...commonProps} />} />
-          <Route path="/assets" element={<Assets {...commonProps} />} />
-          <Route path="/invite/:token" element={<InviteAccept session={session} />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </div>
+      <SwipeWrapper>
+        <div className="main-content">
+          <Routes>
+            <Route path="/" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
+            <Route path="/add" element={<AddWithMonth {...commonProps} />} />
+            <Route path="/list" element={<List {...commonProps} />} />
+            <Route path="/calendar" element={<Calendar {...commonProps} />} />
+            <Route path="/analysis" element={<Analysis {...commonProps} />} />
+            <Route path="/goals" element={<Goals {...commonProps} />} />
+            <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
+            <Route path="/friends" element={<Friends {...commonProps} />} />
+            <Route path="/assets" element={<Assets {...commonProps} />} />
+            <Route path="/invite/:token" element={<InviteAccept session={session} />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </div>
+      </SwipeWrapper>
 
       {/* 未読メッセージ通知（PC/スマホ両対応） */}
       <MessageNotification
