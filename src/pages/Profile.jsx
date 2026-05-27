@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
@@ -19,6 +19,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
   const [loading, setLoading] = useState(true)
   const [avatar, setAvatar] = useState('🐱')
+  const [avatarUrl, setAvatarUrl] = useState(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const avatarInputRef = useRef(null)
   const [displayName, setDisplayName] = useState('')
   const [friends, setFriends] = useState([])
   const [selectedFriend, setSelectedFriend] = useState(null)
@@ -135,6 +138,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     }
     if (profileData) {
       if (profileData.avatar_emoji) setAvatar(profileData.avatar_emoji)
+      if (profileData.avatar_url) setAvatarUrl(profileData.avatar_url)
       if (profileData.display_name) setDisplayName(profileData.display_name)
       if (profileData.payday) setPayday(profileData.payday)
       if (profileData.credit_payday) setCreditPayday(profileData.credit_payday)
@@ -187,8 +191,34 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   }
 
   async function handleAvatarSelect(emoji) {
-    setAvatar(emoji); setShowAvatarPicker(false)
-    await supabase.from('profiles').update({ avatar_emoji: emoji }).eq('id', user.id)
+    setAvatar(emoji)
+    setAvatarUrl(null)
+    setShowAvatarPicker(false)
+    await supabase.from('profiles').update({ avatar_emoji: emoji, avatar_url: null }).eq('id', user.id)
+  }
+
+  async function handleAvatarImageUpload(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) { alert('5MB以下の画像を選んでください'); return }
+    setUploadingAvatar(true)
+    setShowAvatarPicker(false)
+    try {
+      const ext = file.name.split('.').pop().toLowerCase()
+      const path = `${user.id}/avatar.${ext}`
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true })
+      if (upErr) throw upErr
+      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path)
+      const url = `${publicUrl}?t=${Date.now()}`
+      await supabase.from('profiles').update({ avatar_url: url, avatar_emoji: null }).eq('id', user.id)
+      setAvatarUrl(url)
+      setAvatar('')
+    } catch (err) {
+      console.error(err)
+      alert('アップロード失敗: ' + (err.message || err))
+    }
+    setUploadingAvatar(false)
+    e.target.value = ''
   }
 
   async function handleNameSave() {
@@ -281,20 +311,46 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       boxSizing: 'border-box',
     }}>
 
-      {/* 絵文字ピッカー */}
+      {/* 非表示ファイル入力 */}
+      <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarImageUpload} style={{ display: 'none' }} />
+
+      {/* アイコン選択モーダル */}
       {showAvatarPicker && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>
-              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 400, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '48px' }}
+          onClick={e => { if (e.target === e.currentTarget) setShowAvatarPicker(false) }}>
+          <div style={{ background: bg, borderRadius: '20px', width: 'calc(100% - 32px)', maxWidth: '420px', overflow: 'hidden', boxShadow: '0 12px 48px rgba(0,0,0,0.4)' }}>
+            {/* ヘッダー */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: `1px solid ${border}` }}>
+              <div style={{ fontSize: '16px', fontWeight: '700', color: ink }}>アイコンを変える</div>
+              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: muted, fontSize: '24px', lineHeight: 1, padding: '0 4px' }}>×</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '8px' }}>
-              {AVATAR_EMOJIS.map(emoji => (
-                <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{ background: avatar === emoji ? accent : surface, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '22px', padding: '8px 4px', cursor: 'pointer' }}>
-                  {emoji}
-                </button>
-              ))}
+            {/* 画像アップロード */}
+            <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
+              <button onClick={() => avatarInputRef.current?.click()} style={{
+                width: '100%', padding: '14px', background: dm ? '#1c2030' : '#f0ede8',
+                border: `2px dashed ${border}`, borderRadius: '12px', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                color: ink, fontSize: '14px', fontWeight: '600',
+              }}>
+                📷 端末から写真を選ぶ
+              </button>
+            </div>
+            {/* 絵文字グリッド */}
+            <div style={{ padding: '14px 16px 20px' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '10px', letterSpacing: '0.06em' }}>絵文字から選ぶ</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '6px' }}>
+                {AVATAR_EMOJIS.map(emoji => (
+                  <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{
+                    aspectRatio: '1', borderRadius: '10px', fontSize: '24px',
+                    border: `2px solid ${avatar === emoji && !avatarUrl ? accent : 'transparent'}`,
+                    background: avatar === emoji && !avatarUrl ? (dm ? '#252a3a' : '#f0ede8') : 'transparent',
+                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    minHeight: '44px',
+                  }}>
+                    {emoji}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -305,10 +361,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
         <div style={{ fontSize: '10px', ...MONO, letterSpacing: '0.1em', color: muted, marginBottom: '14px' }}>PROFILE</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <div onClick={() => setShowAvatarPicker(true)} style={{ width: '64px', height: '64px', borderRadius: '50%', background: surface, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', cursor: 'pointer', border: `2px solid ${border}` }}>
-              {avatar}
+            <div onClick={() => setShowAvatarPicker(true)} style={{ width: '68px', height: '68px', borderRadius: '50%', background: surface, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '34px', cursor: 'pointer', border: `2px solid ${border}`, overflow: 'hidden' }}>
+              {uploadingAvatar
+                ? <span style={{ fontSize: '12px', color: muted }}>…</span>
+                : avatarUrl
+                ? <img src={avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : avatar || '🐱'}
             </div>
-            <div onClick={() => setShowAvatarPicker(true)} style={{ position: 'absolute', bottom: 0, right: 0, width: '22px', height: '22px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', cursor: 'pointer', border: `2px solid ${bg}` }}>✏️</div>
+            <div onClick={() => setShowAvatarPicker(true)} style={{ position: 'absolute', bottom: 0, right: 0, width: '24px', height: '24px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', cursor: 'pointer', border: `2px solid ${bg}` }}>📷</div>
           </div>
           <div style={{ flex: 1 }}>
             {nameEditing ? (
