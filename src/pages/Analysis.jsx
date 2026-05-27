@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
+import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -24,6 +24,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [budgets, setBudgets] = useState({})
   const [loading, setLoading] = useState(true)
   const [aiResult, setAiResult] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [activeTab, setActiveTab] = useState('category')
 
@@ -116,9 +117,82 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const yearExpense = yearlyData.reduce((s, d) => s + d.支出, 0)
   const yearSaving = yearlyData.reduce((s, d) => s + d.貯金, 0)
 
+  // 貯金率トレンド（過去6ヶ月）
+  const savingRateTrend = monthlyData.map(d => ({
+    month: d.month,
+    貯金率: d.収入 > 0 ? Math.round(d.貯金 / d.収入 * 100) : 0,
+    貯金額: d.貯金,
+  }))
+
+  // 累積貯金（今年）
+  let cumulative = 0
+  const cumulativeSaving = yearlyData.map(d => {
+    cumulative += d.貯金
+    return { month: d.month, 累積貯金: cumulative, 月次貯金: d.貯金 }
+  })
+
   function handleAiAnalysis() {
-    const top3 = catData.slice(0, 3)
-    setAiResult(`【今月の分析】\n\n支出合計：¥${totalExpense.toLocaleString()}\n先月比：${expenseDiff > 0 ? '+' : ''}¥${expenseDiff.toLocaleString()}（${expenseDiff > 0 ? '増加' : '減少'}）\n貯金率：${savingRate}%\n\n【カテゴリ別トップ3】\n${top3.map((c, i) => `${i + 1}. ${c.name}：¥${c.value.toLocaleString()}（${Math.round(c.value / totalExpense * 100)}%）`).join('\n')}\n\n【節約ポイント】\n${top3[0] ? `・${top3[0].name}が最も多く¥${top3[0].value.toLocaleString()}。意識して減らすと効果的です。` : ''}\n${top3[1] ? `・${top3[1].name}は¥${top3[1].value.toLocaleString()}。先月と比べて見直してみましょう。` : ''}`)
+    setAiLoading(true)
+    setAiResult('')
+    setTimeout(() => {
+      const top3 = catData.slice(0, 3)
+      const avgSaving6m = monthlyData.reduce((s, d) => s + d.貯金, 0) / Math.max(1, monthlyData.filter(d => d.貯金 > 0).length)
+      const avgExpense6m = monthlyData.reduce((s, d) => s + d.支出, 0) / 6
+      const expVsAvg = totalExpense - avgExpense6m
+      const savingRates = monthlyData.map(d => d.収入 > 0 ? Math.round(d.貯金 / d.収入 * 100) : 0)
+      const avgRate = Math.round(savingRates.reduce((a, b) => a + b, 0) / savingRates.filter(r => r > 0).length) || 0
+
+      // スコア計算
+      let score = 60
+      if (savingRate >= 20) score += 20
+      else if (savingRate >= 10) score += 10
+      if (expVsAvg < 0) score += 10
+      if (top3[0] && top3[0].value / totalExpense < 0.4) score += 10
+      score = Math.min(100, score)
+
+      const lines = []
+      lines.push(`━━━━━━━━━━━━━━━━━━━━`)
+      lines.push(`📊 今月の家計スコア：${score}点 / 100点`)
+      lines.push(`━━━━━━━━━━━━━━━━━━━━`)
+      lines.push(``)
+      lines.push(`【今月のまとめ】`)
+      lines.push(`・支出 ¥${totalExpense.toLocaleString()}（先月比 ${expenseDiff > 0 ? '+' : ''}¥${Math.abs(expenseDiff).toLocaleString()}）`)
+      lines.push(`・貯金率 ${savingRate}%（過去6ヶ月平均 ${avgRate}%）`)
+      lines.push(`・6ヶ月平均支出 ¥${Math.round(avgExpense6m).toLocaleString()}より ${expVsAvg > 0 ? '¥' + Math.round(expVsAvg).toLocaleString() + ' 多い' : '¥' + Math.round(Math.abs(expVsAvg)).toLocaleString() + ' 少ない'}`)
+      lines.push(``)
+      if (top3.length > 0) {
+        lines.push(`【カテゴリ別トップ】`)
+        top3.forEach((c, i) => {
+          const pct = totalExpense > 0 ? Math.round(c.value / totalExpense * 100) : 0
+          const lastAmt = lastMonthCatMap[c.name] || 0
+          const diff = c.value - lastAmt
+          lines.push(`${i + 1}. ${c.name}：¥${c.value.toLocaleString()}（${pct}%）${diff !== 0 ? (diff > 0 ? ` ↑¥${Math.abs(diff).toLocaleString()}` : ` ↓¥${Math.abs(diff).toLocaleString()}`) : ''}`)
+        })
+        lines.push(``)
+      }
+      lines.push(`【アドバイス】`)
+      if (savingRate === 0 && income === 0) {
+        lines.push(`・まず今月の収入を記録しましょう`)
+      } else if (savingRate >= 20) {
+        lines.push(`・貯金率${savingRate}%は優秀です！この調子で続けましょう`)
+        if (avgSaving6m > 0) lines.push(`・月平均¥${Math.round(avgSaving6m).toLocaleString()}の貯金ペース。年間¥${Math.round(avgSaving6m * 12).toLocaleString()}になります`)
+      } else if (savingRate >= 10) {
+        lines.push(`・貯金率${savingRate}%。目標20%まであと¥${Math.max(0, Math.round(income * 0.2 - saving)).toLocaleString()}`)
+      } else {
+        lines.push(`・貯金率${savingRate}%。まず10%（¥${Math.round(income * 0.1).toLocaleString()}）を目指しましょう`)
+      }
+      if (top3[0] && top3[0].value / totalExpense > 0.4) {
+        lines.push(`・${top3[0].name}が支出の${Math.round(top3[0].value / totalExpense * 100)}%を占めています。見直しで大きな節約に`)
+      }
+      if (expVsAvg > 5000) {
+        lines.push(`・今月の支出は平均より¥${Math.round(expVsAvg).toLocaleString()}多め。来月は意識して抑えましょう`)
+      } else if (expVsAvg < -5000) {
+        lines.push(`・今月は平均より¥${Math.round(Math.abs(expVsAvg)).toLocaleString()}の節約できています！`)
+      }
+
+      setAiResult(lines.join('\n'))
+      setAiLoading(false)
+    }, 600)
   }
 
   const tooltipStyle = { background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, color: ink, fontSize: '12px' }
@@ -203,7 +277,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '40px', background: surface, borderRadius: '12px', border: `1px solid ${border}` }}>支出データがありません</div>
           ) : (
             <>
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
+              <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px', marginBottom: '12px' }}>
                 <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>支出の内訳</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                   <PieChart width={120} height={120}>
@@ -222,7 +296,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                 </div>
               </div>
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
+              <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px' }}>
                 <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別支出</div>
                 {catData.map(c => {
                   const lastAmt = lastMonthCatMap[c.name] || 0
@@ -254,25 +328,51 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
 
         {/* 推移タブ */}
         {activeTab === 'trend' && (
-          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '16px' }}>過去6ヶ月の推移</div>
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={monthlyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: muted }} />
-                <YAxis tick={{ fontSize: 10, fill: muted }} tickFormatter={v => `${(v/1000).toFixed(0)}k`} />
-                <Tooltip formatter={v => `¥${v.toLocaleString()}`} contentStyle={tooltipStyle} />
-                <Bar dataKey="収入" fill={incColor} radius={[3, 3, 0, 0]} />
-                <Bar dataKey="支出" fill={expColor} radius={[3, 3, 0, 0]} />
-                <Bar dataKey="貯金" fill={accent} radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '10px' }}>
-              {[['収入', incColor], ['支出', expColor], ['貯金', accent]].map(([label, color]) => (
-                <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <div style={{ width: '10px', height: '10px', borderRadius: '2px', background: color }} />
-                  <span style={{ fontSize: '11px', color: muted }}>{label}</span>
-                </div>
-              ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* 収支棒グラフ */}
+            <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px' }}>
+              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '16px' }}>過去6ヶ月の収支</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={monthlyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: muted }} />
+                  <YAxis tick={{ fontSize: 10, fill: muted }} tickFormatter={v => v >= 10000 ? `${Math.round(v/10000)}万` : `${Math.round(v/1000)}k`} />
+                  <Tooltip formatter={v => `¥${v.toLocaleString()}`} contentStyle={tooltipStyle} />
+                  <Bar dataKey="収入" fill={incColor} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="支出" fill={expColor} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="貯金" fill={accent} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '10px' }}>
+                {[['収入', incColor], ['支出', expColor], ['貯金', accent]].map(([label, color]) => (
+                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <div style={{ width: '10px', height: '10px', borderRadius: '3px', background: color }} />
+                    <span style={{ fontSize: '11px', color: muted }}>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 貯金率トレンド折れ線グラフ */}
+            <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px' }}>
+              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '4px' }}>貯金率の推移</div>
+              <div style={{ fontSize: '10px', color: muted, marginBottom: '14px' }}>目標ライン：20%</div>
+              <ResponsiveContainer width="100%" height={160}>
+                <AreaChart data={savingRateTrend} margin={{ top: 4, right: 4, left: -28, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="savingGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={accent} stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor={accent} stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke={dm ? '#252a3a' : '#f0ede8'} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: muted }} />
+                  <YAxis tick={{ fontSize: 10, fill: muted }} unit="%" domain={[0, 'auto']} />
+                  <Tooltip formatter={v => `${v}%`} contentStyle={tooltipStyle} />
+                  {/* 目標ライン */}
+                  <Line type="monotone" dataKey={() => 20} stroke={dm ? '#4ade80' : '#16a34a'} strokeDasharray="4 4" strokeWidth={1.5} dot={false} name="目標20%" />
+                  <Area type="monotone" dataKey="貯金率" stroke={accent} fill="url(#savingGrad)" strokeWidth={2.5} dot={{ fill: accent, r: 4 }} activeDot={{ r: 6 }} />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
           </div>
         )}
@@ -379,7 +479,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
           const savingDiff = currentSaving - lastMonthSaving
           return (
             <>
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
+              <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px', marginBottom: '12px' }}>
                 <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>先月との比較</div>
                 {[
                   { label: '収入', cur: currentIncome, diff: incomeDiff, color: incColor },
@@ -397,7 +497,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                 ))}
               </div>
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
+              <div className={dm ? 'sc-dark' : 'sc'} style={{ background: surface, padding: '16px', marginBottom: '12px' }}>
                 <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別 先月比</div>
                 {categories.filter(c => c.type === 'expense').slice(0, 6).map(c => {
                   const cur = catMap[c.name] || 0
@@ -428,24 +528,35 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {/* AI分析タブ */}
         {activeTab === 'ai' && (
           <>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '8px' }}>AI分析について</div>
-              <div style={{ fontSize: '13px', color: ink, lineHeight: '1.7' }}>今月の支出データを分析して、節約のアドバイスを表示します。</div>
+            {/* 概要カード3枚 */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '12px' }}>
+              {[
+                { label: '今月スコア', val: (() => { let s=60; if(savingRate>=20) s+=20; else if(savingRate>=10) s+=10; const avg=monthlyData.reduce((a,d)=>a+d.支出,0)/6; if(totalExpense<avg) s+=10; if(catData[0] && catData[0].value/totalExpense<0.4) s+=10; return Math.min(100,s) })()+'点', color: accent },
+                { label: '貯金率', val: savingRate+'%', color: savingRate>=20 ? incColor : savingRate>=10 ? accent : expColor },
+                { label: '先月比', val: (expenseDiff>0?'+':'')+'¥'+Math.abs(expenseDiff).toLocaleString(), color: expenseDiff>0 ? expColor : incColor },
+              ].map(item => (
+                <div key={item.label} className={dm ? 'sc-dark-sm' : 'sc-sm'} style={{ background: surface, padding: '10px' }}>
+                  <div style={{ fontSize: '9px', color: muted, marginBottom: '3px' }}>{item.label}</div>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: item.color }}>{item.val}</div>
+                </div>
+              ))}
             </div>
-            <button onClick={handleAiAnalysis} disabled={catData.length === 0} style={{
+
+            <button onClick={handleAiAnalysis} disabled={aiLoading || catData.length === 0} style={{
               width: '100%', padding: '14px',
               background: catData.length === 0 ? (dm ? '#1c2030' : '#f5f2ee') : accent,
               color: catData.length === 0 ? muted : '#fff',
-              border: 'none', borderRadius: '12px', fontSize: '14px',
-              cursor: catData.length === 0 ? 'not-allowed' : 'pointer',
+              border: 'none', borderRadius: '16px', fontSize: '14px',
+              cursor: catData.length === 0 || aiLoading ? 'not-allowed' : 'pointer',
               marginBottom: '12px', fontWeight: '700',
+              opacity: aiLoading ? 0.7 : 1,
             }}>
-              {catData.length === 0 ? '支出データがありません' : '🤖 分析する'}
+              {catData.length === 0 ? '支出データがありません' : aiLoading ? '分析中...' : '🤖 家計を分析する'}
             </button>
             {aiResult && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '10px' }}>分析結果</div>
-                <div style={{ fontSize: '13px', color: ink, lineHeight: '1.8', whiteSpace: 'pre-wrap' }}>{aiResult}</div>
+              <div className={dm ? 'sc-dark' : 'sc'} style={{ background: dm ? '#1a1730' : '#f8f5ff', padding: '16px' }}>
+                <div style={{ fontSize: '10px', ...MONO, color: dm ? '#a070e0' : '#6b46c1', fontWeight: '700', letterSpacing: '0.08em', marginBottom: '10px' }}>AI ANALYSIS RESULT</div>
+                <div style={{ fontSize: '13px', color: ink, lineHeight: '1.9', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>{aiResult}</div>
               </div>
             )}
           </>
