@@ -15,8 +15,8 @@ const navItems = [
 const sideNavItems = [
   { path: '/',         label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',     label: '明細',     icon: 'ti-list' },
-  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
   { path: '/goals',    label: '目標',     icon: 'ti-target' },
+  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
   { path: '/assets',   label: '資産',     icon: 'ti-building-bank' },
   { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
   { path: '/profile',  label: '設定',     icon: 'ti-settings' },

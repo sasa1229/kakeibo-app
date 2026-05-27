@@ -65,8 +65,6 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
 
   useEffect(() => {
     fetchAll()
-    // フレンドページを開いたら既読イベントを発火
-    window.dispatchEvent(new Event('friendsPageVisited'))
   }, [])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
@@ -83,6 +81,17 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchAll() {
     setLoading(true)
+    // 自分宛メッセージを全件取得して既読マーク（Appのポーリングより確実）
+    const { data: receivedMsgs } = await supabase
+      .from('friend_comments').select('id').eq('to_user_id', userId).limit(200)
+    if (receivedMsgs && receivedMsgs.length > 0) {
+      try {
+        const existing = JSON.parse(localStorage.getItem('readMessageIds') || '[]')
+        const merged = [...new Set([...existing, ...receivedMsgs.map(m => String(m.id))])]
+        localStorage.setItem('readMessageIds', JSON.stringify(merged.slice(-200)))
+      } catch {}
+    }
+    window.dispatchEvent(new Event('friendsPageVisited'))
     const { data: accepted } = await supabase
       .from('friendships').select('*').eq('status', 'accepted')
       .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)

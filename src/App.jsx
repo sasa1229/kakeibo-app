@@ -88,40 +88,76 @@ const SWIPE_PAGE_ORDER = ['/', '/list', '/friends', '/add', '/goals', '/assets',
 function SwipeWrapper({ children }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const touchStartX = useRef(null)
-  const touchStartY = useRef(null)
+  const ref = useRef(null)
+  const touch = useRef({ x: null, y: null, horiz: null, dx: 0 })
 
-  function onTouchStart(e) {
-    const navStyle = localStorage.getItem('navStyle') || 'bottom'
-    if (navStyle !== 'bottom') return
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
+  const isEnabled = () => (localStorage.getItem('navStyle') || 'bottom') === 'bottom'
+
+  const getTargetIdx = (dx) => {
+    const i = SWIPE_PAGE_ORDER.indexOf(location.pathname)
+    if (i < 0) return -1
+    if (dx < 0) return i < SWIPE_PAGE_ORDER.length - 1 ? i + 1 : -1
+    return i > 0 ? i - 1 : -1
   }
 
-  function onTouchEnd(e) {
-    const navStyle = localStorage.getItem('navStyle') || 'bottom'
-    if (navStyle !== 'bottom' || touchStartX.current === null) return
+  function onTouchStart(e) {
+    if (!isEnabled()) return
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horiz: null, dx: 0 }
+    if (ref.current) ref.current.style.transition = 'none'
+  }
 
-    const dx = e.changedTouches[0].clientX - touchStartX.current
-    const dy = e.changedTouches[0].clientY - touchStartY.current
-    touchStartX.current = null
-    touchStartY.current = null
+  function onTouchMove(e) {
+    const s = touch.current
+    if (!isEnabled() || s.x === null) return
+    const dx = e.touches[0].clientX - s.x
+    const dy = e.touches[0].clientY - s.y
+    if (s.horiz === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+      s.horiz = Math.abs(dx) > Math.abs(dy)
+    }
+    if (!s.horiz) return
+    if (getTargetIdx(dx) < 0) return
+    s.dx = dx
+    if (ref.current) ref.current.style.transform = `translateX(${dx}px)`
+  }
 
-    // 80px以上 かつ 横方向が縦の2倍以上のとき
-    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2) return
+  function onTouchEnd() {
+    const s = touch.current
+    if (!isEnabled() || s.x === null) return
+    const { dx } = s
+    touch.current = { x: null, y: null, horiz: null, dx: 0 }
 
-    const idx = SWIPE_PAGE_ORDER.indexOf(location.pathname)
-    if (idx === -1) return
-
-    if (dx < 0 && idx < SWIPE_PAGE_ORDER.length - 1) {
-      navigate(SWIPE_PAGE_ORDER[idx + 1])
-    } else if (dx > 0 && idx > 0) {
-      navigate(SWIPE_PAGE_ORDER[idx - 1])
+    const nextI = getTargetIdx(dx)
+    if (nextI >= 0 && Math.abs(dx) > 70) {
+      // ページをスライドアウトしてからナビゲート
+      if (ref.current) {
+        ref.current.style.transition = 'transform 0.15s ease-in'
+        ref.current.style.transform = `translateX(${dx < 0 ? -window.innerWidth : window.innerWidth}px)`
+      }
+      document.documentElement.dataset.pageDir = dx < 0 ? 'fwd' : 'back'
+      setTimeout(() => {
+        if (ref.current) {
+          ref.current.style.transition = 'none'
+          ref.current.style.transform = ''
+        }
+        navigate(SWIPE_PAGE_ORDER[nextI])
+        setTimeout(() => { delete document.documentElement.dataset.pageDir }, 350)
+      }, 150)
+    } else {
+      // スナップバック
+      if (ref.current) {
+        ref.current.style.transition = 'transform 0.25s cubic-bezier(0.25, 1, 0.5, 1)'
+        ref.current.style.transform = ''
+        setTimeout(() => { if (ref.current) ref.current.style.transition = '' }, 260)
+      }
     }
   }
 
   return (
-    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div ref={ref}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      style={{ touchAction: 'pan-y', willChange: 'transform', overflowX: 'hidden' }}>
       {children}
     </div>
   )
@@ -197,9 +233,9 @@ export default function App() {
 
       // 既読管理：localStorageで既読済みIDセットを管理
       const readIdsRaw = localStorage.getItem('readMessageIds')
-      const readIds = readIdsRaw ? new Set(JSON.parse(readIdsRaw)) : new Set()
+      const readIds = readIdsRaw ? new Set(JSON.parse(readIdsRaw).map(String)) : new Set()
 
-      const unread = msgs.filter(m => !readIds.has(m.id))
+      const unread = msgs.filter(m => !readIds.has(String(m.id)))
       if (unread.length === 0) { setUnreadMessages([]); return }
 
       // 送信者名を取得
@@ -278,7 +314,17 @@ export default function App() {
           from { opacity: 0; transform: translateY(8px); }
           to   { opacity: 1; transform: translateY(0); }
         }
+        @keyframes slideFromRight {
+          from { opacity: 0.3; transform: translateX(45vw); }
+          to   { opacity: 1;   transform: translateX(0); }
+        }
+        @keyframes slideFromLeft {
+          from { opacity: 0.3; transform: translateX(-45vw); }
+          to   { opacity: 1;   transform: translateX(0); }
+        }
         .page-root { animation: pageIn 0.22s ease; }
+        html[data-page-dir="fwd"]  .page-root { animation: slideFromRight 0.22s ease; }
+        html[data-page-dir="back"] .page-root { animation: slideFromLeft  0.22s ease; }
         @keyframes shimmer {
           0%   { background-position: -600px 0; }
           100% { background-position:  600px 0; }
