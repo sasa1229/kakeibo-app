@@ -531,9 +531,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>明細</div>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button onClick={exportCSV} title="CSVダウンロード" style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '12px', padding: '6px 12px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}><Download size={14} />CSV</button>
-            <button onClick={() => navigate('/calendar')} title="カレンダー" style={{ background: surface, border: `1px solid ${border}`, color: muted, padding: '7px 12px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><CalendarDays size={15} /></button>
-            <button onClick={() => navigate('/analysis')} title="分析" style={{ background: surface, border: `1px solid ${border}`, color: muted, padding: '7px 12px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><BarChart3 size={15} /></button>
+            <button onClick={exportCSV} title="CSVダウンロード" style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '13px', padding: '7px 13px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}><Download size={17} />CSV</button>
+            <button onClick={() => navigate('/calendar')} title="カレンダー" style={{ background: surface, border: `1px solid ${border}`, color: muted, padding: '7px 13px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><CalendarDays size={18} /></button>
+            <button onClick={() => navigate('/analysis')} title="分析" style={{ background: surface, border: `1px solid ${border}`, color: muted, padding: '7px 13px', borderRadius: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><BarChart3 size={18} /></button>
             <button onClick={() => navigate('/add', { state: { month: monthKey } })} style={{ background: accent, border: 'none', color: '#fff', fontSize: '12px', fontWeight: '700', padding: '6px 14px', borderRadius: '20px', cursor: 'pointer' }}>＋ 追加</button>
           </div>
         </div>
