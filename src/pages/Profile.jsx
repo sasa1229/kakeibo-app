@@ -335,7 +335,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const unitStyle = { fontSize: '13px', color: ink2, minWidth: '20px' }
   const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden', marginBottom: '12px' }
   const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }
-  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '11px', ...MONO, color: accent, letterSpacing: '0.1em' }
+  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '11px', ...MONO, color: accent, letterSpacing: '0.1em', display: 'flex', alignItems: 'center', gap: '6px' }
+  const TiIcon = ({ name, size = 14 }) => <i className={`ti ti-${name}`} style={{ fontSize: size, lineHeight: 1, flexShrink: 0 }} />
 
   const Toggle = ({ value, onChange }) => (
     <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '13px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
@@ -549,7 +550,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* 💰 お金の日程 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>💰 お金の日程</div>
+              <div style={sectionHeaderStyle}><TiIcon name="coin" />お金の日程</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                   <div style={fieldStyle}>
@@ -587,7 +588,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* 🎨 アクセントカラー */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🎨 アクセントカラー</div>
+              <div style={sectionHeaderStyle}><TiIcon name="palette" />アクセントカラー</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                   {[
@@ -607,7 +608,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* 📈 月の目標 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📈 月の目標</div>
+              <div style={sectionHeaderStyle}><TiIcon name="target" />月の目標</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
                   <div style={fieldStyle}>
@@ -642,7 +643,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div>
             {/* 統計 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📈 TOTAL STATS</div>
+              <div style={sectionHeaderStyle}><TiIcon name="chart-bar" />TOTAL STATS</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                 {[
                   { label: '総取引件数', val: `${stats.totalTx}件`, color: ink },
@@ -660,10 +661,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* フレンド */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>👥 フレンド</div>
+              <div style={sectionHeaderStyle}><TiIcon name="users" />フレンド</div>
               {friends.length === 0 ? (
                 <div style={{ padding: '20px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '24px', marginBottom: '6px' }}>👥</div>
+                  <i className="ti ti-users" style={{ fontSize: '32px', color: muted, display: 'block', marginBottom: '6px' }} />
                   <div style={{ fontSize: '12px', color: muted }}>フレンドがいないよ</div>
                   <button onClick={() => navigate('/friends')} style={{ marginTop: '10px', padding: '6px 16px', background: accent, border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>招待する</button>
                 </div>
@@ -686,11 +687,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* 表示設定 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🖥️ 表示設定</div>
+              <div style={sectionHeaderStyle}><TiIcon name="device-mobile" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{darkMode ? '🌙 ダークモード中' : '☀️ ライトモード中'}</div>
+                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <i className={`ti ${darkMode ? 'ti-moon' : 'ti-sun'}`} style={{ fontSize: '13px' }} />
+                    {darkMode ? 'ダークモード中' : 'ライトモード中'}
+                  </div>
                 </div>
                 <Toggle value={darkMode} onChange={toggleDarkMode} />
               </div>
@@ -699,7 +703,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 <style>{`.nav-style-setting { display: block; } @media (min-width: 768px) { .nav-style-setting { display: none !important; } }`}</style>
                 <div style={{ fontSize: '14px', color: ink, marginBottom: '8px' }}>ナビゲーション（スマホ）</div>
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  {[{ key: 'bottom', label: '⬇️ 下バー' }, { key: 'side', label: '◀️ 左バー' }].map(opt => {
+                  {[{ key: 'bottom', label: '下バー', icon: 'layout-bottombar' }, { key: 'side', label: '左バー', icon: 'layout-sidebar' }].map(opt => {
                     const active = navStyle === opt.key
                     return (
                       <button
@@ -711,8 +715,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                           background: active ? accent : surface,
                           color: active ? '#fff' : muted,
                           fontWeight: active ? '700' : '400',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
                         }}
                       >
+                        <i className={`ti ti-${opt.icon}`} style={{ fontSize: '15px' }} />
                         {opt.label}
                       </button>
                     )
@@ -728,7 +734,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* アカウント */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🔐 アカウント</div>
+              <div style={sectionHeaderStyle}><TiIcon name="lock" />アカウント</div>
               <div style={rowStyle}>
                 <div>
                   <div style={{ fontSize: '12px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
@@ -768,7 +774,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* データ */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📊 データ</div>
+              <div style={sectionHeaderStyle}><TiIcon name="database" />データ</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
                 <div>
                   <div style={{ fontSize: '14px', color: ink }}>CSVエクスポート</div>
@@ -780,7 +786,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
             {/* アプリ情報 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>ℹ️ アプリ情報</div>
+              <div style={sectionHeaderStyle}><TiIcon name="info-circle" />アプリ情報</div>
               <div style={rowStyle}>
                 <div style={{ fontSize: '14px', color: ink }}>バージョン</div>
                 <div style={{ fontSize: '12px', ...MONO, color: muted }}>v1.0.0</div>

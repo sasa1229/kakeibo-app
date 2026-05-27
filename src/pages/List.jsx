@@ -565,10 +565,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 検索・フィルター */}
       <div style={{ background: surface, padding: '10px 16px', borderBottom: `1px solid ${border}` }}>
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="🔍 メモ・カテゴリで検索..."
-          style={{ width: '100%', padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: inputBg, outline: 'none', color: ink, marginBottom: '8px', boxSizing: 'border-box' }}
-        />
+        <div style={{ position: 'relative', marginBottom: '8px' }}>
+          <i className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '16px', color: muted, pointerEvents: 'none' }} />
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="メモ・カテゴリで検索..."
+            style={{ width: '100%', padding: '8px 12px 8px 36px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: inputBg, outline: 'none', color: ink, boxSizing: 'border-box' }}
+          />
+        </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'すべて' },
@@ -591,11 +594,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             background: (dateFrom || dateTo) ? accentLight : surface,
             color: (dateFrom || dateTo) ? accent : muted,
             fontWeight: (dateFrom || dateTo) ? '600' : '400',
-          }}>📅 日付</button>
+          }}><i className="ti ti-calendar" style={{ fontSize: '13px', marginRight: '3px' }} />日付</button>
           <button onClick={() => setShowRecurringList(true)} style={{
             padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
             border: `1px solid ${accent}`, background: accentLight, color: accent, fontWeight: '600',
-          }}>🔄 定期</button>
+            display: 'flex', alignItems: 'center', gap: '3px',
+          }}><i className="ti ti-refresh" style={{ fontSize: '13px' }} />定期</button>
         </div>
 
         {/* 日付範囲フィルター */}

@@ -340,7 +340,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>{f.displayName}</div>
               <div style={{ fontSize: '11px', color: f.isClose ? accent : muted, marginTop: '2px' }}>
-                {f.isClose ? '⭐ 親しい人' : '👥 友達'}
+                {f.isClose ? <><i className="ti ti-star" style={{ fontSize: '12px' }} /> 親しい人</> : <><i className="ti ti-users" style={{ fontSize: '12px' }} /> 友達</>}
               </div>
             </div>
           </div>
@@ -349,14 +349,14 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ padding: '16px' }}>
           {f.myCloseStatus === 'pending' && (
             <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '6px' }}>⏳ 親しい人の承認待ち</div>
+              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '5px' }}><i className="ti ti-clock" style={{ fontSize: '14px' }} />親しい人の承認待ち</div>
               <div style={{ fontSize: '11px', color: '#888' }}>相手が承認するまで友達として表示されます</div>
               <button onClick={() => cancelClose(f)} style={{ marginTop: '8px', fontSize: '11px', color: '#888', background: 'none', border: '1px solid #444', borderRadius: '4px', padding: '4px 10px', cursor: 'pointer' }}>申請を取り消す</button>
             </div>
           )}
           {f.theyRequestedClose && (
             <div style={{ background: '#2a2725', border: '1px solid #f0c27f', borderRadius: '8px', padding: '12px 16px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '8px' }}>⭐ 「親しい人」の申請が届いてる！</div>
+              <div style={{ fontSize: '13px', color: '#f0c27f', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}><i className="ti ti-star" style={{ fontSize: '14px' }} />「親しい人」の申請が届いてる！</div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={() => { btnPress('acceptclose'+f.id); acceptClose(f.id) }} style={btnStyle('acceptclose'+f.id, { flex: 1, padding: '8px', background: '#f0c27f', color: '#1c1816', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer', fontWeight: '700' })}>承認する</button>
                 <button onClick={() => { btnPress('rejectclose'+f.id); rejectClose(f.id) }} style={btnStyle('rejectclose'+f.id, { flex: 1, padding: '8px', background: 'none', color: '#888', border: '1px solid #444', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' })}>断る</button>
@@ -429,7 +429,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                       <div style={sectionHeaderStyle}>チャレンジ</div>
                       {friendDetail.challenges.map(c => (
                         <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 16px', borderTop: `1px solid ${border}` }}>
-                          <div style={{ fontSize: '16px' }}>{c.done ? '✅' : '⬜'}</div>
+                          <i className={`ti ${c.done ? 'ti-circle-check' : 'ti-square'}`} style={{ fontSize: '18px', color: c.done ? '#4ade80' : muted, flexShrink: 0 }} />
                           <div style={{ fontSize: '13px', color: c.done ? muted : ink, textDecoration: c.done ? 'line-through' : 'none' }}>{c.label}</div>
                         </div>
                       ))}
@@ -575,7 +575,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
 
             {closeFriends.length > 0 && (
               <div style={sectionStyle}>
-                <div style={{ ...sectionHeaderStyle, color: '#f0c27f' }}>⭐ 親しい人 ({closeFriends.length})</div>
+                <div style={{ ...sectionHeaderStyle, color: '#f0c27f', display: 'flex', alignItems: 'center', gap: '6px' }}><i className="ti ti-star" style={{ fontSize: '14px' }} />親しい人 ({closeFriends.length})</div>
                 {closeFriends.map(f => (
                   <button key={f.id} onClick={() => openFriendDetail(f)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', background: 'none', border: 'none', borderTop: `1px solid ${border}`, cursor: 'pointer', textAlign: 'left' }}>
                     <div style={{ fontSize: '28px' }}>{f.avatar}</div>
@@ -589,12 +589,12 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
             )}
 
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>👥 友達 ({normalFriends.length})</div>
+              <div style={{ ...sectionHeaderStyle, display: 'flex', alignItems: 'center', gap: '6px' }}><i className="ti ti-users" style={{ fontSize: '14px' }} />友達 ({normalFriends.length})</div>
               {loading ? (
                 <div style={{ padding: '20px', textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
               ) : normalFriends.length === 0 && closeFriends.length === 0 ? (
                 <div style={{ padding: '24px 16px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '32px', marginBottom: '8px' }}>👥</div>
+                  <i className="ti ti-users" style={{ fontSize: '36px', color: muted, display: 'block', marginBottom: '8px' }} />
                   <div style={{ fontSize: '13px', color: muted }}>まだフレンドがいないよ！</div>
                   <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>「招待する」タブから友達を招待しよう</div>
                 </div>
@@ -606,7 +606,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
                     <div style={{ fontSize: '11px', color: f.myCloseStatus === 'pending' ? '#f0c27f' : muted }}>
-                      {f.myCloseStatus === 'pending' ? '⏳ 親しい人の承認待ち' : '残高・最新5件を見れる →'}
+                      {f.myCloseStatus === 'pending' ? <><i className="ti ti-clock" style={{ fontSize: '11px' }} /> 親しい人の承認待ち</> : '残高・最新5件を見れる →'}
                     </div>
                   </div>
                 </button>
@@ -619,7 +619,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
           <>
             {closeFriends.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '40px 16px' }}>
-                <div style={{ fontSize: '40px', marginBottom: '12px' }}>🏠</div>
+                <i className="ti ti-home" style={{ fontSize: '40px', color: muted, display: 'block', marginBottom: '12px' }} />
                 <div style={{ fontSize: '14px', fontWeight: '600', color: ink, marginBottom: '6px' }}>パートナーがまだいません</div>
                 <div style={{ fontSize: '12px', color: muted, lineHeight: '1.7' }}>フレンド一覧から「親しい人」に申請すると世帯の収支をまとめて確認できます</div>
               </div>
@@ -633,7 +633,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                       <div style={{ fontSize: '26px' }}>{f.avatar}</div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>{f.displayName}</div>
-                        <div style={{ fontSize: '11px', color: muted }}>⭐ 親しい人</div>
+                        <div style={{ fontSize: '11px', color: muted, display: 'flex', alignItems: 'center', gap: '3px' }}><i className="ti ti-star" style={{ fontSize: '11px' }} />親しい人</div>
                       </div>
                       {householdPartner?.id === f.id && <div style={{ fontSize: '11px', color: accent, fontWeight: '700' }}>選択中 ✓</div>}
                     </button>
@@ -647,7 +647,7 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
                 {!householdLoading && householdData && householdPartner && (
                   <>
                     <div style={sectionStyle}>
-                      <div style={sectionHeaderStyle}>🏠 世帯合計（今月）</div>
+                      <div style={{ ...sectionHeaderStyle, display: 'flex', alignItems: 'center', gap: '6px' }}><i className="ti ti-home" style={{ fontSize: '14px' }} />世帯合計（今月）</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', padding: '12px' }}>
                         {[
                           { label: '合計収入', val: householdData.combined.income, color: dm ? '#4ade80' : '#16a34a' },
