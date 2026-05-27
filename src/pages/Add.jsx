@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
+import { Banknote, CreditCard, RefreshCw, ArrowLeftRight, Camera, PiggyBank, Settings, Home, ClipboardList } from 'lucide-react'
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -16,11 +17,17 @@ const PALETTE = {
   violet: { a: '#987878', al: '#f8f0f0' },
 }
 
+const TAB_ICONS = {
+  normal:    { Icon: Banknote, size: 18 },
+  deferred:  { Icon: CreditCard, size: 18 },
+  recurring: { Icon: RefreshCw, size: 18 },
+  transfer:  { Icon: ArrowLeftRight, size: 18 },
+}
 const TABS = [
-  { key: 'normal',    label: '通常',  icon: '💴' },
-  { key: 'deferred',  label: '後払い', icon: '💳' },
-  { key: 'recurring', label: '定期',  icon: '🔁' },
-  { key: 'transfer',  label: '振替',  icon: '🔄' },
+  { key: 'normal',    label: '通常' },
+  { key: 'deferred',  label: '後払い' },
+  { key: 'recurring', label: '定期' },
+  { key: 'transfer',  label: '振替' },
 ]
 
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
@@ -371,27 +378,31 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             background: surface, border: `1px solid ${accent}`, color: accent,
             padding: '8px 14px', borderRadius: '20px', fontSize: '12px',
             cursor: 'pointer', fontWeight: '600', flexShrink: 0,
+            display: 'flex', alignItems: 'center', gap: '5px',
           }}>
-            ⚙️ カテゴリ管理
+            <Settings size={13} /> カテゴリ管理
           </button>
         </div>
       </div>
 
       {/* タブ */}
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
-        {TABS.map(t => (
-          <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
-            flex: 1, padding: '12px 4px', background: 'none', border: 'none',
-            borderBottom: tab === t.key ? `2px solid ${accent}` : '2px solid transparent',
-            fontSize: '12px', cursor: 'pointer',
-            color: tab === t.key ? accent : muted,
-            fontWeight: tab === t.key ? '700' : '400',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-          }}>
-            <span style={{ fontSize: '16px' }}>{t.icon}</span>
-            <span>{t.label}</span>
-          </button>
-        ))}
+        {TABS.map(t => {
+          const { Icon, size } = TAB_ICONS[t.key]
+          return (
+            <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
+              flex: 1, padding: '12px 4px', background: 'none', border: 'none',
+              borderBottom: tab === t.key ? `2px solid ${accent}` : '2px solid transparent',
+              fontSize: '12px', cursor: 'pointer',
+              color: tab === t.key ? accent : muted,
+              fontWeight: tab === t.key ? '700' : '400',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
+            }}>
+              <Icon size={size} />
+              <span>{t.label}</span>
+            </button>
+          )
+        })}
       </div>
 
       <div style={{ padding: '20px 16px', boxSizing: 'border-box' }}>
@@ -402,9 +413,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* 種別ボタン：小さめに */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '20px' }}>
               {[
-                { key: 'income',  label: '収入', emoji: '＋', color: dm ? '#4ade80' : '#16a34a' },
-                { key: 'expense', label: '支出', emoji: '－', color: dm ? '#f87171' : '#dc2626' },
-                { key: 'saving',  label: '貯金', emoji: '🐷', color: accent },
+                { key: 'income',  label: '収入', Icon: Banknote, color: dm ? '#4ade80' : '#16a34a' },
+                { key: 'expense', label: '支出', Icon: CreditCard, color: dm ? '#f87171' : '#dc2626' },
+                { key: 'saving',  label: '貯金', Icon: PiggyBank, color: accent },
               ].map(t => (
                 <button key={t.key} onClick={() => handleTypeChange(t.key)} style={{
                   padding: '10px 4px', borderRadius: '12px', fontSize: '13px', cursor: 'pointer',
@@ -415,7 +426,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
                   boxSizing: 'border-box',
                 }}>
-                  <span style={{ fontSize: '16px' }}>{t.emoji}</span>
+                  <t.Icon size={18} />
                   <span>{t.label}</span>
                 </button>
               ))}
@@ -479,24 +490,27 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* 遷移先選択 */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
               <span style={{ fontSize: '11px', color: muted, alignSelf: 'center' }}>追加後：</span>
-              {[{ key: 'home', label: '🏠 ホーム' }, { key: 'list', label: '📋 明細' }].map(opt => (
+              {[{ key: 'home', label: 'ホーム', Icon: Home }, { key: 'list', label: '明細', Icon: ClipboardList }].map(opt => (
                 <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
                   padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                   border: `1px solid ${afterSave === opt.key ? accent : border}`,
                   background: afterSave === opt.key ? accent : surface,
                   color: afterSave === opt.key ? '#fff' : muted,
-                }}>{opt.label}</button>
+                  display: 'flex', alignItems: 'center', gap: '4px',
+                }}><opt.Icon size={12} />{opt.label}</button>
               ))}
             </div>
 
             {/* レシート撮影ボタン */}
             <label style={{
-              display: 'block', width: '100%', padding: '12px', marginBottom: '10px',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
+              width: '100%', padding: '12px', marginBottom: '10px',
               background: surface, border: `1.5px dashed ${border}`,
               borderRadius: '12px', fontSize: '13px', color: muted,
-              cursor: receiptLoading ? 'wait' : 'pointer', textAlign: 'center',
+              cursor: receiptLoading ? 'wait' : 'pointer', boxSizing: 'border-box',
             }}>
-              {receiptLoading ? '📷 読み取り中...' : '📷 レシートを撮影・選択して自動入力'}
+              <Camera size={16} />
+              {receiptLoading ? '読み取り中...' : 'レシートを撮影・選択して自動入力'}
               <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
             </label>
 

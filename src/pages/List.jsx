@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Trash2, Pencil, Building2, ClipboardList } from 'lucide-react'
 
 function SwipeRow({ children, onDelete }) {
   const rowRef = useRef(null)
@@ -50,7 +51,7 @@ function SwipeRow({ children, onDelete }) {
     <div style={{ position: 'relative', marginBottom: '6px', overflow: 'hidden', borderRadius: '12px' }}>
       <div style={{ position: 'absolute', inset: 0, background: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px', borderRadius: '12px' }}>
         <button onClick={execDelete} style={{ background: 'none', border: 'none', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
-          <span style={{ fontSize: '18px' }}>🗑</span>
+          <Trash2 size={20} color="#fff" />
           <span>削除</span>
         </button>
       </div>
@@ -354,15 +355,15 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <button onClick={() => { setPaymentAlertModal(null); navigate('/assets') }}
-                style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left' }}>
-                🏦 資産管理ページへ →
+                style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Building2 size={14} /> 資産管理ページへ →
               </button>
               <button onClick={() => {
                 const month = paymentAlertModal.date?.slice(0, 7)
                 setPaymentAlertModal(null)
                 if (month) { const [y, m] = month.split('-').map(Number); setCurrentDate(new Date(y, m - 1, 1)); window.scrollTo(0, 0) }
-              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left' }}>
-                📋 この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: muted, cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <ClipboardList size={14} /> この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
               </button>
               <button onClick={() => setPaymentAlertModal(null)}
                 style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '13px', color: muted, cursor: 'pointer' }}>閉じる</button>
@@ -376,7 +377,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setEditTx(null)} />
           <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '440px', padding: '24px', zIndex: 1, maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>✏️ 取引を編集</div>
+            <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}><Pencil size={17} /> 取引を編集</div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>種別</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -686,7 +687,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                     {sign}¥{t.amount.toLocaleString()}
                   </div>
                   {!isTransferTx && (
-                    <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '13px', padding: '2px 4px', flexShrink: 0 }}>✏️</button>
+                    <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', padding: '4px', flexShrink: 0, display: 'flex', alignItems: 'center' }}><Pencil size={14} /></button>
                   )}
                   <button onClick={() => handleDelete(t.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0 }}>×</button>
                 </div>

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths, subMonths, differenceInDays } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
+import { RefreshCw, CreditCard, CheckCircle2, AlertTriangle, Calendar, Eye, EyeOff, X, ChevronUp, ChevronDown, Building2, ClipboardList, Settings2 } from 'lucide-react'
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -361,16 +362,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <button onClick={() => {
                 setPaymentAlertModal(null)
                 navigate('/assets')
-              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
-                🏦 資産管理ページへ →
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Building2 size={14} /> 資産管理ページへ →
               </button>
               <button onClick={() => {
                 const month = paymentAlertModal.date?.slice(0, 7) || format(currentDate, 'yyyy-MM')
                 sessionStorage.setItem('listMonth', month)
                 setPaymentAlertModal(null)
                 navigate('/list')
-              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
-                📋 この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '10px', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <ClipboardList size={14} /> この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
               </button>
               <button onClick={() => setPaymentAlertModal(null)} style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '13px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer' }}>
                 閉じる
@@ -380,38 +381,102 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
 
-      {/* 定期支払いモーダル */}
+      {/* 定期支払いモーダル（全画面） */}
       {showRecurringModal && pendingRecurring.length > 0 && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
-          <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '28px 24px 32px', zIndex: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}>
-            <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-              <div style={{ fontSize: '28px', marginBottom: '8px' }}>🔄</div>
-              <div style={{ fontSize: '17px', fontWeight: '600', color: ink, marginBottom: '6px' }}>定期支払いの日です！</div>
-              <div style={{ fontSize: '12px', color: muted }}>以下の定期支払いがあります</div>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: bg, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+          {/* ヘッダー */}
+          <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+            <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 2px 8px ${accent}55` }}>
+              <RefreshCw size={22} color="#fff" />
             </div>
-            <div style={{ marginBottom: '14px', maxHeight: '200px', overflowY: 'auto' }}>
-              {pendingRecurring.map(s => {
-                const asset = assets.find(a => a.id === s.asset_id)
-                return (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${border}` }}>
-                    <div>
-                      <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{s.name}</div>
-                      <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                        {s.category}
-                        {asset && <span style={{ marginLeft: '6px', color: asset.color }}>{asset.icon} {asset.name}</span>}
-                        {s.credit_card && <span style={{ marginLeft: '6px', color: '#c8553d' }}>💳 {s.credit_card}</span>}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626', fontFamily: 'monospace' }}>-¥{s.amount.toLocaleString()}</div>
-                  </div>
-                )
-              })}
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>今月の定期支払い</div>
+              <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
+                {pendingRecurring.length}件の支払い期限があります
+              </div>
             </div>
-            <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', marginBottom: '14px', textAlign: 'center' }}>
+            <button onClick={() => {
+              const todayMk = format(new Date(), 'yyyy-MM')
+              const dismissedKey = `recurringDismissedIds_${todayMk}`
+              const existing = JSON.parse(localStorage.getItem(dismissedKey) || '[]')
+              const merged = [...new Set([...existing, ...pendingRecurring.map(s => String(s.id))])]
+              localStorage.setItem(dismissedKey, JSON.stringify(merged))
+              sessionStorage.setItem(`recurringModalShown_${todayMk}`, 'true')
+              setShowRecurringModal(false)
+            }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: dm ? '#252a3a' : '#f0ede8', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: muted }}>
+              <X size={18} />
+            </button>
+          </div>
+
+          {/* 合計カード */}
+          <div style={{ margin: '16px 16px 0', background: accentLight, border: `1px solid ${accent}40`, borderRadius: '16px', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
               <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>支払い合計</div>
-              <div style={{ fontSize: '22px', fontWeight: '600', color: accent, fontFamily: 'monospace' }}>-¥{pendingRecurring.reduce((s, r) => s + r.amount, 0).toLocaleString()}</div>
+              <div style={{ fontSize: '26px', fontWeight: '700', color: accent, fontFamily: 'monospace' }}>-¥{pendingRecurring.reduce((s, r) => s + r.amount, 0).toLocaleString()}</div>
             </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>件数</div>
+              <div style={{ fontSize: '22px', fontWeight: '700', color: ink }}>{pendingRecurring.length}件</div>
+            </div>
+          </div>
+
+          {/* 支払いリスト */}
+          <div style={{ flex: 1, padding: '16px' }}>
+            <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace', letterSpacing: '0.08em', marginBottom: '10px' }}>未払い・支払い期限</div>
+            {pendingRecurring.map(s => {
+              const asset = assets.find(a => a.id === s.asset_id)
+              return (
+                <div key={s.id} style={{ background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, borderLeft: `4px solid ${dm ? '#f87171' : '#dc2626'}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                      <AlertTriangle size={14} color={dm ? '#f87171' : '#dc2626'} />
+                      <div style={{ fontSize: '14px', color: ink, fontWeight: '600' }}>{s.name}</div>
+                    </div>
+                    <div style={{ fontSize: '11px', color: muted }}>
+                      毎月{s.payment_day}日 · {s.category}
+                      {asset && <span style={{ marginLeft: '6px', color: asset.color }}>{asset.icon} {asset.name}</span>}
+                      {s.credit_card && <span style={{ marginLeft: '6px', color: dm ? '#f08080' : '#c04040' }}>クレカ {s.credit_card}</span>}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#dc2626', fontFamily: 'monospace', flexShrink: 0 }}>-¥{s.amount.toLocaleString()}</div>
+                </div>
+              )
+            })}
+
+            {/* 今月の全スケジュール（支払い済み含む） */}
+            {recurringSchedules.filter(s => !pendingRecurring.find(p => p.id === s.id)).length > 0 && (
+              <>
+                <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace', letterSpacing: '0.08em', marginTop: '20px', marginBottom: '10px' }}>今月の定期スケジュール</div>
+                {recurringSchedules.filter(s => !pendingRecurring.find(p => p.id === s.id)).map(s => {
+                  const asset = assets.find(a => a.id === s.asset_id)
+                  const thisMonthKey = format(new Date(), 'yyyy-MM')
+                  const isPaid = s.last_paid_month === thisMonthKey
+                  return (
+                    <div key={s.id} style={{ background: dm ? '#1c2030' : '#fff', border: `1px solid ${border}`, borderLeft: `4px solid ${isPaid ? (dm ? '#4ade80' : '#16a34a') : border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', opacity: isPaid ? 0.7 : 1 }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          {isPaid
+                            ? <CheckCircle2 size={14} color={dm ? '#4ade80' : '#16a34a'} />
+                            : <Calendar size={14} color={muted} />
+                          }
+                          <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{s.name}</div>
+                          {isPaid && <span style={{ fontSize: '10px', color: dm ? '#4ade80' : '#16a34a', background: dm ? '#1a3a2a' : '#f0fdf4', padding: '1px 6px', borderRadius: '4px', fontWeight: '600' }}>支払い済み</span>}
+                        </div>
+                        <div style={{ fontSize: '11px', color: muted }}>
+                          毎月{s.payment_day}日 · {s.category}
+                          {asset && <span style={{ marginLeft: '6px', color: asset.color }}>{asset.icon} {asset.name}</span>}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '13px', fontWeight: '600', color: muted, fontFamily: 'monospace', flexShrink: 0 }}>-¥{s.amount.toLocaleString()}</div>
+                    </div>
+                  )
+                })}
+              </>
+            )}
+          </div>
+
+          {/* フッターボタン */}
+          <div style={{ padding: '16px 20px', borderTop: `1px solid ${border}`, background: dm ? '#141720' : '#fff', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <button onClick={async () => {
               const todayStr = format(new Date(), 'yyyy-MM-dd')
               const todayMonthKey2 = format(new Date(), 'yyyy-MM')
@@ -428,7 +493,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               }
               setShowRecurringModal(false)
               fetchData()
-            }} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', marginBottom: '10px' }}>
+            }} style={{ width: '100%', padding: '16px', background: accent, color: '#fff', border: 'none', borderRadius: '14px', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
               支払った！記録する
             </button>
             <button onClick={() => {
@@ -439,9 +504,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               localStorage.setItem(dismissedKey, JSON.stringify(merged))
               sessionStorage.setItem(`recurringModalShown_${todayMk}`, 'true')
               setShowRecurringModal(false)
-            }}
-              style={{ width: '100%', padding: '12px', background: 'transparent', color: muted, border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', cursor: 'pointer' }}>
-              閉じる（今月は支払わない）
+            }} style={{ width: '100%', padding: '13px', background: 'transparent', color: muted, border: `1px solid ${border}`, borderRadius: '14px', fontSize: '13px', cursor: 'pointer' }}>
+              今月は支払わない（閉じる）
             </button>
           </div>
         </div>
@@ -588,8 +652,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </div>
           </div>
           <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }}
-            style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '11px', cursor: 'pointer' }}>
-            {hideAmounts ? '👁 表示' : '🙈 隠す'}
+            style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '11px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            {hideAmounts ? <><Eye size={13} />表示</> : <><EyeOff size={13} />隠す</>}
           </button>
         </div>
 
@@ -617,7 +681,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           fontWeight: '600', cursor: 'pointer', display: 'flex',
           alignItems: 'center', justifyContent: 'center', gap: '6px',
         }}>
-          🏦 資産管理を確認する →
+          <Building2 size={14} /> 資産管理を確認する →
         </button>
 
         {/* 手元残高＋貯金率バー */}
