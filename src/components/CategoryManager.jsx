@@ -155,10 +155,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     ? paymentServices.filter(p => p.kind === activeType)
     : categories.filter(c => c.type === activeType)
 
+  // 編集中アイテムを取得
+  const editingItem = editId ? filtered.find(item => item.id === editId) : null
+
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
       <div style={{
-        background: bg, borderRadius: '12px 12px 0 0',
+        background: bg, borderRadius: '20px 20px 0 0',
         width: '100%', maxWidth: '480px', margin: '0 auto',
         height: '85vh', display: 'flex', flexDirection: 'column',
       }}>
@@ -187,60 +190,74 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           ))}
         </div>
 
-        {/* カテゴリ一覧（固定高さ・スクロール） */}
+        {/* ── 編集パネル（タブ直下・固定表示） ── */}
+        {editingItem && (
+          <div style={{
+            flexShrink: 0, borderBottom: `1px solid ${border}`,
+            padding: '14px 16px', background: accentLight,
+          }}>
+            <div style={{ fontSize: '11px', color: accent, marginBottom: '10px', fontWeight: '700', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>✏️ 「{editingItem.name}」を編集</span>
+              <button onClick={() => setEditId(null)} style={{ background: 'none', border: 'none', fontSize: '16px', color: muted, cursor: 'pointer', padding: '0 4px' }}>×</button>
+            </div>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>色を選択</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+              {PRESET_COLORS.map(c => (
+                <div key={c} onClick={() => setEditColor(c)} style={{
+                  width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer',
+                  border: editColor === c ? `3px solid ${ink}` : '2px solid transparent', flexShrink: 0,
+                  boxShadow: editColor === c ? '0 0 0 1px ' + c : 'none',
+                }} />
+              ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+              <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: editColor, flexShrink: 0 }} />
+              <input value={editName} onChange={e => setEditName(e.target.value)} style={{ ...inputStyle, flex: 1 }} autoFocus />
+            </div>
+            {!isPaymentTab && (
+              <div style={{ marginBottom: '10px' }}>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>アイコン（任意）</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <button onClick={() => setEditIcon('')} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === '' ? ink : border}`, background: editIcon === '' ? ink : surface, color: editIcon === '' ? bg : ink, fontSize: '11px', cursor: 'pointer' }}>なし</button>
+                  {CAT_ICONS.map(ic => (
+                    <button key={ic} onClick={() => setEditIcon(ic)} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === ic ? accent : border}`, background: editIcon === ic ? accentLight : surface, fontSize: '16px', cursor: 'pointer' }}>{ic}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button onClick={() => handleEdit(editingItem)} style={{ flex: 2, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>保存</button>
+              <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f0ede9', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
+            </div>
+          </div>
+        )}
+
+        {/* カテゴリ一覧（スクロール） */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
           {loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>読み込み中...</div>
           ) : filtered.length === 0 ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
           ) : filtered.map(item => (
-            <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
-              {editId === item.id ? (
-                <div>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>色を選択</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                    {PRESET_COLORS.map(c => (
-                      <div key={c} onClick={() => setEditColor(c)} style={{
-                        width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer',
-                        border: editColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0,
-                      }} />
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                    <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: editColor, flexShrink: 0 }} />
-                    <input value={editName} onChange={e => setEditName(e.target.value)} style={{ ...inputStyle, flex: 1 }} autoFocus />
-                  </div>
-                  {!isPaymentTab && (
-                    <div style={{ marginBottom: '10px' }}>
-                      <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>アイコン（任意）</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        <button onClick={() => setEditIcon('')} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === '' ? ink : border}`, background: editIcon === '' ? ink : surface, color: editIcon === '' ? bg : ink, fontSize: '11px', cursor: 'pointer' }}>なし</button>
-                        {CAT_ICONS.map(ic => (
-                          <button key={ic} onClick={() => setEditIcon(ic)} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === ic ? accent : border}`, background: editIcon === ic ? accentLight : surface, fontSize: '16px', cursor: 'pointer' }}>{ic}</button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button onClick={() => handleEdit(item)} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>保存</button>
-                    <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: item.color, flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.icon && <span style={{ marginRight: '4px' }}>{item.icon}</span>}{item.name}</span>
-                  {isPaymentTab && (
-                    <span style={{ fontSize: '10px', color: item.kind === 'credit_card' ? '#c8553d' : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
-                      {item.kind === 'credit_card' ? '💳クレカ' : '📦後払い'}
-                    </span>
-                  )}
-                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || '') }}
-                    style={{ background: 'none', border: 'none', fontSize: '12px', color: muted, cursor: 'pointer', padding: '4px 8px' }}>編集</button>
-                  <button onClick={() => handleDelete(item)}
-                    style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '4px 8px' }}>削除</button>
-                </div>
-              )}
+            <div key={item.id} style={{
+              background: editId === item.id ? accentLight : surface,
+              border: `1px solid ${editId === item.id ? accent + '55' : border}`,
+              borderRadius: '14px', padding: '13px 14px', marginBottom: '8px',
+              transition: 'background 0.15s',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: item.color, flexShrink: 0 }} />
+                <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.icon && <span style={{ marginRight: '4px' }}>{item.icon}</span>}{item.name}</span>
+                {isPaymentTab && (
+                  <span style={{ fontSize: '10px', color: item.kind === 'credit_card' ? '#c8553d' : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
+                    {item.kind === 'credit_card' ? '💳クレカ' : '📦後払い'}
+                  </span>
+                )}
+                <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || '') }}
+                  style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '12px', color: muted, cursor: 'pointer', padding: '4px 10px' }}>編集</button>
+                <button onClick={() => handleDelete(item)}
+                  style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '4px 8px' }}>削除</button>
+              </div>
             </div>
           ))}
 

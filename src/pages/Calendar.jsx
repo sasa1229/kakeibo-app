@@ -222,7 +222,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 日付グリッド */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
           {blanks.map((_, i) => <div key={`b${i}`} />)}
           {days.map(day => {
             const key = format(day, 'yyyy-MM-dd')
@@ -231,43 +231,60 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
             const isSelected = selectedKey === key
             const today = isToday(day)
 
-            // 支出金額を表示用にフォーマット（円表示）
             const expAmt = data?.expense || 0
-            const expDisplay = expAmt > 0 ? `-¥${expAmt.toLocaleString()}` : null
             const incAmt = data?.income || 0
-            const incDisplay = incAmt > 0 ? `+¥${incAmt.toLocaleString()}` : null
+
+            // 金額を短く表示（4桁以上はK表示）
+            const fmtAmt = v => v >= 10000 ? `${Math.round(v/1000)}k` : v.toLocaleString()
 
             return (
               <div key={key} onClick={() => setSelectedDate(isSelected ? null : day)} style={{
-                borderRadius: '8px', padding: '4px 2px', cursor: 'pointer', minHeight: '70px',
+                borderRadius: '10px', padding: '6px 2px 5px', cursor: 'pointer', minHeight: '82px',
                 background: isSelected ? accent : today ? accentLight : 'transparent',
-                border: today && !isSelected ? `1px solid ${accent}55` : '1px solid transparent',
+                border: today && !isSelected ? `1.5px solid ${accent}66` : '1px solid transparent',
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
               }}>
+                {/* 日付数字 */}
                 <div style={{
-                  textAlign: 'center', fontSize: '12px', fontWeight: today ? '700' : '400',
+                  fontSize: '16px', fontWeight: today ? '800' : '500', lineHeight: 1,
                   color: isSelected ? '#fff' : dow === 0 ? '#c8553d' : dow === 6 ? '#5a7898' : ink,
-                  marginBottom: '2px',
+                  marginBottom: '4px',
                 }}>
                   {format(day, 'd')}
                 </div>
 
-                {data && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', padding: '0 1px' }}>
-                    {incDisplay && (
-                      <div style={{ fontSize: '8px', ...MONO, color: isSelected ? '#fff' : (dm ? '#4ade80' : '#16a34a'), textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-all' }}>
-                        {incDisplay}
+                {/* 金額表示 */}
+                {(incAmt > 0 || expAmt > 0) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', width: '100%', alignItems: 'center' }}>
+                    {incAmt > 0 && (
+                      <div style={{
+                        fontSize: '9px', ...MONO, lineHeight: 1.2,
+                        color: isSelected ? 'rgba(255,255,255,0.9)' : (dm ? '#4ade80' : '#15803d'),
+                        background: isSelected ? 'rgba(255,255,255,0.15)' : (dm ? 'rgba(74,222,128,0.12)' : 'rgba(21,128,61,0.08)'),
+                        borderRadius: '4px', padding: '1px 3px', width: '90%', textAlign: 'center',
+                      }}>
+                        +{fmtAmt(incAmt)}
                       </div>
                     )}
-                    {expDisplay && (
-                      <div style={{ fontSize: '8px', ...MONO, color: isSelected ? '#ffe0e0' : (dm ? '#f87171' : '#dc2626'), textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-all' }}>
-                        {expDisplay}
+                    {expAmt > 0 && (
+                      <div style={{
+                        fontSize: '9px', ...MONO, lineHeight: 1.2,
+                        color: isSelected ? 'rgba(255,220,220,1)' : (dm ? '#f87171' : '#dc2626'),
+                        background: isSelected ? 'rgba(255,255,255,0.15)' : (dm ? 'rgba(248,113,113,0.12)' : 'rgba(220,38,38,0.07)'),
+                        borderRadius: '4px', padding: '1px 3px', width: '90%', textAlign: 'center',
+                      }}>
+                        -{fmtAmt(expAmt)}
                       </div>
                     )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px', justifyContent: 'center', marginTop: '2px' }}>
-                      {data.items.slice(0, 3).map(t => (
-                        <div key={t.id} style={{ width: '4px', height: '4px', borderRadius: '50%', background: isSelected ? '#fff' : getCatColor(t.category) }} />
-                      ))}
-                    </div>
+                  </div>
+                )}
+
+                {/* カテゴリドット */}
+                {data && data.items.length > 0 && (
+                  <div style={{ display: 'flex', gap: '2px', justifyContent: 'center', marginTop: '3px' }}>
+                    {data.items.slice(0, 4).map(t => (
+                      <div key={t.id} style={{ width: '4px', height: '4px', borderRadius: '50%', background: isSelected ? 'rgba(255,255,255,0.7)' : getCatColor(t.category), flexShrink: 0 }} />
+                    ))}
                   </div>
                 )}
               </div>

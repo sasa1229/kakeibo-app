@@ -548,26 +548,32 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b' }}>
               💰 カテゴリごとに月の予算を設定できます。超えると上にアラートが出ます。
             </div>
-            {expenseCategories.map(c => c.name).map(cat => {
+            {expenseCategories.map(catObj => {
+              const cat = catObj.name
+              const catColor = catObj.color || accent
               const spent = monthCatMap[cat] || 0
               const limit = budgets[cat]
               const isOver = limit && spent > limit
+              const pct = limit ? Math.min(100, Math.round(spent / limit * 100)) : 0
+              const barColor = isOver ? '#c8553d' : catColor
               return (
-                <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '6px', padding: '12px 14px', marginBottom: '8px' }}>
+                <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '8px' : '0' }}>
+                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
                     <div style={{ flex: 1, fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {catObj.icon && <span>{catObj.icon}</span>}
                       {cat}
-                      {isOver && <span style={{ fontSize: '10px', color: '#c8553d', background: '#fdf5f3', padding: '1px 6px', borderRadius: '3px' }}>オーバー</span>}
+                      {isOver && <span style={{ fontSize: '10px', color: '#c8553d', background: '#fdf5f3', padding: '1px 6px', borderRadius: '4px' }}>超過</span>}
                     </div>
                     {editBudget === cat ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span style={{ fontSize: '12px', color: muted }}>¥</span>
                         <input type="number" value={budgetInput} onChange={e => setBudgetInput(e.target.value)}
-                          style={{ width: '80px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', outline: 'none', background: inputBg, color: ink }} autoFocus />
+                          style={{ width: '80px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', outline: 'none', background: inputBg, color: ink }} autoFocus />
                         <button onClick={() => saveBudget(cat, parseInt(budgetInput) || 0)}
-                          style={{ padding: '4px 10px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
+                          style={{ padding: '4px 10px', background: catColor, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '11px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
                         <button onClick={() => setEditBudget(null)}
-                          style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>×</button>
+                          style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '8px', fontSize: '11px', cursor: 'pointer' }}>×</button>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -575,18 +581,23 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                           {limit ? `¥${limit.toLocaleString()}` : '未設定'}
                         </span>
                         <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[cat] || '') }}
-                          style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>編集</button>
+                          style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '6px', color: muted, fontSize: '11px', padding: '2px 8px', cursor: 'pointer' }}>編集</button>
                       </div>
                     )}
                   </div>
                   {limit > 0 && (
                     <div>
-                      <div style={{ height: '4px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '2px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: isOver ? '#c8553d' : '#2d6a4f', borderRadius: '2px' }} />
+                      <div style={{ height: '6px', background: dm ? '#252a3a' : '#f0ede9', borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{
+                          height: '100%', width: `${pct}%`,
+                          background: isOver ? '#c8553d' : catColor,
+                          borderRadius: '3px',
+                          transition: 'width 0.4s ease',
+                        }} />
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px', color: muted, ...MONO }}>
-                        <span>今月 ¥{spent.toLocaleString()}</span>
-                        <span>{Math.min(100, Math.round(spent / limit * 100))}%使用</span>
+                        <span>¥{spent.toLocaleString()} / ¥{limit.toLocaleString()}</span>
+                        <span style={{ color: isOver ? '#c8553d' : pct >= 80 ? '#d97706' : muted, fontWeight: pct >= 80 ? '600' : '400' }}>{pct}%</span>
                       </div>
                     </div>
                   )}
