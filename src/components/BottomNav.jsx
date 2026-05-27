@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 
 // 下バー：フレンド追加・追加が真ん中（7タブ）
 const navItems = [
-  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
+  { path: '/home',     label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',     label: '明細',     icon: 'ti-list' },
   { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
   { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
@@ -13,7 +13,7 @@ const navItems = [
 ]
 
 const sideNavItems = [
-  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
+  { path: '/home',     label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',     label: '明細',     icon: 'ti-list' },
   { path: '/goals',    label: '目標',     icon: 'ti-target' },
   { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },

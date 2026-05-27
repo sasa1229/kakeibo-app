@@ -73,6 +73,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [creditCards, setCreditCards] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
+  const [budgets, setBudgets] = useState({})
+  const [monthExpenses, setMonthExpenses] = useState({})
 
   const dm = darkMode
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -85,7 +87,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const border = dm ? '#252a3a' : '#e8e2da'
   const inputBg = dm ? '#1c2030' : '#faf8f5'
 
-  useEffect(() => { fetchCategories(); fetchAssets() }, [])
+  useEffect(() => { fetchCategories(); fetchAssets(); fetchBudgetData() }, [])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -132,6 +134,28 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       if (!ccData || ccData.length === 0) {
         setCreditCards(psData.filter(p => p.kind === 'credit_card'))
       }
+    }
+  }
+
+  async function fetchBudgetData() {
+    const ym = format(new Date(), 'yyyy-MM')
+    const [{ data: budgetData }, { data: txData }] = await Promise.all([
+      supabase.from('budgets').select('*').eq('user_id', session.user.id),
+      supabase.from('transactions').select('amount,category,type')
+        .eq('user_id', session.user.id)
+        .gte('date', `${ym}-01`)
+        .lte('date', `${ym}-31`)
+        .in('type', ['expense', 'credit', 'deferred']),
+    ])
+    if (budgetData) {
+      const m = {}
+      budgetData.forEach(b => { m[b.category] = b.amount })
+      setBudgets(m)
+    }
+    if (txData) {
+      const m = {}
+      txData.forEach(t => { m[t.category] = (m[t.category] || 0) + t.amount })
+      setMonthExpenses(m)
     }
   }
 
@@ -242,7 +266,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       }
     }
     setDone(true)
-    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate(afterSave === 'list' ? '/list' : '/') }, 900)
+    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate(afterSave === 'list' ? '/list' : '/home') }, 900)
     setLoading(false)
   }
 
@@ -257,7 +281,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       is_credit: !!recurringCardName, is_active: true,
     })
     setDone(true)
-    setTimeout(() => { setDone(false); navigate('/') }, 900)
+    setTimeout(() => { setDone(false); navigate('/home') }, 900)
     setLoading(false)
   }
 
@@ -277,7 +301,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       { user_id: session.user.id, type: 'transfer_in', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferTo },
     ])
     setDone(true)
-    setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/') }, 900)
+    setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/home') }, 900)
     setLoading(false)
   }
 
@@ -293,23 +317,46 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   // カテゴリボタン
   const CatButtons = ({ catType }) => (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-      {getCats(catType).map(c => (
-        <button key={c.id} onClick={() => setCategory(c.name)} style={{
-          padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-          border: `2px solid ${category === c.name ? c.color : border}`,
-          background: category === c.name ? c.color : surface,
-          color: category === c.name ? '#fff' : ink,
-          fontWeight: category === c.name ? '600' : '400',
-          display: 'flex', alignItems: 'center', gap: '6px',
-        }}>
-          {c.icon ? (
-            <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
-          ) : (
-            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
-          )}
-          {c.name}
-        </button>
-      ))}
+      {getCats(catType).map(c => {
+        const budget = catType === 'expense' ? budgets[c.name] : null
+        const spent = monthExpenses[c.name] || 0
+        const remaining = budget != null ? budget - spent : null
+        const isOver = remaining !== null && remaining < 0
+        const pct = budget ? Math.min(100, Math.round(spent / budget * 100)) : null
+        return (
+          <div key={c.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+            <button onClick={() => setCategory(c.name)} style={{
+              padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+              border: `2px solid ${category === c.name ? c.color : (isOver ? (dm ? '#f87171' : '#fca5a5') : border)}`,
+              background: category === c.name ? c.color : surface,
+              color: category === c.name ? '#fff' : ink,
+              fontWeight: category === c.name ? '600' : '400',
+              display: 'flex', alignItems: 'center', gap: '6px',
+            }}>
+              {c.icon ? (
+                <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
+              ) : (
+                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+              )}
+              {c.name}
+            </button>
+            {remaining !== null && (
+              <span style={{
+                fontSize: '10px', fontWeight: '600', letterSpacing: '-0.02em',
+                color: isOver
+                  ? (dm ? '#f87171' : '#dc2626')
+                  : pct >= 80
+                    ? (dm ? '#fbbf24' : '#d97706')
+                    : (dm ? '#6ee7b7' : '#15803d'),
+              }}>
+                {isOver
+                  ? `超¥${Math.abs(remaining).toLocaleString()}`
+                  : `残¥${remaining.toLocaleString()}`}
+              </span>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 

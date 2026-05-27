@@ -27,7 +27,7 @@ const PALETTE = {
 }
 
 const navItems = [
-  { path: '/',        label: 'ホーム',   icon: 'ti-home' },
+  { path: '/home',    label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',    label: '明細',     icon: 'ti-list' },
   { path: '/goals',   label: '目標',     icon: 'ti-target' },
   { path: '/add',     label: '追加',     icon: 'ti-plus', isAdd: true },
@@ -83,7 +83,7 @@ function SideNav({ darkMode, accentColor }) {
 }
 
 // 下バー時のページ順（左スワイプ→次、右スワイプ→前）
-const SWIPE_PAGE_ORDER = ['/', '/list', '/friends', '/add', '/goals', '/assets', '/profile']
+const SWIPE_PAGE_ORDER = ['/home', '/list', '/friends', '/add', '/goals', '/assets', '/profile']
 
 function SwipeWrapper({ children }) {
   const location = useLocation()
@@ -368,7 +368,8 @@ export default function App() {
       <SwipeWrapper>
         <div className="main-content">
           <Routes>
-            <Route path="/" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
+            <Route path="/" element={<Navigate to="/add" replace />} />
+            <Route path="/home" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
             <Route path="/add" element={<AddWithMonth {...commonProps} />} />
             <Route path="/list" element={<List {...commonProps} />} />
             <Route path="/calendar" element={<Calendar {...commonProps} />} />
@@ -378,7 +379,7 @@ export default function App() {
             <Route path="/friends" element={<Friends {...commonProps} />} />
             <Route path="/assets" element={<Assets {...commonProps} />} />
             <Route path="/invite/:token" element={<InviteAccept session={session} />} />
-            <Route path="*" element={<Navigate to="/" />} />
+            <Route path="*" element={<Navigate to="/add" />} />
           </Routes>
         </div>
       </SwipeWrapper>

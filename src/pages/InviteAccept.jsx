@@ -79,7 +79,7 @@ export default function InviteAccept({ session }) {
         <div style={{ fontSize: '18px', fontWeight: '700', color: msg.color, marginBottom: '10px' }}>{msg.title}</div>
         <div style={{ fontSize: '13px', color: '#9a918a', lineHeight: '1.6', marginBottom: '20px' }}>{msg.text}</div>
         {['expired', 'used', 'error', 'already'].includes(status) && (
-          <button onClick={() => navigate('/')} style={{
+          <button onClick={() => navigate('/home')} style={{
             padding: '10px 24px', background: '#1c1816', color: '#fff',
             border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer',
           }}>ホームに戻る</button>
