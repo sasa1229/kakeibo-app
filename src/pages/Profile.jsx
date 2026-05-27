@@ -251,14 +251,24 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     </button>
   )
 
-  const SaveBtn = ({ onSave, saving, message }) => (
-    <div style={{ padding: '14px 16px' }}>
-      {message && <div style={{ fontSize: '12px', color: message.startsWith('✅') ? (dm ? '#4ade80' : '#16a34a') : '#c8553d', background: message.startsWith('✅') ? accentLight : '#fdf5f3', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', textAlign: 'center' }}>{message}</div>}
-      <button onClick={onSave} disabled={saving} style={{ width: '100%', padding: '12px', background: accent, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', opacity: saving ? 0.7 : 1 }}>
-        {saving ? '保存中...' : '保存する'}
-      </button>
-    </div>
-  )
+  const SaveBtn = ({ onSave, saving, message }) => {
+    const ok = message && !message.includes('失敗')
+    const err = message && message.includes('失敗')
+    const bg = ok ? '#16a34a' : err ? '#dc2626' : accent
+    const label = saving ? '保存中...' : ok ? '✓ 保存しました' : err ? '✗ 失敗しました' : '保存する'
+    return (
+      <div style={{ padding: '14px 16px' }}>
+        <button onClick={onSave} disabled={saving || !!message} style={{
+          width: '100%', padding: '12px', background: bg, color: '#fff',
+          border: 'none', borderRadius: '12px', fontSize: '14px',
+          cursor: saving || message ? 'default' : 'pointer',
+          transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400',
+        }}>
+          {label}
+        </button>
+      </div>
+    )
+  }
 
   // 左バー時はpaddingBottomではなくpaddingLeftを追加
   const isSideNav = navStyle === 'side'
