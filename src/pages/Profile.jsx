@@ -41,8 +41,12 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [savingsGoal, setSavingsGoal] = useState(50000)
   const [jobTitle, setJobTitle] = useState('')
   const [company, setCompany] = useState('')
-  const [settingSaving, setSettingSaving] = useState(false)
-  const [settingMessage, setSettingMessage] = useState('')
+  const [scheduleSaving, setScheduleSaving] = useState(false)
+  const [scheduleMessage, setScheduleMessage] = useState('')
+  const [accentSaving, setAccentSaving] = useState(false)
+  const [accentMessage, setAccentMessage] = useState('')
+  const [goalsSaving, setGoalsSaving] = useState(false)
+  const [goalsMessage, setGoalsMessage] = useState('')
   const [savingRateGoal, setSavingRateGoal] = useState(30)
   const [showCreditInfo, setShowCreditInfo] = useState(true)
   const [carryoverEnabled, setCarryoverEnabled] = useState(false)
@@ -146,23 +150,40 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     setLoading(false)
   }
 
-  async function saveSettings() {
-    setSettingSaving(true)
+  async function saveSchedule() {
+    setScheduleSaving(true)
     const { error } = await supabase.from('profiles').upsert({
       id: user.id,
       payday: parseInt(payday) || 25,
       credit_payday: parseInt(creditPayday) || 25,
+      show_credit_info: showCreditInfo,
+      carryover_enabled: carryoverEnabled,
+    }, { onConflict: 'id' })
+    setScheduleMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
+    setTimeout(() => setScheduleMessage(''), 2000)
+    setScheduleSaving(false)
+  }
+
+  async function saveAccent() {
+    setAccentSaving(true)
+    const { error } = await supabase.from('profiles').update({ accent_color: accentColor }).eq('id', user.id)
+    if (!error) setAppAccentColor?.(accentColor)
+    setAccentMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
+    setTimeout(() => setAccentMessage(''), 2000)
+    setAccentSaving(false)
+  }
+
+  async function saveGoals() {
+    setGoalsSaving(true)
+    const { error } = await supabase.from('profiles').upsert({
+      id: user.id,
       salary_amount: parseInt(salaryAmount) || 0,
       savings_goal: parseInt(savingsGoal) || 0,
       saving_rate_goal: parseInt(savingRateGoal) || 30,
     }, { onConflict: 'id' })
-    if (!error) {
-      await supabase.from('profiles').update({ show_credit_info: showCreditInfo, carryover_enabled: carryoverEnabled, accent_color: accentColor }).eq('id', user.id)
-    }
-    if (error) { setSettingMessage('保存に失敗しました') }
-    else { setAppAccentColor?.(accentColor); setSettingMessage('✅ 保存しました！') }
-    setTimeout(() => setSettingMessage(''), 2000)
-    setSettingSaving(false)
+    setGoalsMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
+    setTimeout(() => setGoalsMessage(''), 2000)
+    setGoalsSaving(false)
   }
 
   async function handleAvatarSelect(emoji) {
@@ -230,11 +251,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     </button>
   )
 
-  const SaveBtn = () => (
+  const SaveBtn = ({ onSave, saving, message }) => (
     <div style={{ padding: '14px 16px' }}>
-      {settingMessage && <div style={{ fontSize: '12px', color: dm ? '#4ade80' : '#16a34a', background: accentLight, padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', textAlign: 'center' }}>{settingMessage}</div>}
-      <button onClick={saveSettings} disabled={settingSaving} style={{ width: '100%', padding: '12px', background: accent, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', opacity: settingSaving ? 0.7 : 1 }}>
-        {settingSaving ? '保存中...' : '設定を保存する'}
+      {message && <div style={{ fontSize: '12px', color: message.startsWith('✅') ? (dm ? '#4ade80' : '#16a34a') : '#c8553d', background: message.startsWith('✅') ? accentLight : '#fdf5f3', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', textAlign: 'center' }}>{message}</div>}
+      <button onClick={onSave} disabled={saving} style={{ width: '100%', padding: '12px', background: accent, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', opacity: saving ? 0.7 : 1 }}>
+        {saving ? '保存中...' : '保存する'}
       </button>
     </div>
   )
@@ -351,7 +372,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <Toggle value={carryoverEnabled} onChange={() => setCarryoverEnabled(v => !v)} />
                 </div>
               </div>
-              <SaveBtn />
+              <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
             </div>
 
             {/* 🎨 アクセントカラー */}
@@ -371,7 +392,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   ))}
                 </div>
               </div>
-              <SaveBtn />
+              <SaveBtn onSave={saveAccent} saving={accentSaving} message={accentMessage} />
             </div>
 
             {/* 📈 月の目標 */}
@@ -402,7 +423,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   </div>
                 </div>
               </div>
-              <SaveBtn />
+              <SaveBtn onSave={saveGoals} saving={goalsSaving} message={goalsMessage} />
             </div>
 
           </div>
