@@ -144,8 +144,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       setStats({ totalTx: txData.length, totalIncome, totalExpense, totalSaving })
     }
     if (profileData) {
-      if (profileData.avatar_emoji) setAvatar(profileData.avatar_emoji)
-      if (profileData.avatar_url) setAvatarUrl(profileData.avatar_url)
+      // avatar_url が優先。なければ絵文字を使う
+      if (profileData.avatar_url) {
+        setAvatarUrl(profileData.avatar_url)
+        setAvatar('')
+      } else if (profileData.avatar_emoji) {
+        setAvatar(profileData.avatar_emoji)
+        setAvatarUrl(null)
+      }
       if (profileData.display_name) setDisplayName(profileData.display_name)
       if (profileData.payday) setPayday(profileData.payday)
       if (profileData.credit_payday) setCreditPayday(profileData.credit_payday)
@@ -259,8 +265,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       const { error: upErr } = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
       if (upErr) throw upErr
       const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path)
+      // キャッシュバスターを含むURL
       const url = `${publicUrl}?t=${Date.now()}`
-      await supabase.from('profiles').update({ avatar_url: url, avatar_emoji: null }).eq('id', user.id)
+      // profiles テーブルに保存（upsertで確実に書き込み）
+      const { error: dbErr } = await supabase.from('profiles').upsert(
+        { id: user.id, avatar_url: url, avatar_emoji: null },
+        { onConflict: 'id' }
+      )
+      if (dbErr) throw new Error('DB保存失敗: ' + dbErr.message)
       setAvatarUrl(url)
       setAvatar('')
     } catch (err) {
