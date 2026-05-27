@@ -1,8 +1,9 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
+import Cropper from 'react-easy-crop'
 
 const MONO = { fontFamily: 'monospace' }
 
@@ -22,6 +23,12 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const avatarInputRef = useRef(null)
+  // クロップ用state
+  const [cropSrc, setCropSrc] = useState(null)
+  const [showCropModal, setShowCropModal] = useState(false)
+  const [crop, setCrop] = useState({ x: 0, y: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null)
   const [displayName, setDisplayName] = useState('')
   const [friends, setFriends] = useState([])
   const [selectedFriend, setSelectedFriend] = useState(null)
@@ -197,16 +204,59 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     await supabase.from('profiles').update({ avatar_emoji: emoji, avatar_url: null }).eq('id', user.id)
   }
 
-  async function handleAvatarImageUpload(e) {
+  // 画像選択 → クロップモーダル表示
+  function handleAvatarImageUpload(e) {
     const file = e.target.files[0]
     if (!file) return
-    if (file.size > 5 * 1024 * 1024) { alert('5MB以下の画像を選んでください'); return }
+    if (file.size > 20 * 1024 * 1024) { alert('20MB以下の画像を選んでください'); return }
+    const reader = new FileReader()
+    reader.onload = () => {
+      setCropSrc(reader.result)
+      setCrop({ x: 0, y: 0 })
+      setZoom(1)
+      setShowAvatarPicker(false)
+      setShowCropModal(true)
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
+  // クロップ完了コールバック
+  const onCropComplete = useCallback((_, pixels) => {
+    setCroppedAreaPixels(pixels)
+  }, [])
+
+  // canvas でクロップして blob を返す
+  async function getCroppedBlob(imageSrc, pixelCrop) {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = reject
+      img.src = imageSrc
+    })
+    const canvas = document.createElement('canvas')
+    const size = 400
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(
+      image,
+      pixelCrop.x, pixelCrop.y,
+      pixelCrop.width, pixelCrop.height,
+      0, 0, size, size
+    )
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+  }
+
+  // クロップ確定 → アップロード
+  async function handleCropConfirm() {
+    if (!croppedAreaPixels) return
+    setShowCropModal(false)
     setUploadingAvatar(true)
-    setShowAvatarPicker(false)
     try {
-      const ext = file.name.split('.').pop().toLowerCase()
-      const path = `${user.id}/avatar.${ext}`
-      const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true })
+      const blob = await getCroppedBlob(cropSrc, croppedAreaPixels)
+      const path = `${user.id}/avatar.jpg`
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
       if (upErr) throw upErr
       const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path)
       const url = `${publicUrl}?t=${Date.now()}`
@@ -218,7 +268,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       alert('アップロード失敗: ' + (err.message || err))
     }
     setUploadingAvatar(false)
-    e.target.value = ''
+    setCropSrc(null)
   }
 
   async function handleNameSave() {
@@ -313,6 +363,63 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {/* 非表示ファイル入力 */}
       <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarImageUpload} style={{ display: 'none' }} />
+
+      {/* クロップモーダル（全画面） */}
+      {showCropModal && cropSrc && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: '#000', display: 'flex', flexDirection: 'column' }}>
+          {/* ヘッダー */}
+          <div style={{ padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, background: 'rgba(0,0,0,0.8)' }}>
+            <button onClick={() => { setShowCropModal(false); setCropSrc(null) }}
+              style={{ background: 'none', border: 'none', color: '#fff', fontSize: '15px', cursor: 'pointer', padding: '6px 0', opacity: 0.8 }}>
+              キャンセル
+            </button>
+            <div style={{ color: '#fff', fontSize: '15px', fontWeight: '600' }}>アイコンの範囲を選ぶ</div>
+            <button onClick={handleCropConfirm}
+              style={{ background: accent, border: 'none', color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer', padding: '8px 18px', borderRadius: '20px' }}>
+              決定
+            </button>
+          </div>
+
+          {/* クロッパー本体 */}
+          <div style={{ flex: 1, position: 'relative' }}>
+            <Cropper
+              image={cropSrc}
+              crop={crop}
+              zoom={zoom}
+              aspect={1}
+              cropShape="round"
+              showGrid={false}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={onCropComplete}
+              style={{
+                containerStyle: { background: '#111' },
+                cropAreaStyle: { border: `3px solid ${accent}`, boxShadow: '0 0 0 9999px rgba(0,0,0,0.65)' },
+              }}
+            />
+          </div>
+
+          {/* ズームスライダー */}
+          <div style={{ padding: '16px 32px 32px', background: 'rgba(0,0,0,0.8)', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span style={{ color: '#fff', fontSize: '13px', opacity: 0.7, flexShrink: 0 }}>小</span>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={zoom}
+                onChange={e => setZoom(Number(e.target.value))}
+                style={{ flex: 1, accentColor: accent, height: '4px', cursor: 'pointer' }}
+              />
+              <span style={{ color: '#fff', fontSize: '13px', opacity: 0.7, flexShrink: 0 }}>大</span>
+            </div>
+            <div style={{ textAlign: 'center', marginTop: '8px', color: 'rgba(255,255,255,0.5)', fontSize: '12px' }}>
+              ドラッグで位置調整・スライダーでズーム
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* アイコン選択モーダル */}
       {showAvatarPicker && (
