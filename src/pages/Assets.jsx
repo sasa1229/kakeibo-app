@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
+import { getTheme } from '../lib/theme'
+import AssetIcon from '../components/AssetIcon'
+import { fmtJST } from '../lib/utils'
 
 const CURRENCIES = [
   { code: 'JPY', symbol: '¥',   label: '円 (JPY)' },
@@ -37,39 +40,18 @@ function buildMonthlyHistory(asset, allTransactions) {
 }
 
 const ASSET_TYPES = [
-  { key: 'cash', label: '現金', icon: '💴' },
-  { key: 'bank', label: '銀行口座', icon: '🏦' },
-  { key: 'ewallet', label: '電子マネー', icon: '📱' },
-  { key: 'savings', label: '貯蓄口座', icon: '🏧' },
-  { key: 'credit', label: 'クレカ', icon: '💳' },
-  { key: 'debit', label: 'デビット', icon: '💳' },
-  { key: 'other', label: 'その他', icon: '💰' },
+  { key: 'cash',    label: '現金' },
+  { key: 'bank',    label: '銀行口座' },
+  { key: 'ewallet', label: '電子マネー' },
+  { key: 'savings', label: '貯蓄口座' },
+  { key: 'credit',  label: 'クレカ' },
+  { key: 'debit',   label: 'デビット' },
+  { key: 'other',   label: 'その他' },
 ]
 
 const COLORS = ['#2d6a4f', '#3b82f6', '#f97316', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899']
-const MONO = { fontFamily: 'monospace' }
-
-function fmtJST(created_at) {
-  if (!created_at) return ''
-  const d = new Date(created_at)
-  return d.toLocaleString('ja-JP', {
-    timeZone: 'Asia/Tokyo',
-    month: 'numeric', day: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
-}
 
 const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
-
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
 
 export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [assets, setAssets] = useState([])
@@ -81,6 +63,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [selectedAssetId, setSelectedAssetId] = useState(null)
   const [showAllHistory, setShowAllHistory] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [showEdit, setShowEdit] = useState(null)
   const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' })
@@ -90,15 +73,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   })
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
 
-  const dm = darkMode
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
+  const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const card = dm ? '#1a1f2e' : '#ffffff'
 
   useEffect(() => { fetchAssets() }, [])
@@ -110,11 +85,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchAssets() {
     setLoading(true)
-    const [{ data: aData }, { data: txData }, { data: ccData }] = await Promise.all([
+    setFetchError(false)
+    const [{ data: aData, error: aErr }, { data: txData }, { data: ccData }] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200),
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
+    if (aErr) { setFetchError(true); setLoading(false); return }
     if (aData) setAssets(aData)
     if (txData) setTransactions(txData)
     if (ccData) setCreditCards(ccData)
@@ -126,7 +103,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     const { data: inserted } = await supabase.from('assets').insert({
       user_id: session.user.id, name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
-      icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
+      icon: form.type,
       include_in_balance: form.include_in_balance !== false,
     }).select().single()
     if (inserted && form.currency !== 'JPY') {
@@ -144,7 +121,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     await supabase.from('assets').update({
       name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
-      icon: ASSET_TYPES.find(t => t.key === form.type)?.icon || '💰',
+      icon: form.type,
       include_in_balance: form.include_in_balance !== false,
     }).eq('id', showEdit.id)
     const nc = { ...assetCurrencies }
@@ -215,23 +192,23 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: 0, maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '20px 16px', overflowY: 'auto' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1 }}>
+          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1, maxHeight: 'calc(100vh - 44px)', overflowY: 'auto' }}>
             <div style={{ fontSize: '16px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>資産名</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>資産名</label>
               <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 placeholder="例：財布、PayPay、北國銀行" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>種類</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>種類</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {ASSET_TYPES.map(t => (
                   <button key={t.key} onClick={() => setForm(f => ({ ...f, type: t.key }))} style={{
@@ -239,12 +216,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     border: `1px solid ${form.type === t.key ? form.color : border}`,
                     background: form.type === t.key ? form.color : surface,
                     color: form.type === t.key ? '#fff' : ink,
-                  }}>{t.icon} {t.label}</button>
+                    display: 'flex', alignItems: 'center', gap: '4px',
+                  }}><AssetIcon type={t.key} size={13} color={form.type === t.key ? '#fff' : ink} />{t.label}</button>
                 ))}
               </div>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>残高</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>残高</label>
               <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
                 placeholder="0" style={inputStyle} />
             </div>
@@ -262,7 +240,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </button>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '6px', display: 'block', ...MONO }}>通貨</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '6px', display: 'block' }}>通貨</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {CURRENCIES.map(c => (
                   <button key={c.code} onClick={() => setForm(f => ({ ...f, currency: c.code }))} style={{
@@ -275,7 +253,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
             </div>
             <div style={{ marginBottom: '20px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '8px', display: 'block', ...MONO }}>カラー</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {COLORS.map(c => (
                   <button key={c} onClick={() => setForm(f => ({ ...f, color: c }))} style={{
@@ -301,26 +279,27 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       {/* クレカ追加/編集モーダル */}
       {(showAddCard || showEditCard) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '20px 16px', overflowY: 'auto' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAddCard(false); setShowEditCard(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1 }}>
-            <div style={{ fontSize: '16px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>
-              {showAddCard ? '💳 クレカを追加' : '💳 クレカを編集'}
+          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1, maxHeight: 'calc(100vh - 44px)', overflowY: 'auto' }}>
+            <div style={{ fontSize: '16px', fontWeight: 'bold', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AssetIcon type="credit" size={16} color={ink} />
+              {showAddCard ? 'クレカを追加' : 'クレカを編集'}
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>カード名</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>カード名</label>
               <input value={cardForm.name} onChange={e => setCardForm(f => ({ ...f, name: e.target.value }))}
                 placeholder="例：楽天カード、三井住友" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>引き落とし日</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>引き落とし日</label>
               <input type="number" min="1" max="31" value={cardForm.billing_day}
                 onChange={e => setCardForm(f => ({ ...f, billing_day: e.target.value }))}
                 style={{ ...inputStyle, width: '80px' }} />
               <span style={{ fontSize: '13px', color: muted, marginLeft: '8px' }}>日</span>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '5px', display: 'block', ...MONO }}>引き落とし口座（任意）</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>引き落とし口座（任意）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 <button onClick={() => setCardForm(f => ({ ...f, billing_asset_id: '' }))} style={{
                   padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
@@ -334,12 +313,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     border: `1px solid ${cardForm.billing_asset_id === a.id ? a.color : border}`,
                     background: cardForm.billing_asset_id === a.id ? a.color : surface,
                     color: cardForm.billing_asset_id === a.id ? '#fff' : ink,
-                  }}>{a.icon} {a.name}</button>
+                  }}><AssetIcon type={a.type} size={13} /> {a.name}</button>
                 ))}
               </div>
             </div>
             <div style={{ marginBottom: '20px' }}>
-              <label style={{ fontSize: '11px', color: muted, marginBottom: '8px', display: 'block', ...MONO }}>カラー</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {['#c8553d','#3b82f6','#8b5cf6','#2d6a4f','#f97316','#eab308','#ec4899'].map(c => (
                   <button key={c} onClick={() => setCardForm(f => ({ ...f, color: c }))} style={{
@@ -380,12 +359,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     <div>
                       <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
                       <div style={{ fontSize: '11px', marginTop: '2px', display: 'flex', gap: '6px' }}>
-                        <span style={{ color: muted, fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                        {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                        <span style={{ color: muted }}>{fmtJST(t.created_at)}</span>
+                        {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
                         {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, borderRadius: '4px', padding: '1px 5px', fontSize: '10px' }}>振替</span>}
                       </div>
                     </div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', fontFamily: 'monospace', color: txColor(t) }}>
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: txColor(t) }}>
                       {txPrefix(t)}¥{t.amount.toLocaleString()}
                     </div>
                   </div>
@@ -397,10 +376,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       )}
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>ASSETS</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産管理</div>
           </div>
           <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
@@ -428,13 +406,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         <div>
           {/* 総資産カード */}
           <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '18px', marginBottom: '12px' }}>
-            <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '6px' }}>総資産</div>
-            <div style={{ fontSize: '28px', fontWeight: 'bold', color: accent, ...MONO, marginBottom: '4px' }}>
+            <div style={{ fontSize: '12px', color: muted, marginBottom: '6px' }}>総資産</div>
+            <div style={{ fontSize: '30px', fontWeight: 'bold', color: accent, marginBottom: '4px' }}>
               ¥{totalBalance.toLocaleString()}
             </div>
             <div style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>{assets.length}件の資産</div>
             <div style={{ borderTop: `1px solid ${border}`, paddingTop: '14px' }}>
-              <div style={{ fontSize: '11px', color: muted, ...MONO, marginBottom: '8px' }}>今月の収支</div>
+              <div style={{ fontSize: '12px', color: muted, marginBottom: '8px' }}>今月の収支</div>
               {(() => {
                 const now = new Date()
                 const mk = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`
@@ -445,11 +423,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                       <span style={{ fontSize: '13px', color: muted }}>収入</span>
-                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#4ade80' : '#16a34a', fontFamily: 'monospace' }}>+¥{inc.toLocaleString()}</span>
+                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#4ade80' : '#16a34a' }}>+¥{inc.toLocaleString()}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '13px', color: muted }}>支出</span>
-                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#f87171' : '#dc2626', fontFamily: 'monospace' }}>-¥{exp.toLocaleString()}</span>
+                      <span style={{ fontSize: '14px', fontWeight: 'bold', color: dm ? '#f87171' : '#dc2626' }}>-¥{exp.toLocaleString()}</span>
                     </div>
                   </>
                 )
@@ -462,9 +440,14 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '4px 0' }}>
               {[...Array(3)].map((_, i) => <div key={i} className={dm ? 'sk-dark' : 'sk'} style={{ height: '88px', borderRadius: '16px' }} />)}
             </div>
+          ) : fetchError ? (
+            <div style={{ textAlign: 'center', color: dm ? '#f87171' : '#dc2626', padding: '32px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
+              <div style={{ fontSize: '14px', marginBottom: '8px' }}>データの取得に失敗しました</div>
+              <button onClick={fetchAssets} style={{ padding: '8px 16px', background: accent, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '13px', cursor: 'pointer' }}>再試行</button>
+            </div>
           ) : assets.length === 0 ? (
             <div style={{ textAlign: 'center', color: muted, padding: '40px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
-              <div style={{ fontSize: '32px', marginBottom: '8px' }}>💰</div>
+              <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}><AssetIcon type="savings" size={36} color={muted} /></div>
               <div style={{ fontSize: '14px', color: ink }}>資産がまだありません</div>
             </div>
           ) : assets.map(asset => {
@@ -483,7 +466,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     width: '42px', height: '42px', borderRadius: '12px',
                     background: asset.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: '22px', flexShrink: 0,
-                  }}>{asset.icon}</div>
+                  }}><AssetIcon type={asset.type} size={22} color={asset.color} /></div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '14px', fontWeight: 'bold', color: ink }}>{asset.name}</div>
                     <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -496,13 +479,17 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '17px', fontWeight: 'bold', color: asset.color, ...MONO }}>
+                    <div style={{ fontSize: '17px', fontWeight: 'bold', color: asset.color }}>
                       {currencyInfo.symbol}{(asset.balance || 0).toLocaleString()}
                     </div>
                     <div style={{ display: 'flex', gap: '6px', marginTop: '4px', justifyContent: 'flex-end', alignItems: 'center' }}>
                       <button onClick={() => setExpandedChartId(isChartOpen ? null : asset.id)}
                         style={{ fontSize: '11px', color: isChartOpen ? accent : muted, background: isChartOpen ? accentLight : 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: '4px' }}>
-                        {isChartOpen ? '▲グラフ' : '📈'}
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          {isChartOpen
+                            ? <><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"/></svg>グラフ</>
+                            : <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 17 9 7 6 12 2 12"/></svg>グラフ</>}
+                        </span>
                       </button>
                       <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false, currency: assetCurrencies[asset.id] || 'JPY' }); setShowEdit(asset) }}
                         style={{ fontSize: '12px', color: muted, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}>編集</button>
@@ -513,7 +500,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 </div>
                 {isChartOpen && (
                   <div style={{ background: card, border: `1px solid ${border}`, borderTop: 'none', borderRadius: '0 0 14px 14px', padding: '12px 16px', marginBottom: '8px' }}>
-                    <div style={{ fontSize: '10px', color: muted, marginBottom: '8px', fontFamily: 'monospace' }}>残高推移</div>
+                    <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>残高推移</div>
                     {chartData.length < 2 ? (
                       <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '16px' }}>取引データが少ないため表示できません</div>
                     ) : (
@@ -563,8 +550,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
                       <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', marginTop: '2px' }}>
-                        <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                        {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                        <span>{fmtJST(t.created_at)}</span>
+                        {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
                         {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
                       </div>
                     </div>
@@ -596,8 +583,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
                     <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
-                      <span style={{ fontFamily: 'monospace' }}>{fmtJST(t.created_at)}</span>
-                      {a && <span style={{ color: a.color }}>{a.icon} {a.name}</span>}
+                      <span>{fmtJST(t.created_at)}</span>
+                      {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
                       {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
                     </div>
                   </div>

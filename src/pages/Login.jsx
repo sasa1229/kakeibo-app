@@ -113,7 +113,7 @@ useEffect(() => {
         {/* パスワードリセットモード */}
         {isResetMode ? (
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px', fontFamily: 'monospace' }}>
+            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · 新しいパスワードを設定
             </p>
             <div style={{ marginBottom: '10px' }}>
@@ -138,7 +138,7 @@ useEffect(() => {
         ) : isForgot ? (
           /* パスワード忘れモード */
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px', fontFamily: 'monospace' }}>
+            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · パスワードリセット
             </p>
             <p style={{ fontSize: '13px', color: '#4a4540', marginBottom: '16px', lineHeight: '1.7' }}>
@@ -166,7 +166,7 @@ useEffect(() => {
         ) : (
           /* 通常ログイン・登録モード */
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px', fontFamily: 'monospace' }}>
+            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · {isSignUp ? 'アカウント作成' : 'ログイン'}
             </p>
 

@@ -1,20 +1,21 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
-import Home from './pages/Home'
-import Add from './pages/Add'
-import List from './pages/List'
-import Calendar from './pages/Calendar'
-import Analysis from './pages/Analysis'
-import Goals from './pages/Goals'
-import Profile from './pages/Profile'
-import Friends from './pages/Friends'
-import Assets from './pages/Assets'
-import InviteAccept from './pages/InviteAccept'
-import BottomNav from './components/BottomNav'
+import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
 import MessageNotification from './components/MessageNotification'
+
+const Home = lazy(() => import('./pages/Home'))
+const Add = lazy(() => import('./pages/Add'))
+const List = lazy(() => import('./pages/List'))
+const Calendar = lazy(() => import('./pages/Calendar'))
+const Analysis = lazy(() => import('./pages/Analysis'))
+const Goals = lazy(() => import('./pages/Goals'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Friends = lazy(() => import('./pages/Friends'))
+const Assets = lazy(() => import('./pages/Assets'))
+const InviteAccept = lazy(() => import('./pages/InviteAccept'))
 
 const PALETTE = {
   rose:   { a: '#c47880', al: '#fdf0f2' },
@@ -27,7 +28,7 @@ const PALETTE = {
 }
 
 const navItems = [
-  { path: '/',        label: 'ホーム',   icon: 'ti-home' },
+  { path: '/home',    label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',    label: '明細',     icon: 'ti-list' },
   { path: '/goals',   label: '目標',     icon: 'ti-target' },
   { path: '/add',     label: '追加',     icon: 'ti-plus', isAdd: true },
@@ -56,7 +57,7 @@ function SideNav({ darkMode, accentColor }) {
               display: 'flex', alignItems: 'center', gap: '12px',
               padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
               background: accent, color: '#fff',
-              fontSize: '14px', fontWeight: '600', textAlign: 'left',
+              fontSize: '15px', fontWeight: '600', textAlign: 'left',
               margin: '6px 0',
             }}>
               <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -70,7 +71,7 @@ function SideNav({ darkMode, accentColor }) {
             padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
             background: active ? activeBg : 'none',
             color: active ? accent : muted,
-            fontSize: '14px', fontWeight: active ? '600' : '400',
+            fontSize: '15px', fontWeight: active ? '600' : '400',
             textAlign: 'left', transition: 'background 0.15s, color 0.15s',
           }}>
             <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -82,8 +83,8 @@ function SideNav({ darkMode, accentColor }) {
   )
 }
 
-// 下バー時のページ順（左スワイプ→次、右スワイプ→前）
-const SWIPE_PAGE_ORDER = ['/', '/list', '/friends', '/add', '/goals', '/assets', '/profile']
+// BottomNavのnavItemsからスワイプ順を自動生成（タブ順を変えたらnavItemsだけ編集でOK）
+const SWIPE_PAGE_ORDER = bottomNavItems.map(item => item.path)
 
 function SwipeWrapper({ children }) {
   const location = useLocation()
@@ -282,6 +283,19 @@ export default function App() {
     document.body.style.color = darkMode ? '#e8eaf0' : '#1c1816'
   }, [darkMode])
 
+  useEffect(() => {
+    function syncNavStyle() {
+      const s = window.innerWidth >= 768 ? 'side' : 'bottom'
+      if (localStorage.getItem('navStyle') !== s) {
+        localStorage.setItem('navStyle', s)
+        window.dispatchEvent(new Event('navStyleChange'))
+      }
+    }
+    syncNavStyle()
+    window.addEventListener('resize', syncNavStyle)
+    return () => window.removeEventListener('resize', syncNavStyle)
+  }, [])
+
   if (loading) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf8f5', fontSize: '13px', color: '#9a918a', fontFamily: 'monospace' }}>
       読み込み中...
@@ -300,7 +314,6 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
       <style>{`
         @media (min-width: 768px) {
           .pc-sidenav { display: flex !important; }
@@ -367,19 +380,22 @@ export default function App() {
       {/* メインコンテンツ */}
       <SwipeWrapper>
         <div className="main-content">
-          <Routes>
-            <Route path="/" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
-            <Route path="/add" element={<AddWithMonth {...commonProps} />} />
-            <Route path="/list" element={<List {...commonProps} />} />
-            <Route path="/calendar" element={<Calendar {...commonProps} />} />
-            <Route path="/analysis" element={<Analysis {...commonProps} />} />
-            <Route path="/goals" element={<Goals {...commonProps} />} />
-            <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
-            <Route path="/friends" element={<Friends {...commonProps} />} />
-            <Route path="/assets" element={<Assets {...commonProps} />} />
-            <Route path="/invite/:token" element={<InviteAccept session={session} />} />
-            <Route path="*" element={<Navigate to="/" />} />
-          </Routes>
+          <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
+            <Routes>
+              <Route path="/" element={<Navigate to="/add" replace />} />
+              <Route path="/home" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
+              <Route path="/add" element={<AddWithMonth {...commonProps} />} />
+              <Route path="/list" element={<List {...commonProps} />} />
+              <Route path="/calendar" element={<Calendar {...commonProps} />} />
+              <Route path="/analysis" element={<Analysis {...commonProps} />} />
+              <Route path="/goals" element={<Goals {...commonProps} />} />
+              <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
+              <Route path="/friends" element={<Friends {...commonProps} />} />
+              <Route path="/assets" element={<Assets {...commonProps} />} />
+              <Route path="/invite/:token" element={<InviteAccept session={session} />} />
+              <Route path="*" element={<Navigate to="/add" />} />
+            </Routes>
+          </Suspense>
         </div>
       </SwipeWrapper>
 

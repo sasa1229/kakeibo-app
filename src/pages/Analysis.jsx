@@ -3,18 +3,8 @@ import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-
-const MONO = { fontFamily: 'monospace' }
-
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
+import { CatIcon } from '../lib/catIcons'
+import { getTheme } from '../lib/theme'
 
 export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -27,15 +17,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [activeTab, setActiveTab] = useState('category')
 
-  const dm = darkMode
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
+  const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
 
   const monthKey = format(currentDate, 'yyyy-MM')
   const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
@@ -66,10 +48,13 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   function getCatColor(name) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
   }
+  function getCatIconId(name) {
+    return categories.find(c => c.name === name)?.icon || null
+  }
 
   const catMap = {}
   transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amount })
+    .forEach(t => { if (!t.category) return; catMap[t.category] = (catMap[t.category] || 0) + t.amount })
   const catData = Object.entries(catMap).sort((a, b) => b[1] - a[1])
     .map(([name, value]) => ({ name, value, color: getCatColor(name) }))
   const totalExpense = catData.reduce((s, c) => s + c.value, 0)
@@ -94,7 +79,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const lastMonthCatMap = {}
   lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { lastMonthCatMap[t.category] = (lastMonthCatMap[t.category] || 0) + t.amount })
+    .forEach(t => { if (!t.category) return; lastMonthCatMap[t.category] = (lastMonthCatMap[t.category] || 0) + t.amount })
 
   const expenseDiff = totalExpense - lastMonthExpense
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -137,13 +122,12 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div>
-            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>ANALYSIS</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>分析</div>
           </div>
         </div>
@@ -175,20 +159,20 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
             { label: '先月比', val: `${expenseDiff > 0 ? '+' : ''}¥${Math.abs(expenseDiff).toLocaleString()}`, color: expenseDiff > 0 ? expColor : incColor },
           ].map(item => (
             <div key={item.label} style={{ background: surface, borderRadius: '10px', padding: '8px 10px', border: `1px solid ${border}` }}>
-              <div style={{ fontSize: '9px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-              <div style={{ fontSize: '12px', fontWeight: '600', color: item.color }}>{item.val}</div>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '3px' }}>{item.label}</div>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: item.color }}>{item.val}</div>
             </div>
           ))}
         </div>
       </div>
 
       {/* タブ */}
-      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}`, overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
-            flexShrink: 0, padding: '10px 14px', background: 'none', border: 'none',
+            flex: 1, padding: '11px 4px', background: 'none', border: 'none',
             borderBottom: activeTab === t.key ? `2px solid ${accent}` : '2px solid transparent',
-            fontSize: '13px', cursor: 'pointer', whiteSpace: 'nowrap',
+            fontSize: '11px', cursor: 'pointer', textAlign: 'center',
             color: activeTab === t.key ? accent : muted,
             fontWeight: activeTab === t.key ? '700' : '400',
           }}>{t.label}</button>
@@ -204,7 +188,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
           ) : (
             <>
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>支出の内訳</div>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>支出の内訳</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                   <PieChart width={120} height={120}>
                     <Pie data={catData} cx={55} cy={55} innerRadius={32} outerRadius={55} dataKey="value" paddingAngle={2}>
@@ -216,14 +200,14 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                       <div key={c.name} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
                         <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: c.color, flexShrink: 0 }} />
                         <span style={{ fontSize: '12px', flex: 1, color: ink }}>{c.name}</span>
-                        <span style={{ fontSize: '11px', ...MONO, color: expColor }}>{Math.round(c.value / totalExpense * 100)}%</span>
+                        <span style={{ fontSize: '12px', color: expColor }}>{Math.round(c.value / totalExpense * 100)}%</span>
                       </div>
                     ))}
                   </div>
                 </div>
               </div>
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別支出</div>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>カテゴリ別支出</div>
                 {catData.map(c => {
                   const lastAmt = lastMonthCatMap[c.name] || 0
                   const diff = c.value - lastAmt
@@ -239,10 +223,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                             </span>
                           )}
                         </div>
-                        <span style={{ fontSize: '13px', ...MONO, color: expColor }}>¥{c.value.toLocaleString()}</span>
+                        <span style={{ fontSize: '14px', fontWeight: '600', color: expColor }}>¥{c.value.toLocaleString()}</span>
                       </div>
-                      <div style={{ height: '4px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '2px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.round(c.value / totalExpense * 100)}%`, background: c.color, borderRadius: '2px' }} />
+                      <div style={{ height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${Math.round(c.value / totalExpense * 100)}%`, background: c.color, borderRadius: '3px' }} />
                       </div>
                     </div>
                   )
@@ -255,7 +239,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {/* 推移タブ */}
         {activeTab === 'trend' && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '16px' }}>過去6ヶ月の推移</div>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '16px' }}>過去6ヶ月の推移</div>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={monthlyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: muted }} />
@@ -287,13 +271,13 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                 { label: `${currentYear}年貯金`, val: yearSaving, color: accent },
               ].map(item => (
                 <div key={item.label} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px' }}>
-                  <div style={{ fontSize: '9px', color: muted, marginBottom: '3px' }}>{item.label}</div>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '3px' }}>{item.label}</div>
                   <div style={{ fontSize: '13px', fontWeight: '600', color: item.color }}>¥{item.val.toLocaleString()}</div>
                 </div>
               ))}
             </div>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>{currentYear}年の月別収支推移</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>{currentYear}年の月別収支推移</div>
               <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={yearlyData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
                   <XAxis dataKey="month" tick={{ fontSize: 10, fill: muted }} />
@@ -306,16 +290,16 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
               </ResponsiveContainer>
             </div>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>月別貯金率</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>月別貯金率</div>
               {yearlyData.map((d, i) => {
                 const rate = d.収入 > 0 ? Math.round(d.貯金 / d.収入 * 100) : 0
                 return (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                    <div style={{ fontSize: '11px', color: muted, width: '28px', ...MONO }}>{d.month}</div>
+                    <div style={{ fontSize: '11px', color: muted, width: '28px' }}>{d.month}</div>
                     <div style={{ flex: 1, background: border, borderRadius: '4px', height: '8px', overflow: 'hidden' }}>
                       <div style={{ width: `${Math.min(100, rate)}%`, height: '100%', background: rate >= 30 ? incColor : rate >= 10 ? accent : expColor, borderRadius: '4px' }} />
                     </div>
-                    <div style={{ fontSize: '11px', color: rate >= 30 ? incColor : rate >= 10 ? accent : expColor, width: '32px', textAlign: 'right', ...MONO }}>{rate}%</div>
+                    <div style={{ fontSize: '11px', color: rate >= 30 ? incColor : rate >= 10 ? accent : expColor, width: '32px', textAlign: 'right' }}>{rate}%</div>
                   </div>
                 )
               })}
@@ -326,7 +310,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {/* 予算タブ */}
         {activeTab === 'budget' && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別 今月の使用状況（バーが満杯＝予算ぴったり、赤＝超過）</div>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>カテゴリ別 今月の使用状況</div>
             {Object.keys(budgets).length === 0 ? (
               <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '24px' }}>
                 目標ページの「予算」タブで予算を設定してください
@@ -341,8 +325,11 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                   return (
                     <div key={cat} style={{ marginBottom: '16px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '13px', color: ink }}>{cat}</span>
-                        <span style={{ fontSize: '12px', ...MONO, color: isOver ? expColor : ink }}>
+                        <span style={{ fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {getCatIconId(cat) && <CatIcon id={getCatIconId(cat)} size={14} color={isOver ? expColor : catColor} />}
+                          {cat}
+                        </span>
+                        <span style={{ fontSize: '13px', fontWeight: '600', color: isOver ? expColor : ink }}>
                           ¥{spent.toLocaleString()} / ¥{limit.toLocaleString()}
                         </span>
                       </div>
@@ -377,45 +364,126 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
           const incomeDiff = currentIncome - lastMonthIncome
           const expenseDiff2 = totalExpense - lastMonthExpense
           const savingDiff = currentSaving - lastMonthSaving
+          const lastMonthLabel = format(subMonths(currentDate, 1), 'M月', { locale: ja })
+          const curMonthLabel = format(currentDate, 'M月', { locale: ja })
+
+          function pctChange(cur, prev) {
+            if (prev === 0) return cur > 0 ? null : 0
+            return Math.round((cur - prev) / prev * 100)
+          }
+          function diffBadge(diff, label) {
+            if (diff === 0) return <span style={{ fontSize: '10px', color: muted }}>変化なし</span>
+            const isGood = label === '支出' ? diff < 0 : diff > 0
+            return (
+              <span style={{ fontSize: '11px', fontWeight: '600', color: isGood ? incColor : expColor }}>
+                {diff > 0 ? '▲' : '▼'} ¥{Math.abs(diff).toLocaleString()}
+              </span>
+            )
+          }
+
+          const summaryItems = [
+            { label: '収入', cur: currentIncome, prev: lastMonthIncome, diff: incomeDiff, color: incColor },
+            { label: '支出', cur: totalExpense,   prev: lastMonthExpense, diff: expenseDiff2, color: expColor },
+            { label: '貯金', cur: currentSaving,  prev: lastMonthSaving,  diff: savingDiff,  color: accent },
+          ]
+
+          const allCats = categories.filter(c => c.type === 'expense')
+          const maxCatVal = Math.max(...allCats.map(c => Math.max(catMap[c.name] || 0, lastMonthCatMap[c.name] || 0)), 1)
+
           return (
             <>
+              {/* ヘッダー行 */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
+                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '10px 12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>{lastMonthLabel}（先月）</div>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: expColor }}>支出 ¥{lastMonthExpense.toLocaleString()}</div>
+                </div>
+                <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '10px', padding: '10px 12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>{curMonthLabel}（今月）</div>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: expColor }}>支出 ¥{totalExpense.toLocaleString()}</div>
+                </div>
+              </div>
+
+              {/* 収入・支出・貯金の比較 */}
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>先月との比較</div>
-                {[
-                  { label: '収入', cur: currentIncome, diff: incomeDiff, color: incColor },
-                  { label: '支出', cur: totalExpense, diff: expenseDiff2, color: expColor },
-                  { label: '貯金', cur: currentSaving, diff: savingDiff, color: accent },
-                ].map(item => (
-                  <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
-                    <span style={{ fontSize: '13px', color: ink }}>{item.label}</span>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '14px', fontWeight: '700', color: item.color }}>¥{item.cur.toLocaleString()}</div>
-                      <div style={{ fontSize: '10px', color: item.diff === 0 ? muted : item.diff > 0 ? (item.label === '支出' ? expColor : incColor) : (item.label === '支出' ? incColor : expColor) }}>
-                        {item.diff === 0 ? '先月と同じ' : `先月比 ${item.diff > 0 ? '+' : '-'}¥${Math.abs(item.diff).toLocaleString()}`}
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '14px' }}>収支の先月比較</div>
+                {summaryItems.map(item => {
+                  const pct = pctChange(item.cur, item.prev)
+                  return (
+                    <div key={item.label} style={{ marginBottom: '14px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ fontSize: '12px', color: muted }}>{item.label}</span>
+                        {diffBadge(item.diff, item.label)}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        {/* 先月バー */}
+                        <div>
+                          <div style={{ fontSize: '10px', color: muted, marginBottom: '3px' }}>{lastMonthLabel} ¥{item.prev.toLocaleString()}</div>
+                          <div style={{ height: '8px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '4px', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${item.prev > 0 || item.cur > 0 ? Math.round(item.prev / Math.max(item.prev, item.cur) * 100) : 0}%`, background: item.color + '70', borderRadius: '4px' }} />
+                          </div>
+                        </div>
+                        {/* 今月バー */}
+                        <div>
+                          <div style={{ fontSize: '10px', color: ink, fontWeight: '600', marginBottom: '3px' }}>{curMonthLabel} ¥{item.cur.toLocaleString()}{pct !== null && pct !== 0 ? <span style={{ fontWeight: '400', color: muted, marginLeft: '4px' }}>({pct > 0 ? '+' : ''}{pct}%)</span> : ''}</div>
+                          <div style={{ height: '8px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '4px', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${item.prev > 0 || item.cur > 0 ? Math.round(item.cur / Math.max(item.prev, item.cur) * 100) : 0}%`, background: item.color, borderRadius: '4px' }} />
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '12px' }}>カテゴリ別 先月比</div>
-                {categories.filter(c => c.type === 'expense').slice(0, 6).map(c => {
+
+              {/* カテゴリ別先月比 */}
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '4px' }}>カテゴリ別 先月比較</div>
+                <div style={{ display: 'flex', gap: '16px', marginBottom: '12px' }}>
+                  {[['■ 先月', muted], ['■ 今月', ink]].map(([label, color]) => (
+                    <span key={label} style={{ fontSize: '10px', color }}>{label}</span>
+                  ))}
+                </div>
+                {allCats.map(c => {
                   const cur = catMap[c.name] || 0
                   const prev = lastMonthCatMap[c.name] || 0
                   const diff = cur - prev
+                  if (cur === 0 && prev === 0) return null
+                  const catColor = getCatColor(c.name)
+                  const pct = pctChange(cur, prev)
                   return (
-                    <div key={c.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${border}` }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(c.name) }} />
-                        <span style={{ fontSize: '12px', color: ink }}>{c.name}</span>
+                    <div key={c.name} style={{ marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          {getCatIconId(c.name)
+                            ? <CatIcon id={getCatIconId(c.name)} size={12} color={catColor} />
+                            : <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: catColor }} />}
+                          <span style={{ fontSize: '12px', color: ink }}>{c.name}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {diff !== 0 && pct !== null && (
+                            <span style={{ fontSize: '10px', color: diff > 0 ? expColor : incColor, fontWeight: '600' }}>
+                              {diff > 0 ? '▲' : '▼'}{Math.abs(pct)}%
+                            </span>
+                          )}
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: expColor }}>¥{cur.toLocaleString()}</span>
+                        </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {diff !== 0 && (
-                          <span style={{ fontSize: '10px', color: diff > 0 ? expColor : incColor }}>
-                            先月比 {diff > 0 ? '+' : '-'}¥{Math.abs(diff).toLocaleString()}
-                          </span>
-                        )}
-                        <span style={{ fontSize: '12px', ...MONO, color: cur > 0 ? expColor : muted }}>¥{cur.toLocaleString()}</span>
+                      {/* 先月バー */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+                        <span style={{ fontSize: '9px', color: muted, width: '24px', flexShrink: 0 }}>{lastMonthLabel}</span>
+                        <div style={{ flex: 1, height: '5px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${Math.round(prev / maxCatVal * 100)}%`, background: catColor + '60', borderRadius: '3px' }} />
+                        </div>
+                        <span style={{ fontSize: '9px', color: muted, width: '60px', textAlign: 'right', flexShrink: 0 }}>¥{prev.toLocaleString()}</span>
+                      </div>
+                      {/* 今月バー */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '9px', color: ink, fontWeight: '600', width: '24px', flexShrink: 0 }}>{curMonthLabel}</span>
+                        <div style={{ flex: 1, height: '5px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${Math.round(cur / maxCatVal * 100)}%`, background: catColor, borderRadius: '3px' }} />
+                        </div>
+                        <span style={{ fontSize: '9px', color: expColor, fontWeight: '600', width: '60px', textAlign: 'right', flexShrink: 0 }}>¥{cur.toLocaleString()}</span>
                       </div>
                     </div>
                   )
@@ -429,7 +497,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {activeTab === 'ai' && (
           <>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '8px' }}>AI分析について</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '8px' }}>AI分析について</div>
               <div style={{ fontSize: '13px', color: ink, lineHeight: '1.7' }}>今月の支出データを分析して、節約のアドバイスを表示します。</div>
             </div>
             <button onClick={handleAiAnalysis} disabled={catData.length === 0} style={{
@@ -440,11 +508,20 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
               cursor: catData.length === 0 ? 'not-allowed' : 'pointer',
               marginBottom: '12px', fontWeight: '700',
             }}>
-              {catData.length === 0 ? '支出データがありません' : '🤖 分析する'}
+              {catData.length === 0 ? '支出データがありません' : (
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', flexShrink: 0 }}>
+                    <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z"/>
+                    <path d="M19 15l.75 2.25L22 18l-2.25.75L19 21l-.75-2.25L16 18l2.25-.75z"/>
+                    <path d="M5 3l.5 1.5L7 5l-1.5.5L5 7l-.5-1.5L3 5l1.5-.5z"/>
+                  </svg>
+                  分析する
+                </span>
+              )}
             </button>
             {aiResult && (
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-                <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '10px' }}>分析結果</div>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '10px' }}>分析結果</div>
                 <div style={{ fontSize: '13px', color: ink, lineHeight: '1.8', whiteSpace: 'pre-wrap' }}>{aiResult}</div>
               </div>
             )}

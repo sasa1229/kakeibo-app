@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
-
-const MONO = { fontFamily: 'monospace' }
-
-const CAT_ICONS = ['🍜','🍱','🍕','☕','🛒','👗','👟','💄','🎮','🎬','🎵','📚',
-  '🚃','✈️','🚗','⛽','📱','💡','🏠','🏥','💊','💰','🎁','🤝','🎓','🐾','🌸','⭐']
+import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
+import { getTheme } from '../lib/theme'
 
 const PRESET_COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#84cc16',
@@ -21,16 +18,53 @@ const TYPE_LABELS = {
   deferred: '後払い',
 }
 
-// デフォルトのカード・後払いサービス
 const DEFAULT_CARDS = [
   { name: '楽天カード', kind: 'credit_card', color: '#ef4444' },
   { name: '三井住友カード', kind: 'credit_card', color: '#3b82f6' },
   { name: 'ペイディ', kind: 'deferred', color: '#8b5cf6' },
 ]
 
+function IconPicker({ value, onChange, selectedColor, dm, border, surface, muted, bg }) {
+  return (
+    <div style={{ marginBottom: '10px' }}>
+      <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>アイコン</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+        <button
+          onClick={() => onChange('')}
+          style={{
+            width: '36px', height: '36px', borderRadius: '8px', cursor: 'pointer',
+            border: `1.5px solid ${value === '' ? (dm ? '#fff' : '#1c1816') : border}`,
+            background: value === '' ? (dm ? '#fff' : '#1c1816') : surface,
+            color: value === '' ? (dm ? '#1c1816' : '#fff') : muted,
+            fontSize: '9px', fontFamily: 'monospace', flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >なし</button>
+        {CAT_ICON_LIST.map(iconId => {
+          const sel = value === iconId
+          return (
+            <button
+              key={iconId}
+              onClick={() => onChange(iconId)}
+              style={{
+                width: '36px', height: '36px', borderRadius: '8px', cursor: 'pointer', flexShrink: 0,
+                border: `1.5px solid ${sel ? selectedColor : border}`,
+                background: sel ? selectedColor + '22' : surface,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <CatIcon id={iconId} size={18} color={sel ? selectedColor : muted} />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export default function CategoryManager({ session, onClose, darkMode, accentColor = 'rose', initialTab }) {
   const [categories, setCategories] = useState([])
-  const [paymentServices, setPaymentServices] = useState([]) // credit_card/deferredカテゴリ
+  const [paymentServices, setPaymentServices] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeType, setActiveType] = useState(initialTab || 'expense')
   const [adding, setAdding] = useState(false)
@@ -44,22 +78,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const [editIcon, setEditIcon] = useState('')
   const [newIcon, setNewIcon] = useState('')
 
-  const dm = darkMode
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
-  const inputBg = dm ? '#1c2030' : '#faf8f5'
-  const PALETTE = {
-    rose: { a: '#c47880', al: '#fdf0f2' }, sky: { a: '#5a7898', al: '#eef4fa' },
-    green: { a: '#5a8a78', al: '#eef6f2' }, yellow: { a: '#a89a30', al: '#faf8e8' },
-    orchid: { a: '#8878a8', al: '#f4f0f8' }, blue: { a: '#6888a8', al: '#eef4fa' },
-    violet: { a: '#987878', al: '#f8f0f0' },
-  }
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = dm ? P.a + 'cc' : P.a
-  const accentLight = dm ? P.a + '20' : P.al
+  const { dm, accent: _a, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
+  const accent = dm ? _a + 'cc' : _a
 
   const inputStyle = {
     width: '100%', padding: '11px 13px', border: `1px solid ${border}`,
@@ -85,7 +105,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     }
     if (psData) {
       if (psData.length === 0) {
-        // デフォルトのカード・後払いを挿入（初回のみ）
         const inserts = DEFAULT_CARDS.map((c, i) => ({
           user_id: session.user.id, name: c.name, kind: c.kind, color: c.color, sort_order: i + 1
         }))
@@ -116,7 +135,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
         icon: newIcon || null,
       })
     }
-    setNewName(''); setNewColor('#3b82f6'); setAdding(false)
+    setNewName(''); setNewColor('#3b82f6'); setAdding(false); setNewIcon('')
     fetchAll()
   }
 
@@ -126,7 +145,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
-      // 支出カテゴリで名前が変わった場合はbudgetsも更新
       if (item.type === 'expense' && editName.trim() !== item.name) {
         await supabase.from('budgets').update({ category: editName.trim() })
           .eq('user_id', session.user.id).eq('category', item.name)
@@ -142,7 +160,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       await supabase.from('payment_services').delete().eq('id', item.id)
     } else {
       await supabase.from('categories').delete().eq('id', item.id).eq('user_id', session.user.id)
-      // 支出カテゴリ削除時はbudgetsも削除
       if (item.type === 'expense') {
         await supabase.from('budgets').delete()
           .eq('user_id', session.user.id).eq('category', item.name)
@@ -156,23 +173,17 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     : categories.filter(c => c.type === activeType)
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
-      <div style={{
-        background: bg, borderRadius: '12px 12px 0 0',
-        width: '100%', maxWidth: '480px', margin: '0 auto',
-        height: '85vh', display: 'flex', flexDirection: 'column',
-      }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
+      <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
-        {/* ヘッダー */}
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, letterSpacing: '0.1em' }}>CATEGORY</div>
+            <div style={{ fontSize: '11px', fontFamily: 'monospace', color: muted, letterSpacing: '0.1em' }}>CATEGORY</div>
             <div style={{ fontSize: '16px', fontWeight: '700', color: ink }}>カテゴリ管理</div>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted, padding: '4px 8px' }}>×</button>
         </div>
 
-        {/* タイプタブ */}
         <div style={{ display: 'flex', borderBottom: `1px solid ${border}`, background: surface, flexShrink: 0 }}>
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
             <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null) }} style={{
@@ -187,7 +198,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           ))}
         </div>
 
-        {/* カテゴリ一覧（固定高さ・スクロール） */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
           {loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>読み込み中...</div>
@@ -197,13 +207,10 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
             <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
               {editId === item.id ? (
                 <div>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>色を選択</div>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>色を選択</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                     {PRESET_COLORS.map(c => (
-                      <div key={c} onClick={() => setEditColor(c)} style={{
-                        width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer',
-                        border: editColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0,
-                      }} />
+                      <div key={c} onClick={() => setEditColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: editColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
                     ))}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
@@ -211,15 +218,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                     <input value={editName} onChange={e => setEditName(e.target.value)} style={{ ...inputStyle, flex: 1 }} autoFocus />
                   </div>
                   {!isPaymentTab && (
-                    <div style={{ marginBottom: '10px' }}>
-                      <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>アイコン（任意）</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        <button onClick={() => setEditIcon('')} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === '' ? ink : border}`, background: editIcon === '' ? ink : surface, color: editIcon === '' ? bg : ink, fontSize: '11px', cursor: 'pointer' }}>なし</button>
-                        {CAT_ICONS.map(ic => (
-                          <button key={ic} onClick={() => setEditIcon(ic)} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${editIcon === ic ? accent : border}`, background: editIcon === ic ? accentLight : surface, fontSize: '16px', cursor: 'pointer' }}>{ic}</button>
-                        ))}
-                      </div>
-                    </div>
+                    <IconPicker value={editIcon} onChange={setEditIcon} selectedColor={editColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
                   )}
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button onClick={() => handleEdit(item)} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>保存</button>
@@ -228,11 +227,15 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: item.color, flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.icon && <span style={{ marginRight: '4px' }}>{item.icon}</span>}{item.name}</span>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: item.color + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {item.icon && !item.icon.startsWith('ti-')
+                      ? <CatIcon id={item.icon} size={17} color={item.color} />
+                      : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: item.color }} />}
+                  </div>
+                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.name}</span>
                   {isPaymentTab && (
                     <span style={{ fontSize: '10px', color: item.kind === 'credit_card' ? '#c8553d' : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
-                      {item.kind === 'credit_card' ? '💳クレカ' : '📦後払い'}
+                      {item.kind === 'credit_card' ? 'クレカ' : '後払い'}
                     </span>
                   )}
                   <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || '') }}
@@ -244,16 +247,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
             </div>
           ))}
 
-          {/* 新規追加フォーム */}
           {adding && (
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '6px' }}>色を選択</div>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>色を選択</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                 {PRESET_COLORS.map(c => (
-                  <div key={c} onClick={() => setNewColor(c)} style={{
-                    width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer',
-                    border: newColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0,
-                  }} />
+                  <div key={c} onClick={() => setNewColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: newColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
                 ))}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
@@ -261,19 +260,11 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                 <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={isPaymentTab ? 'カード名・サービス名を入力...' : 'カテゴリ名を入力...'} style={{ ...inputStyle, flex: 1 }} autoFocus />
               </div>
               {!isPaymentTab && (
-                <div style={{ marginBottom: '10px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px', ...MONO }}>アイコン（任意）</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-                    <button onClick={() => setNewIcon('')} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${newIcon === '' ? ink : border}`, background: newIcon === '' ? ink : surface, color: newIcon === '' ? bg : ink, fontSize: '11px', cursor: 'pointer' }}>なし</button>
-                    {CAT_ICONS.map(ic => (
-                      <button key={ic} onClick={() => setNewIcon(ic)} style={{ padding: '4px 8px', borderRadius: '8px', border: `1px solid ${newIcon === ic ? accent : border}`, background: newIcon === ic ? accentLight : surface, fontSize: '16px', cursor: 'pointer' }}>{ic}</button>
-                    ))}
-                  </div>
-                </div>
+                <IconPicker value={newIcon} onChange={setNewIcon} selectedColor={newColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
               )}
               {activeType === 'expense' && (
                 <div style={{ marginBottom: '10px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '4px', ...MONO }}>月の予算（任意）</div>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>月の予算（任意）</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: '12px', color: muted }}>¥</span>
                     <input type="number" value={newBudget ?? ''} onChange={e => setNewBudget(e.target.value ? parseInt(e.target.value) : null)}
@@ -282,20 +273,15 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                 </div>
               )}
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={handleAdd} style={{ flex: 1, padding: '8px', background: '#1c1816', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '13px', cursor: 'pointer' }}>追加する</button>
+                <button onClick={handleAdd} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>追加する</button>
                 <button onClick={() => { setAdding(false); setNewName(''); setNewBudget(null); setNewIcon('') }} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
               </div>
             </div>
           )}
         </div>
 
-        {/* 追加ボタン */}
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
-          <button onClick={() => { setAdding(true); setEditId(null) }} style={{
-            width: '100%', padding: '13px', background: surface,
-            border: `1.5px dashed ${accent}`, borderRadius: '12px',
-            fontSize: '14px', cursor: 'pointer', color: accent, fontWeight: '500',
-          }}>
+          <button onClick={() => { setAdding(true); setEditId(null) }} style={{ width: '100%', padding: '13px', background: surface, border: `1.5px dashed ${accent}`, borderRadius: '12px', fontSize: '14px', cursor: 'pointer', color: accent, fontWeight: '500' }}>
             ＋ {isPaymentTab ? (activeType === 'credit_card' ? 'クレカを追加する' : '後払いサービスを追加する') : 'カテゴリを追加する'}
           </button>
         </div>

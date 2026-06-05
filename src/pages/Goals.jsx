@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
+import { CatIcon } from '../lib/catIcons'
+import { getTheme } from '../lib/theme'
 
 function ConfettiExplosion({ show, key: _k }) {
   if (!show) return null
@@ -38,15 +40,13 @@ function ConfettiExplosion({ show, key: _k }) {
         ))}
         <div style={{
           position: 'absolute', top: '30%', left: '50%', transform: 'translateX(-50%)',
-          fontSize: '80px', animation: 'cfPulse 0.5s ease-in-out 3',
+          animation: 'cfPulse 0.5s ease-in-out 3',
           pointerEvents: 'none',
-        }}>🎉</div>
+        }}><svg width="80" height="80" viewBox="0 0 24 24" fill="#ffd43b" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></div>
       </div>
     </>
   )
 }
-
-const MONO = { fontFamily: 'monospace' }
 
 const PRESET_COLORS = [
   '#ef4444','#f97316','#f59e0b','#84cc16',
@@ -68,7 +68,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
   }
   const labelStyle = {
     fontSize: '10px', color: muted, marginBottom: '4px',
-    display: 'block', fontFamily: 'monospace',
+    display: 'block',
   }
 
   return (
@@ -92,7 +92,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
         <label style={labelStyle}>{isEvent ? 'キーワード（メモの一部と一致すれば反映）' : '貯金カテゴリ名'}</label>
         <input value={data.keyword} onChange={e => onChange('keyword', e.target.value)}
           placeholder={isEvent ? '例：東京旅行' : '例：生活防衛費'} style={inputStyle} />
-        <div style={{ fontSize: '10px', color: muted, marginTop: '4px', fontFamily: 'monospace' }}>
+        <div style={{ fontSize: '10px', color: muted, marginTop: '4px' }}>
           {isEvent ? 'メモに一部含まれていれば自動で反映されます' : '追加画面の貯金カテゴリと一致させてください'}
         </div>
       </div>
@@ -146,20 +146,20 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{goal.label}</div>
-          {goal.due_date && <div style={{ fontSize: '11px', color: muted, marginTop: '2px', fontFamily: 'monospace' }}>{goal.due_date}</div>}
+          {goal.due_date && <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{goal.due_date}</div>}
           {days !== null && <div style={{ fontSize: '12px', color: goal.color, marginTop: '2px', fontWeight: '700' }}>あと{days}日</div>}
         </div>
         <div style={{ textAlign: 'right', marginLeft: '10px' }}>
-          <div style={{ fontSize: '11px', color: muted, fontFamily: 'monospace' }}>¥{current.toLocaleString()} / ¥{goal.target_amount.toLocaleString()}</div>
-          <div style={{ fontSize: '20px', fontWeight: '900', color: pct >= 100 ? '#2d6a4f' : goal.color, fontFamily: 'monospace' }}>{pct}%</div>
+          <div style={{ fontSize: '12px', color: muted }}>¥{current.toLocaleString()} / ¥{goal.target_amount.toLocaleString()}</div>
+          <div style={{ fontSize: '22px', fontWeight: '900', color: pct >= 100 ? '#2d6a4f' : goal.color }}>{pct}%</div>
         </div>
       </div>
-      <div style={{ height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden', marginBottom: '6px' }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: pct >= 100 ? '#2d6a4f' : goal.color, borderRadius: '3px', transition: 'width 0.8s ease' }} />
+      <div style={{ height: '8px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '4px', overflow: 'hidden', marginBottom: '6px' }}>
+        <div style={{ height: '100%', width: `${pct}%`, background: pct >= 100 ? '#2d6a4f' : goal.color, borderRadius: '4px', transition: 'width 0.8s ease' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontSize: '11px', color: pct >= 100 ? '#2d6a4f' : muted, fontFamily: 'monospace', fontWeight: pct >= 100 ? '700' : '400' }}>
-          {pct >= 100 ? '🎉 目標達成！おめでとう！' : `残り ¥${(goal.target_amount - current).toLocaleString()}`}
+        <div style={{ fontSize: '12px', color: pct >= 100 ? '#2d6a4f' : muted, fontWeight: pct >= 100 ? '700' : '400' }}>
+          {pct >= 100 ? '目標達成！おめでとう！' : `残り ¥${(goal.target_amount - current).toLocaleString()}`}
           {days !== null && days > 0 && pct < 100 && (
             <span style={{ marginLeft: '8px' }}>月々¥{Math.ceil((goal.target_amount - current) / Math.max(1, Math.ceil(days / 30))).toLocaleString()}必要</span>
           )}
@@ -173,29 +173,10 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
   )
 }
 
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
-
 export default function Goals({ session, darkMode, accentColor = 'rose' }) {
-  const dm = darkMode
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
+  const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
   const ink2 = dm ? '#c8d0e0' : '#4a4540'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
-  const inputBg = dm ? '#1c2030' : '#faf8f5'
 
   const [savings, setSavings] = useState([])
   const [goals, setGoals] = useState([])
@@ -207,8 +188,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [expenseCategories, setExpenseCategories] = useState([])
   const [editBudget, setEditBudget] = useState(null)
   const [budgetInput, setBudgetInput] = useState('')
-  const [challenges, setChallenges] = useState([])
-  const [newChallenge, setNewChallenge] = useState('')
   const [showAddGoal, setShowAddGoal] = useState(false)
   const [showAddEvent, setShowAddEvent] = useState(false)
   const [newGoal, setNewGoal] = useState({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99 })
@@ -239,13 +218,12 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     setLoading(true)
     const [
       { data: savData }, { data: goalData }, { data: profileData },
-      { data: budgetData }, { data: challengeData }, { data: txData }, { data: catData },
+      { data: budgetData }, { data: txData }, { data: catData },
     ] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
       supabase.from('profiles').select('payday, goals_initialized').eq('id', session.user.id).single(),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
-      supabase.from('challenges').select('*').eq('user_id', session.user.id).order('created_at'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
       supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order'),
     ])
@@ -257,7 +235,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       budgetData.forEach(b => { map[b.category] = b.amount })
       setBudgets(map)
     }
-    if (challengeData) setChallenges(challengeData)
     if (catData) setExpenseCategories(catData)
     // 初回ログイン時だけ「貯金」1件のみ挿入
     const alreadyHasGoals = goalData && goalData.length > 0
@@ -324,23 +301,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     setEditBudget(null)
   }
 
-  async function addChallenge() {
-    if (!newChallenge.trim()) return
-    const { data } = await supabase.from('challenges').insert({ user_id: session.user.id, label: newChallenge.trim(), done: false }).select().single()
-    if (data) setChallenges(p => [...p, data])
-    setNewChallenge('')
-  }
-
-  async function toggleChallenge(id, done) {
-    await supabase.from('challenges').update({ done: !done }).eq('id', id)
-    setChallenges(p => p.map(c => c.id === id ? { ...c, done: !done } : c))
-  }
-
-  async function deleteChallenge(id) {
-    await supabase.from('challenges').delete().eq('id', id).eq('user_id', session.user.id)
-    setChallenges(p => p.filter(c => c.id !== id))
-  }
-
   function fuzzyMatch(memo, keyword) {
     if (!memo || !keyword) return false
     const m = memo.toLowerCase().replace(/\s/g, '')
@@ -362,12 +322,31 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
   function getDaysUntil(dateStr) {
     if (!dateStr) return null
-    const map = {
-      '2026年8月': new Date(2026, 7, 1), '2026年10月中旬': new Date(2026, 9, 15),
-      '2027年3月9日': new Date(2027, 2, 9),
+    let target = null
+    const full = dateStr.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/)
+    if (full) {
+      target = new Date(+full[1], +full[2] - 1, +full[3])
+    } else {
+      const dekade = dateStr.match(/^(\d{4})年(\d{1,2})月(上旬|中旬|下旬)$/)
+      if (dekade) {
+        const day = dekade[3] === '上旬' ? 1 : dekade[3] === '中旬' ? 15 : new Date(+dekade[1], +dekade[2], 0).getDate()
+        target = new Date(+dekade[1], +dekade[2] - 1, day)
+      } else {
+        const ym = dateStr.match(/^(\d{4})年(\d{1,2})月$/)
+        if (ym) {
+          target = new Date(+ym[1], +ym[2] - 1, 1)
+        } else {
+          const y = dateStr.match(/^(\d{4})年$/)
+          if (y) {
+            target = new Date(+y[1], 0, 1)
+          } else {
+            const iso = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+            if (iso) target = new Date(+iso[1], +iso[2] - 1, +iso[3])
+          }
+        }
+      }
     }
-    const target = map[dateStr]
-    if (!target) return null
+    if (!target || isNaN(target.getTime())) return null
     return Math.max(0, differenceInDays(target, new Date()))
   }
 
@@ -396,12 +375,11 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const totalSavings = savings.reduce((s, t) => s + t.amount, 0)
   const daysToPayday = getDaysToPayday()
 
-  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, fontSize: '11px', ...MONO, color: muted, letterSpacing: '0.1em' }
   const inputStyle = { width: '100%', padding: '8px 10px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
       <ConfettiExplosion show={showConfetti} key={confettiKey} />
       <style>{`
         @media (min-width: 768px) {
@@ -410,21 +388,20 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       `}</style>
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div>
-            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>GOALS & EVENTS</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>目標・イベント</div>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
           <div style={{ background: surface, borderRadius: '12px', padding: '12px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '9px', color: muted, ...MONO, marginBottom: '4px' }}>給料日まで</div>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>給料日まで</div>
             <div style={{ fontSize: '22px', fontWeight: '700', color: accent }}>あと{daysToPayday}日</div>
             <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>毎月{payday}日払い設定</div>
           </div>
           <div style={{ background: surface, borderRadius: '12px', padding: '12px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '9px', color: muted, ...MONO, marginBottom: '4px' }}>累計貯金</div>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>累計貯金</div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: dm ? '#4ade80' : '#16a34a' }}>¥{totalSavings.toLocaleString()}</div>
           </div>
         </div>
@@ -432,7 +409,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
       {/* タブ */}
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
-        {[{ key: 'goals', label: '貯金目標' }, { key: 'events', label: 'イベント' }, { key: 'budget', label: '予算' }, { key: 'challenge', label: 'チャレンジ' }].map(t => (
+        {[{ key: 'goals', label: '貯金目標' }, { key: 'events', label: 'イベント' }, { key: 'budget', label: '予算' }].map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
             flex: 1, padding: '10px 4px', background: 'none', border: 'none',
             borderBottom: activeTab === t.key ? `2px solid ${accent}` : '2px solid transparent',
@@ -451,8 +428,9 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
         {/* 貯金目標タブ */}
         {activeTab === 'goals' && (
           <>
-            <div style={{ background: dm ? '#1a2540' : '#f2f6fd', border: `1px solid ${dm ? '#2a3a60' : '#b0c8f0'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#7098d8' : '#1d4e8f', lineHeight: '1.7' }}>
-              💡 貯金カテゴリ名をキーワードと一致させると進捗に反映されます
+            <div style={{ background: dm ? '#1a2540' : '#f2f6fd', border: `1px solid ${dm ? '#2a3a60' : '#b0c8f0'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#7098d8' : '#1d4e8f', lineHeight: '1.7', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+              貯金カテゴリ名をキーワードと一致させると進捗に反映されます
             </div>
             {loading ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -462,7 +440,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
               <>
                 {goalList.map(goal => {
                   const current = getGoalSavings(goal.keyword, false)
-                  const pct = Math.min(100, Math.round(current / goal.target_amount * 100))
+                  const pct = goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
                   const days = getDaysUntil(goal.due_date)
                   return (
                     <GoalCard accent={accent} key={goal.id} goal={goal} current={current} pct={pct} days={days}
@@ -491,8 +469,9 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
         {/* イベントタブ */}
         {activeTab === 'events' && (
           <>
-            <div style={{ background: dm ? '#1c1f2a' : '#f5f2ee', borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: muted, lineHeight: '1.7' }}>
-              💡 貯金時のメモにキーワードの一部を含めると自動で積み立てに反映されます
+            <div style={{ background: dm ? '#1c1f2a' : '#f5f2ee', borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: muted, lineHeight: '1.7', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+              貯金時のメモにキーワードの一部を含めると自動で積み立てに反映されます
             </div>
             {loading ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -502,7 +481,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
               <>
                 {eventList.map(goal => {
                   const current = getGoalSavings(goal.keyword, true)
-                  const pct = Math.min(100, Math.round(current / goal.target_amount * 100))
+                  const pct = goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
                   const days = getDaysUntil(goal.due_date)
                   return (
                     <GoalCard accent={accent} key={goal.id} goal={goal} current={current} pct={pct} days={days}
@@ -531,30 +510,77 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
         {/* 予算タブ */}
         {activeTab === 'budget' && (
           <>
+            {/* 合計サマリー */}
+            {(() => {
+              const totalBudget = expenseCategories.reduce((s, c) => s + (budgets[c.name] || 0), 0)
+              const totalSpent = expenseCategories.reduce((s, c) => s + (monthCatMap[c.name] || 0), 0)
+              const totalPct = totalBudget > 0 ? Math.min(100, Math.round(totalSpent / totalBudget * 100)) : 0
+              const isOver = totalBudget > 0 && totalSpent > totalBudget
+              const barColor = isOver ? '#c8553d' : accent
+              return (
+                <div style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>今月の予算サマリー</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                    <div>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
+                      <div style={{ fontSize: '20px', fontWeight: '700', color: isOver ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
+                      <div style={{ fontSize: '20px', fontWeight: '700', color: totalBudget > 0 ? ink : muted }}>
+                        {totalBudget > 0 ? `¥${totalBudget.toLocaleString()}` : '未設定'}
+                      </div>
+                    </div>
+                  </div>
+                  {totalBudget > 0 && (
+                    <>
+                      <div style={{ height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden', marginBottom: '6px' }}>
+                        <div style={{ height: '100%', width: `${totalPct}%`, background: barColor, borderRadius: '3px', transition: 'width 0.6s ease' }} />
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                        <span style={{ color: isOver ? '#c8553d' : muted }}>
+                          {isOver ? `¥${(totalSpent - totalBudget).toLocaleString()} オーバー` : `残り ¥${(totalBudget - totalSpent).toLocaleString()}`}
+                        </span>
+                        <span style={{ color: isOver ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            })()}
             {overBudgets.length > 0 && (
               <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '6px', padding: '12px 14px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', color: '#c8553d', fontWeight: '700', marginBottom: '8px', ...MONO }}>⚠️ 今月の予算オーバー</div>
+                <div style={{ fontSize: '11px', color: '#c8553d', fontWeight: '700', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 今月の予算オーバー</div>
                 {overBudgets.map(({ cat, limit, spent, over }) => (
                   <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', fontSize: '12px' }}>
                     <div>
                       <span style={{ fontWeight: '700', color: ink }}>{cat}</span>
-                      <span style={{ color: muted, marginLeft: '6px', ...MONO }}>予算¥{limit.toLocaleString()} → 実績¥{spent.toLocaleString()}</span>
+                      <span style={{ color: muted, marginLeft: '6px' }}>予算¥{limit.toLocaleString()} → 実績¥{spent.toLocaleString()}</span>
                     </div>
-                    <span style={{ color: '#c8553d', fontWeight: '700', ...MONO }}>+¥{over.toLocaleString()}</span>
+                    <span style={{ color: '#c8553d', fontWeight: '700' }}>+¥{over.toLocaleString()}</span>
                   </div>
                 ))}
               </div>
             )}
-            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b' }}>
-              💰 カテゴリごとに月の予算を設定できます。超えると上にアラートが出ます。
+            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/><circle cx="17" cy="15" r="1" fill="currentColor" stroke="none"/></svg>
+              カテゴリごとに月の予算を設定できます。超えると上にアラートが出ます。
             </div>
-            {expenseCategories.map(c => c.name).map(cat => {
+            {expenseCategories.map(c => {
+              const cat = c.name
               const spent = monthCatMap[cat] || 0
               const limit = budgets[cat]
               const isOver = limit && spent > limit
+              const barColor = isOver ? '#c8553d' : (c.color || accent)
+              const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0
               return (
-                <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '6px', padding: '12px 14px', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '8px' : '0' }}>
+                <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '10px', padding: '12px 14px', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '10px' : '0' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: (c.color || accent) + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {c.icon && !c.icon.startsWith('ti-')
+                        ? <CatIcon id={c.icon} size={17} color={c.color || accent} />
+                        : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: c.color || accent }} />}
+                    </div>
                     <div style={{ flex: 1, fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {cat}
                       {isOver && <span style={{ fontSize: '10px', color: '#c8553d', background: '#fdf5f3', padding: '1px 6px', borderRadius: '3px' }}>オーバー</span>}
@@ -565,13 +591,13 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                         <input type="number" value={budgetInput} onChange={e => setBudgetInput(e.target.value)}
                           style={{ width: '80px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', outline: 'none', background: inputBg, color: ink }} autoFocus />
                         <button onClick={() => saveBudget(cat, parseInt(budgetInput) || 0)}
-                          style={{ padding: '4px 10px', background: '#2d6a4f', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
+                          style={{ padding: '4px 10px', background: c.color || accent, color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
                         <button onClick={() => setEditBudget(null)}
                           style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>×</button>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '13px', ...MONO, color: isOver ? '#c8553d' : limit ? ink : muted }}>
+                        <span style={{ fontSize: '13px', color: isOver ? '#c8553d' : limit ? ink : muted }}>
                           {limit ? `¥${limit.toLocaleString()}` : '未設定'}
                         </span>
                         <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[cat] || '') }}
@@ -581,62 +607,20 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                   {limit > 0 && (
                     <div>
-                      <div style={{ height: '4px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '2px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: isOver ? '#c8553d' : '#2d6a4f', borderRadius: '2px' }} />
+                      <div style={{ height: '5px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: barColor, borderRadius: '3px', transition: 'width 0.6s ease' }} />
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px', color: muted, ...MONO }}>
-                        <span>今月 ¥{spent.toLocaleString()}</span>
-                        <span>{Math.min(100, Math.round(spent / limit * 100))}%使用</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '10px' }}>
+                        <span style={{ color: muted }}>使用 ¥{spent.toLocaleString()} <span style={{ color: muted }}>/ {pct}%</span></span>
+                        <span style={{ color: isOver ? '#c8553d' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
+                          {isOver ? `+¥${(spent - limit).toLocaleString()} オーバー` : `残り ¥${(limit - spent).toLocaleString()}`}
+                        </span>
                       </div>
                     </div>
                   )}
                 </div>
               )
             })}
-          </>
-        )}
-
-        {/* チャレンジタブ */}
-        {activeTab === 'challenge' && (
-          <>
-            <div style={{ background: dm ? '#0a1a10' : '#f2f9f5', border: `1px solid ${dm ? '#1a3a20' : '#a8d5b5'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#4a9a5a' : '#2d6a4f' }}>
-              🏆 今月のチャレンジを設定しよう！達成したらチェックしてね。
-            </div>
-            {challenges.map(c => (
-              <div key={c.id} style={{
-                background: surface, border: `1px solid ${c.done ? (dm ? '#1a3a20' : '#a8d5b5') : border}`,
-                borderRadius: '6px', padding: '12px 14px', marginBottom: '8px',
-                display: 'flex', alignItems: 'center', gap: '10px', opacity: c.done ? 0.7 : 1,
-              }}>
-                <button onClick={() => toggleChallenge(c.id, c.done)} style={{
-                  width: '22px', height: '22px', borderRadius: '50%', flexShrink: 0,
-                  border: `2px solid ${c.done ? '#2d6a4f' : border}`,
-                  background: c.done ? '#2d6a4f' : 'transparent', cursor: 'pointer', color: '#fff',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px',
-                }}>
-                  {c.done ? '✓' : ''}
-                </button>
-                <span style={{ flex: 1, fontSize: '13px', textDecoration: c.done ? 'line-through' : 'none', color: c.done ? muted : ink }}>
-                  {c.label}
-                </span>
-                <button onClick={() => deleteChallenge(c.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '14px' }}>×</button>
-              </div>
-            ))}
-            <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-              <input type="text" value={newChallenge} onChange={e => setNewChallenge(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && addChallenge()}
-                placeholder="新しいチャレンジを追加..."
-                style={{ flex: 1, padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }} />
-              <button onClick={addChallenge} style={{ padding: '10px 16px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}>追加</button>
-            </div>
-            {challenges.filter(c => c.done).length > 0 && (
-              <div style={{ marginTop: '16px', textAlign: 'center', padding: '12px', background: dm ? '#0a1a10' : '#f2f9f5', borderRadius: '6px' }}>
-                <div style={{ fontSize: '20px', marginBottom: '4px' }}>🏆</div>
-                <div style={{ fontSize: '13px', color: '#2d6a4f', fontWeight: '700' }}>
-                  {challenges.filter(c => c.done).length}個達成中！すごい！
-                </div>
-              </div>
-            )}
           </>
         )}
 

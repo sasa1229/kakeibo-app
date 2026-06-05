@@ -1,33 +1,79 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import { PALETTE } from '../lib/theme'
 
-// 下バー：フレンド追加・追加が真ん中（7タブ）
-const navItems = [
-  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
-  { path: '/list',     label: '明細',     icon: 'ti-list' },
-  { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
-  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
-  { path: '/goals',    label: '目標',     icon: 'ti-target' },
-  { path: '/assets',   label: '資産',     icon: 'ti-building-bank' },
-  { path: '/profile',  label: '設定',     icon: 'ti-settings' },
+// スマホ下バー：5タブ構成
+// スワイプ順もここから自動生成されるので、変更はここだけでOK
+export const navItems = [
+  { path: '/home',     label: 'ホーム',     iconKey: 'home' },
+  { path: '/calendar', label: 'カレンダー', iconKey: 'calendar' },
+  { path: '/add',      label: '追加',       iconKey: 'add', isAdd: true },
+  { path: '/assets',   label: '資産',       iconKey: 'assets' },
+  { path: '/profile',  label: '設定',       iconKey: 'settings' },
 ]
 
 const sideNavItems = [
-  { path: '/',         label: 'ホーム',   icon: 'ti-home' },
-  { path: '/list',     label: '明細',     icon: 'ti-list' },
-  { path: '/goals',    label: '目標',     icon: 'ti-target' },
-  { path: '/add',      label: '追加',     icon: 'ti-plus', isAdd: true },
-  { path: '/assets',   label: '資産',     icon: 'ti-building-bank' },
-  { path: '/friends',  label: 'フレンド', icon: 'ti-users' },
-  { path: '/profile',  label: '設定',     icon: 'ti-settings' },
+  { path: '/home',     label: 'ホーム',     iconKey: 'home' },
+  { path: '/calendar', label: 'カレンダー', iconKey: 'calendar' },
+  { path: '/add',      label: '追加',       iconKey: 'add', isAdd: true },
+  { path: '/assets',   label: '資産',       iconKey: 'assets' },
+  { path: '/profile',  label: '設定',       iconKey: 'settings' },
 ]
 
-const PALETTE = {
-  rose: '#c47880', sky: '#5a7898', green: '#5a8a78',
-  yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
+
+function NavIcon({ iconKey, size = 22 }) {
+  const p = { width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24' }
+  switch (iconKey) {
+    case 'home':
+      return (
+        <svg {...p}>
+          <path d="M3 9.5L12 3L21 9.5V20a1 1 0 01-1 1H5a1 1 0 01-1-1V9.5z"/>
+          <path d="M9 21V12h6v9"/>
+        </svg>
+      )
+    case 'calendar':
+      return (
+        <svg {...p}>
+          <rect x="3" y="4" width="18" height="18" rx="2"/>
+          <line x1="16" y1="2" x2="16" y2="6"/>
+          <line x1="8" y1="2" x2="8" y2="6"/>
+          <line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+      )
+    case 'add':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      )
+    case 'assets':
+      return (
+        <svg {...p}>
+          <line x1="3" y1="21" x2="21" y2="21"/>
+          <line x1="3" y1="10" x2="21" y2="10"/>
+          <line x1="5" y1="10" x2="5" y2="21"/>
+          <line x1="8" y1="10" x2="8" y2="21"/>
+          <line x1="11" y1="10" x2="11" y2="21"/>
+          <line x1="13" y1="10" x2="13" y2="21"/>
+          <line x1="16" y1="10" x2="16" y2="21"/>
+          <line x1="19" y1="10" x2="19" y2="21"/>
+          <polygon points="12,3 3,10 21,10"/>
+        </svg>
+      )
+    case 'settings':
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      )
+    default:
+      return null
+  }
 }
 
-export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount = 0 }) {
+export default function BottomNav({ darkMode, accentColor = 'rose' }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -38,7 +84,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
 
-  const accent = PALETTE[accentColor] || PALETTE.rose
+  const accent = (PALETTE[accentColor] || PALETTE.rose).a
   const bg = darkMode ? '#141720' : '#ffffff'
   const border = darkMode ? '#252a3a' : '#e8e2da'
   const activeColor = accent
@@ -52,22 +98,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
     navigate(path)
   }
 
-  // バッジコンポーネント
-  const Badge = () => unreadCount > 0 ? (
-    <div style={{
-      position: 'absolute', top: '4px', right: '50%', transform: 'translateX(10px)',
-      minWidth: '16px', height: '16px', borderRadius: '8px',
-      background: '#ef4444', border: `2px solid ${bg}`,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: '9px', color: '#fff', fontWeight: '700',
-    }}>{unreadCount > 9 ? '9+' : unreadCount}</div>
-  ) : null
-
   // ========== 左バー ==========
   if (navStyle === 'side') {
     return (
       <>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
         <style>{`
           @media (min-width: 768px) { .mobile-sidenav { display: none !important; } }
           .side-btn-item { transition: background 0.15s, color 0.15s; }
@@ -83,17 +117,16 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
         }}>
           {sideNavItems.map(item => {
             const active = location.pathname === item.path
-            const isFriends = item.path === '/friends'
             if (item.isAdd) {
               return (
                 <button key={item.path} onClick={() => handleNav(item.path)} className="side-btn-item" style={{
                   width: '62px', height: '56px', background: 'none', border: 'none', cursor: 'pointer',
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
                 }}>
-                  <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px ' + accent + '55', border: '2.5px solid ' + bg }}>
-                    <i className={'ti ' + item.icon} style={{ fontSize: '19px', color: '#fff' }} />
+                  <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px ' + accent + '55', border: '2.5px solid ' + bg, color: '#fff' }}>
+                    <NavIcon iconKey="add" size={19} />
                   </div>
-                  <span style={{ fontSize: '8px', color: active ? accent : inactiveColor, fontFamily: 'monospace' }}>{item.label}</span>
+                  <span style={{ fontSize: '10px', color: active ? accent : inactiveColor }}>{item.label}</span>
                 </button>
               )
             }
@@ -106,9 +139,8 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
                 borderLeft: active ? '2.5px solid ' + accent : '2.5px solid transparent',
                 position: 'relative',
               }}>
-                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} />
-                {isFriends && <Badge />}
-                <span style={{ fontSize: '8px', fontFamily: 'monospace', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                <NavIcon iconKey={item.iconKey} size={20} />
+                <span style={{ fontSize: '10px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}
@@ -120,7 +152,6 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
   // ========== 下バー ==========
   return (
     <>
-      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
       <style>{`
         @media (min-width: 768px) { .mobile-bottomnav { display: none !important; } }
         .nav-btn-item { transition: color 0.15s; }
@@ -135,7 +166,6 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
         <nav style={{ display: 'flex', width: '100%', maxWidth: '560px', height: '62px', alignItems: 'center' }}>
           {navItems.map(item => {
             const active = location.pathname === item.path
-            const isFriends = item.path === '/friends'
             if (item.isAdd) {
               return (
                 <button key={item.path} onClick={() => handleNav(item.path)} className="nav-btn-item" style={{
@@ -147,10 +177,11 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
                     background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     marginTop: '-18px', border: '3px solid ' + bg,
                     boxShadow: '0 2px 8px ' + accent + '55',
+                    color: '#fff',
                   }}>
-                    <i className={'ti ' + item.icon} style={{ fontSize: '22px', color: '#fff' }} />
+                    <NavIcon iconKey="add" size={24} />
                   </div>
-                  <span style={{ fontSize: '9px', color: active ? accent : inactiveColor, fontFamily: 'monospace', letterSpacing: '0.04em' }}>{item.label}</span>
+                  <span style={{ fontSize: '11px', color: active ? accent : inactiveColor }}>{item.label}</span>
                 </button>
               )
             }
@@ -162,9 +193,8 @@ export default function BottomNav({ darkMode, accentColor = 'rose', unreadCount 
                 borderTop: active ? '2px solid ' + accent : '2px solid transparent',
                 position: 'relative',
               }}>
-                <i className={'ti ' + item.icon} style={{ fontSize: '20px' }} />
-                {isFriends && <Badge />}
-                <span style={{ fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.04em', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                <NavIcon iconKey={item.iconKey} size={22} />
+                <span style={{ fontSize: '11px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}

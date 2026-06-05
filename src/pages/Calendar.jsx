@@ -2,18 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday } from 'date-fns'
 import { ja } from 'date-fns/locale'
-
-const MONO = { fontFamily: 'monospace' }
-
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
+import { CatIcon } from '../lib/catIcons'
+import { getTheme } from '../lib/theme'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -23,19 +13,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
-  const [gcalLoaded, setGcalLoaded] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [gcalMsg, setGcalMsg] = useState('')
+  const [sortOrder, setSortOrder] = useState('desc')
 
-  const dm = darkMode
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
+  const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
 
   const monthKey = format(currentDate, 'yyyy-MM')
 
@@ -45,16 +25,6 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
-  useEffect(() => {
-    if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return
-    if (document.querySelector('script[src*="accounts.google.com/gsi/client"]')) { setGcalLoaded(true); return }
-    const s = document.createElement('script')
-    s.src = 'https://accounts.google.com/gsi/client'
-    s.async = true
-    s.onload = () => setGcalLoaded(true)
-    document.head.appendChild(s)
-  }, [])
-
   async function fetchData() {
     setLoading(true)
     const [{ data: txData }, { data: catData }, { data: rsData }] = await Promise.all([
@@ -68,42 +38,11 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     setLoading(false)
   }
 
-  function exportToGoogleCalendar() {
-    if (!gcalLoaded || !window.google) { setGcalMsg('⚠️ Google APIの読み込みに失敗しました'); return }
-    if (recurringSchedules.length === 0) { setGcalMsg('📅 エクスポートする定期スケジュールがありません'); return }
-    setExporting(true)
-    setGcalMsg('')
-    const tokenClient = window.google.accounts.oauth2.initTokenClient({
-      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-      scope: 'https://www.googleapis.com/auth/calendar.events',
-      callback: async (res) => {
-        if (res.error) { setGcalMsg('❌ 認証に失敗しました'); setExporting(false); return }
-        const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${res.access_token}` }
-        const now = new Date()
-        let created = 0
-        for (const s of recurringSchedules) {
-          const day = String(s.payment_day).padStart(2, '0')
-          const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${day}`
-          const event = {
-            summary: `💳 ${s.name}`,
-            description: `定期支払い: ¥${s.amount.toLocaleString()} (${s.category || ''})`,
-            start: { date: dateStr },
-            end: { date: dateStr },
-            recurrence: [s.payment_months > 1 ? `RRULE:FREQ=MONTHLY;INTERVAL=${s.payment_months}` : 'RRULE:FREQ=MONTHLY'],
-            colorId: '11',
-          }
-          const r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', { method: 'POST', headers, body: JSON.stringify(event) })
-          if (r.ok) created++
-        }
-        setGcalMsg(created > 0 ? `✅ ${created}件のスケジュールをGoogleカレンダーに書き出しました` : '⚠️ 書き出しに失敗しました')
-        setExporting(false)
-      },
-    })
-    tokenClient.requestAccessToken()
-  }
-
   function getCatColor(name) {
     return categories.find(c => c.name === name)?.color || '#9a918a'
+  }
+  function getCatIcon(name) {
+    return categories.find(c => c.name === name)?.icon || null
   }
 
   const dayMap = {}
@@ -150,26 +89,12 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: isSideNav ? '62px' : '0', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div>
-            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>CALENDAR</div>
-            <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-              <button onClick={exportToGoogleCalendar} disabled={!gcalLoaded || exporting}
-                style={{ padding: '7px 12px', background: gcalLoaded ? accent : border, color: gcalLoaded ? '#fff' : muted, border: 'none', borderRadius: '8px', fontSize: '11px', cursor: gcalLoaded ? 'pointer' : 'default', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '5px', opacity: exporting ? 0.7 : 1 }}>
-                📅 {exporting ? '書き出し中...' : 'GCal 連携'}
-              </button>
-            ) : (
-              <div style={{ fontSize: '9px', color: muted, textAlign: 'right', lineHeight: '1.5' }}>Google連携: .envに<br />VITE_GOOGLE_CLIENT_IDを設定</div>
-            )}
-            {gcalMsg && <div style={{ fontSize: '11px', color: gcalMsg.startsWith('✅') ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#c8553d') }}>{gcalMsg}</div>}
-          </div>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+        <div style={{ marginBottom: '14px' }}>
+          <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
         </div>
 
         {/* 月ナビ */}
@@ -201,8 +126,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
             { label: '貯金', val: totalSaving, color: accent },
           ].map(item => (
             <div key={item.label} style={{ background: surface, borderRadius: '10px', padding: '8px 10px', border: `1px solid ${border}` }}>
-              <div style={{ fontSize: '9px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: item.color }}>¥{item.val.toLocaleString()}</div>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '3px' }}>{item.label}</div>
+              <div style={{ fontSize: '15px', fontWeight: '600', color: item.color }}>¥{item.val.toLocaleString()}</div>
             </div>
           ))}
         </div>
@@ -214,7 +139,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '6px' }}>
           {['日', '月', '火', '水', '木', '金', '土'].map((d, i) => (
             <div key={d} style={{
-              textAlign: 'center', fontSize: '11px', ...MONO,
+              textAlign: 'center', fontSize: '11px',
               color: i === 0 ? '#c8553d' : i === 6 ? '#5a7898' : muted,
               padding: '4px 0',
             }}>{d}</div>
@@ -222,7 +147,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 日付グリッド */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
           {blanks.map((_, i) => <div key={`b${i}`} />)}
           {days.map(day => {
             const key = format(day, 'yyyy-MM-dd')
@@ -231,41 +156,41 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
             const isSelected = selectedKey === key
             const today = isToday(day)
 
-            // 支出金額を表示用にフォーマット（円表示）
             const expAmt = data?.expense || 0
-            const expDisplay = expAmt > 0 ? `-¥${expAmt.toLocaleString()}` : null
             const incAmt = data?.income || 0
-            const incDisplay = incAmt > 0 ? `+¥${incAmt.toLocaleString()}` : null
+            const fmtK = (v) => isSideNav
+              ? v.toLocaleString()
+              : v >= 10000 ? `${Math.round(v/1000)}k` : v >= 1000 ? `${(v/1000).toFixed(1)}k` : String(v)
 
             return (
               <div key={key} onClick={() => setSelectedDate(isSelected ? null : day)} style={{
-                borderRadius: '8px', padding: '4px 2px', cursor: 'pointer', minHeight: '70px',
+                borderRadius: '8px', padding: '5px 2px 4px', cursor: 'pointer', minHeight: '80px',
                 background: isSelected ? accent : today ? accentLight : 'transparent',
                 border: today && !isSelected ? `1px solid ${accent}55` : '1px solid transparent',
               }}>
                 <div style={{
-                  textAlign: 'center', fontSize: '12px', fontWeight: today ? '700' : '400',
+                  textAlign: 'center', fontSize: '15px', fontWeight: today ? '700' : '500',
                   color: isSelected ? '#fff' : dow === 0 ? '#c8553d' : dow === 6 ? '#5a7898' : ink,
-                  marginBottom: '2px',
+                  marginBottom: '3px', lineHeight: 1,
                 }}>
                   {format(day, 'd')}
                 </div>
 
                 {data && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', padding: '0 1px' }}>
-                    {incDisplay && (
-                      <div style={{ fontSize: '8px', ...MONO, color: isSelected ? '#fff' : (dm ? '#4ade80' : '#16a34a'), textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-all' }}>
-                        {incDisplay}
+                    {incAmt > 0 && (
+                      <div style={{ fontSize: '9px', color: isSelected ? '#b7ffd8' : (dm ? '#4ade80' : '#16a34a'), textAlign: 'center', lineHeight: 1.4 }}>
+                        +{fmtK(incAmt)}
                       </div>
                     )}
-                    {expDisplay && (
-                      <div style={{ fontSize: '8px', ...MONO, color: isSelected ? '#ffe0e0' : (dm ? '#f87171' : '#dc2626'), textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-all' }}>
-                        {expDisplay}
+                    {expAmt > 0 && (
+                      <div style={{ fontSize: '9px', color: isSelected ? '#ffd0d0' : (dm ? '#f87171' : '#dc2626'), textAlign: 'center', lineHeight: 1.4 }}>
+                        -{fmtK(expAmt)}
                       </div>
                     )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px', justifyContent: 'center', marginTop: '2px' }}>
-                      {data.items.slice(0, 3).map(t => (
-                        <div key={t.id} style={{ width: '4px', height: '4px', borderRadius: '50%', background: isSelected ? '#fff' : getCatColor(t.category) }} />
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px', justifyContent: 'center', marginTop: '2px' }}>
+                      {data.items.slice(0, 4).map(t => (
+                        <div key={t.id} style={{ width: '5px', height: '5px', borderRadius: '50%', background: isSelected ? 'rgba(255,255,255,0.7)' : getCatColor(t.category) }} />
                       ))}
                     </div>
                   </div>
@@ -280,8 +205,21 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       <div style={{ padding: '12px 16px' }}>
         {selectedDate ? (
           <>
-            <div style={{ fontSize: '11px', ...MONO, color: muted, marginBottom: '8px', letterSpacing: '0.06em' }}>
-              {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', color: ink }}>
+                {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
+              </div>
+              <button
+                onClick={() => setSelectedDate(null)}
+                style={{
+                  fontSize: '11px', color: accent, background: accentLight,
+                  border: `1px solid ${accent}44`, borderRadius: '6px',
+                  padding: '4px 10px', cursor: 'pointer', fontWeight: '500',
+                  display: 'flex', alignItems: 'center', gap: '4px',
+                }}
+              >
+                ← 月全体へ
+              </button>
             </div>
             {selectedItems.length === 0 ? (
               <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
@@ -299,24 +237,31 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                       padding: '11px 14px', marginBottom: '6px',
                       display: 'flex', alignItems: 'center', gap: '10px',
                     }}>
-                      <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: getCatColor(t.category), flexShrink: 0 }} />
+                      <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
+                        {getCatIcon(t.category) && !getCatIcon(t.category).startsWith('ti-')
+                          ? <CatIcon id={getCatIcon(t.category)} size={18} color={getCatColor(t.category)} />
+                          : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), margin: '0 auto' }} />
+                        }
+                      </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '13px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                        <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', gap: '6px' }}>
-                          <span>{t.category}</span>
+                        <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                          {t.category && (
+                            <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
+                          )}
                           {t.is_credit && <span style={{ color: accent }}>クレカ</span>}
                           {t.type === 'deferred' && <span style={{ color: accent }}>後払い</span>}
                           {t.is_scheduled && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>予定</span>}
                           {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
                         </div>
                       </div>
-                      <div style={{ fontSize: '14px', fontWeight: '700', ...MONO, color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                      <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{t.amount.toLocaleString()}</div>
                     </div>
                   )
                 })}
                 <div style={{ background: accentLight, borderRadius: '10px', padding: '10px 14px', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '12px', color: muted }}>この日の支出合計</span>
-                  <span style={{ fontSize: '14px', fontWeight: '700', ...MONO, color: dm ? '#f87171' : '#dc2626' }}>
+                  <span style={{ fontSize: '14px', fontWeight: '700', color: dm ? '#f87171' : '#dc2626' }}>
                     -¥{(dayMap[selectedKey]?.expense || 0).toLocaleString()}
                   </span>
                 </div>
@@ -324,9 +269,75 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
             )}
           </>
         ) : (
-          <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '32px', background: surface, borderRadius: '12px', border: `1px solid ${border}` }}>
-            日付を選択すると取引が表示されます
-          </div>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>
+                {format(firstDay, 'M月の全取引', { locale: ja })}
+              </div>
+              <select
+                value={sortOrder}
+                onChange={e => setSortOrder(e.target.value)}
+                style={{
+                  fontSize: '11px', color: ink, background: surface,
+                  border: `1px solid ${border}`, borderRadius: '6px',
+                  padding: '4px 8px', cursor: 'pointer', outline: 'none',
+                }}
+              >
+                <option value="desc">新しい順</option>
+                <option value="asc">古い順</option>
+              </select>
+            </div>
+            {Object.keys(dayMap).length === 0 ? (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+                この月の取引はありません
+              </div>
+            ) : (
+              Object.entries(dayMap)
+                .sort((a, b) => sortOrder === 'desc' ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]))
+                .map(([dateKey, day]) => (
+                day.items.length > 0 ? (
+                  <div key={dateKey} style={{ marginBottom: '12px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: '600', color: ink, marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span>{format(new Date(dateKey + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
+                      <span style={{ fontSize: '11px', fontWeight: '400', color: muted }}>-¥{day.expense.toLocaleString()}</span>
+                    </div>
+                    {day.items.map(t => {
+                      const isIncome = t.type === 'income'
+                      const color = isIncome ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
+                      const sign = isIncome ? '+' : '-'
+                      return (
+                        <div key={t.id} style={{
+                          background: surface, border: `1px solid ${border}`, borderRadius: '12px',
+                          padding: '11px 14px', marginBottom: '4px',
+                          display: 'flex', alignItems: 'center', gap: '10px',
+                        }}>
+                          <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
+                            {getCatIcon(t.category) && !getCatIcon(t.category).startsWith('ti-')
+                              ? <CatIcon id={getCatIcon(t.category)} size={18} color={getCatColor(t.category)} />
+                              : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), margin: '0 auto' }} />
+                            }
+                          </div>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontSize: '13px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
+                            <div style={{ fontSize: '10px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                              {t.category && (
+                                <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
+                              )}
+                              {t.is_credit && <span style={{ color: accent }}>クレカ</span>}
+                              {t.type === 'deferred' && <span style={{ color: accent }}>後払い</span>}
+                              {t.is_scheduled && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>予定</span>}
+                              {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : null
+              ))
+            )}
+          </>
         )}
       </div>
     </div>

@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-
-const PALETTE = {
-  rose: '#c47880', sky: '#5a7898', green: '#5a8a78',
-  yellow: '#a89a30', orchid: '#8878a8', blue: '#6888a8', violet: '#987878',
-}
+import { PALETTE } from '../lib/theme'
 
 export default function MessageNotification({ session, darkMode, accentColor = 'rose', unreadMessages = [] }) {
   const navigate = useNavigate()
@@ -12,7 +8,7 @@ export default function MessageNotification({ session, darkMode, accentColor = '
   const [dismissed, setDismissed] = useState(false)
 
   const dm = darkMode
-  const accent = PALETTE[accentColor] || PALETTE.rose
+  const accent = (PALETTE[accentColor] || PALETTE.rose).a
   const bg = dm ? '#1a1d2e' : '#ffffff'
   const ink = dm ? '#e8eaf0' : '#1c1816'
   const muted = dm ? '#8892a4' : '#9a918a'

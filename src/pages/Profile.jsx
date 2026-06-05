@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
+import { getTheme } from '../lib/theme'
 
 const MONO = { fontFamily: 'monospace' }
+const CROP_SIZE = 240
+const OUT_SIZE = 200
 
 const AVATAR_EMOJIS = [
   '🐱','🐶','🐰','🐻','🐼','🐨','🦊','🐯',
@@ -14,6 +17,39 @@ const AVATAR_EMOJIS = [
   '💎','👑','🎀','🎸','🎨','📚','✈️','🗼',
 ]
 
+function PencilIcon({ size = 12, color = 'currentColor' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', flexShrink: 0 }}>
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+    </svg>
+  )
+}
+
+function SunIcon({ size = 14, color = 'currentColor' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}>
+      <circle cx="12" cy="12" r="5"/>
+      <line x1="12" y1="1" x2="12" y2="3"/>
+      <line x1="12" y1="21" x2="12" y2="23"/>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+      <line x1="1" y1="12" x2="3" y2="12"/>
+      <line x1="21" y1="12" x2="23" y2="12"/>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+    </svg>
+  )
+}
+
+function MoonIcon({ size = 14, color = 'currentColor' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}>
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  )
+}
+
 export default function Profile({ session, darkMode, toggleDarkMode, setAppAccentColor }) {
   const navigate = useNavigate()
   const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
@@ -21,9 +57,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [avatar, setAvatar] = useState('🐱')
   const [displayName, setDisplayName] = useState('')
   const [friends, setFriends] = useState([])
-  const [selectedFriend, setSelectedFriend] = useState(null)
-  const [friendStats, setFriendStats] = useState(null)
-  const [friendModalLoading, setFriendModalLoading] = useState(false)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -51,9 +84,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [showCreditInfo, setShowCreditInfo] = useState(true)
   const [carryoverEnabled, setCarryoverEnabled] = useState(false)
   const [accentColor, setAccentColor] = useState('rose')
-
-  // ナビスタイルをstateで管理（これが修正のポイント）
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [showCropEditor, setShowCropEditor] = useState(false)
+  const [cropImageSrc, setCropImageSrc] = useState('')
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 })
+  const [cropScale, setCropScale] = useState(1)
+  const [cropDragStart, setCropDragStart] = useState(null)
+  const [cropSaving, setCropSaving] = useState(false)
+  const fileInputRef = useRef(null)
 
   const user = session.user
   const createdAt = user.created_at ? new Date(user.created_at) : null
@@ -68,27 +106,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   })() : 0
   const isGitHub = user.app_metadata?.provider === 'github'
 
-  const dm = darkMode
-  const PALETTE = {
-    rose:   { a: '#c47880', al: '#fdf0f2' },
-    sky:    { a: '#5a7898', al: '#eef4fa' },
-    green:  { a: '#5a8a78', al: '#eef6f2' },
-    yellow: { a: '#a89a30', al: '#faf8e8' },
-    orchid: { a: '#8878a8', al: '#f4f0f8' },
-    blue:   { a: '#6888a8', al: '#eef4fa' },
-    violet: { a: '#987878', al: '#f8f0f0' },
-  }
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
+  const { dm, accent, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
   const ink2 = dm ? '#a0a8b8' : '#4a4540'
   const muted = dm ? '#5a6070' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
-  const inputBg = dm ? '#1c2030' : '#faf8f5'
 
   useEffect(() => { fetchAll(); fetchFriends() }, [])
 
@@ -104,21 +125,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       const p = profiles?.find(p => p.id === fid) || {}
       return { ...f, friendId: fid, displayName: p.display_name || 'ユーザー', avatar: p.avatar_emoji || '🐱' }
     }))
-  }
-
-  async function openFriendStats(friend) {
-    setSelectedFriend(friend)
-    setFriendStats(null)
-    setFriendModalLoading(true)
-    const monthKey = new Date().toISOString().slice(0, 7)
-    const { data: txData } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId).gte('date', `${monthKey}-01`)
-    if (txData) {
-      const income = txData.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const expense = txData.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-      const saving = txData.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      setFriendStats({ income, expense, saving, balance: income - expense - saving })
-    }
-    setFriendModalLoading(false)
   }
 
   async function fetchAll() {
@@ -202,10 +208,15 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     if (newPassword.length < 6) { setPwMessage('6文字以上で入力してください'); setPwMessageType('error'); return }
     if (newPassword !== confirmPassword) { setPwMessage('パスワードが一致しません'); setPwMessageType('error'); return }
     setPwLoading(true)
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
-    if (error) { setPwMessage('変更に失敗しました: ' + error.message); setPwMessageType('error') }
-    else { setPwMessage('パスワードを変更しました！'); setPwMessageType('success'); setNewPassword(''); setConfirmPassword(''); setTimeout(() => { setPwMessage(''); setShowPwForm(false) }, 2000) }
-    setPwLoading(false)
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) { setPwMessage('変更に失敗しました: ' + error.message); setPwMessageType('error') }
+      else { setPwMessage('パスワードを変更しました！'); setPwMessageType('success'); setNewPassword(''); setConfirmPassword(''); setTimeout(() => { setPwMessage(''); setShowPwForm(false) }, 2000) }
+    } catch (e) {
+      setPwMessage('通信エラーが発生しました'); setPwMessageType('error')
+    } finally {
+      setPwLoading(false)
+    }
   }
 
   async function handleExportCSV() {
@@ -229,11 +240,103 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
   async function handleLogout() { await supabase.auth.signOut() }
 
-  // ナビスタイル変更：stateを更新してReactが再レンダリングするようにする
   function handleNavStyleChange(key) {
     localStorage.setItem('navStyle', key)
     setNavStyle(key)
     window.dispatchEvent(new Event('navStyleChange'))
+  }
+
+  function handleFileSelect(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const img = new Image()
+      img.onload = () => {
+        const maxDim = 800
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        const resizedSrc = canvas.toDataURL('image/jpeg', 0.92)
+        const initScale = Math.max(CROP_SIZE / canvas.width, CROP_SIZE / canvas.height)
+        setCropImageSrc(resizedSrc)
+        setCropScale(initScale)
+        setCropOffset({ x: 0, y: 0 })
+        setShowAvatarPicker(false)
+        setShowCropEditor(true)
+      }
+      img.src = ev.target.result
+    }
+    reader.readAsDataURL(file)
+  }
+
+  async function handleCropSave() {
+    if (!cropImageSrc) return
+    setCropSaving(true)
+    const img = new Image()
+    img.src = cropImageSrc
+    await new Promise(r => { img.onload = r; if (img.complete) r() })
+    const canvas = document.createElement('canvas')
+    canvas.width = OUT_SIZE
+    canvas.height = OUT_SIZE
+    const ctx = canvas.getContext('2d')
+    ctx.beginPath()
+    ctx.arc(OUT_SIZE / 2, OUT_SIZE / 2, OUT_SIZE / 2, 0, Math.PI * 2)
+    ctx.clip()
+    const ratio = OUT_SIZE / CROP_SIZE
+    const dw = img.naturalWidth * cropScale * ratio
+    const dh = img.naturalHeight * cropScale * ratio
+    const dx = OUT_SIZE / 2 + cropOffset.x * ratio - dw / 2
+    const dy = OUT_SIZE / 2 + cropOffset.y * ratio - dh / 2
+    ctx.drawImage(img, dx, dy, dw, dh)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
+    await supabase.from('profiles').update({ avatar_emoji: dataUrl }).eq('id', user.id)
+    setAvatar(dataUrl)
+    setShowCropEditor(false)
+    setCropImageSrc('')
+    setCropSaving(false)
+  }
+
+  function handleCropPointerDown(e) {
+    const point = e.touches ? e.touches[0] : e
+    setCropDragStart({ x: point.clientX, y: point.clientY, ox: cropOffset.x, oy: cropOffset.y })
+  }
+
+  function handleCropPointerMove(e) {
+    if (!cropDragStart) return
+    const point = e.touches ? e.touches[0] : e
+    const dx = point.clientX - cropDragStart.x
+    const dy = point.clientY - cropDragStart.y
+    setCropOffset({ x: cropDragStart.ox + dx, y: cropDragStart.oy + dy })
+  }
+
+  function handleCropPointerUp() { setCropDragStart(null) }
+
+  function handleCropWheel(e) {
+    e.preventDefault()
+    const delta = e.deltaY > 0 ? 0.92 : 1.08
+    setCropScale(s => Math.max(0.1, Math.min(12, s * delta)))
+  }
+
+  function SectionIcon({ type }) {
+    const p = { width: 13, height: 13, fill: 'none', stroke: 'currentColor', strokeWidth: '1.7', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24', style: { display: 'block', flexShrink: 0 } }
+    switch (type) {
+      case 'coin': return <svg {...p}><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5C10.1 8.6 11 8 12 8a2.5 2.5 0 0 1 0 5c-1.4 0-2.5 1.1-2.5 2.5a2.5 2.5 0 0 0 5 0"/></svg>
+      case 'palette': return <svg {...p}><circle cx="12" cy="12" r="10"/><circle cx="8.5" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>
+      case 'target': return <svg {...p}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+      case 'chart': return <svg {...p}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+      case 'friends': return <svg {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      case 'display': return <svg {...p}><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      case 'lock': return <svg {...p}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      case 'database': return <svg {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      case 'info': return <svg {...p}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8" strokeWidth="2.2"/></svg>
+      default: return null
+    }
   }
 
   const inputStyle = { width: '100%', height: '44px', padding: '0 14px', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', background: inputBg, outline: 'none', color: ink }
@@ -243,7 +346,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const unitStyle = { fontSize: '13px', color: ink2, minWidth: '20px' }
   const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden', marginBottom: '12px' }
   const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }
-  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '11px', ...MONO, color: accent, letterSpacing: '0.1em' }
+  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '13px', fontWeight: '600', color: accent, display: 'flex', alignItems: 'center', gap: '6px' }
 
   const Toggle = ({ value, onChange }) => (
     <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '13px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
@@ -254,41 +357,40 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const SaveBtn = ({ onSave, saving, message }) => {
     const ok = message && !message.includes('失敗')
     const err = message && message.includes('失敗')
-    const bg = ok ? '#16a34a' : err ? '#dc2626' : accent
+    const btnBg = ok ? '#16a34a' : err ? '#dc2626' : accent
     const label = saving ? '保存中...' : ok ? '✓ 保存しました' : err ? '✗ 失敗しました' : '保存する'
     return (
       <div style={{ padding: '14px 16px' }}>
-        <button onClick={onSave} disabled={saving || !!message} style={{
-          width: '100%', padding: '12px', background: bg, color: '#fff',
-          border: 'none', borderRadius: '12px', fontSize: '14px',
-          cursor: saving || message ? 'default' : 'pointer',
-          transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400',
-        }}>
+        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '14px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400' }}>
           {label}
         </button>
       </div>
     )
   }
 
-  // 左バー時はpaddingBottomではなくpaddingLeftを追加
   const isSideNav = navStyle === 'side'
+  const avatarIsImage = avatar && avatar.startsWith('data:')
 
   return (
-    <div style={{
-      paddingBottom: isSideNav ? '20px' : '70px',
-      paddingLeft: isSideNav ? '70px' : '0',
-      maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh',
-      boxSizing: 'border-box',
-    }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+
+      <input ref={fileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFileSelect} />
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: '16px' }}>
+          <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px', marginTop: '20px', marginBottom: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>
               <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
             </div>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              style={{ width: '100%', padding: '10px', marginBottom: '12px', background: accentLight, border: `1px dashed ${accent}`, borderRadius: '10px', color: accent, fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              写真をアップロード
+            </button>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '8px' }}>
               {AVATAR_EMOJIS.map(emoji => (
                 <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{ background: avatar === emoji ? accent : surface, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '22px', padding: '8px 4px', cursor: 'pointer' }}>
@@ -300,15 +402,63 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
         </div>
       )}
 
+      {/* 画像クロップエディタ */}
+      {showCropEditor && cropImageSrc && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div style={{ color: '#fff', fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>アイコン画像を編集</div>
+          <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整　スクロールでズーム</div>
+          <div
+            style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: '50%', overflow: 'hidden', position: 'relative', cursor: cropDragStart ? 'grabbing' : 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
+            onMouseDown={handleCropPointerDown}
+            onMouseMove={handleCropPointerMove}
+            onMouseUp={handleCropPointerUp}
+            onMouseLeave={handleCropPointerUp}
+            onTouchStart={handleCropPointerDown}
+            onTouchMove={handleCropPointerMove}
+            onTouchEnd={handleCropPointerUp}
+            onWheel={handleCropWheel}
+          >
+            <img
+              src={cropImageSrc}
+              alt=""
+              draggable={false}
+              style={{ position: 'absolute', top: '50%', left: '50%', transform: `translate(calc(-50% + ${cropOffset.x}px), calc(-50% + ${cropOffset.y}px)) scale(${cropScale})`, transformOrigin: 'center', maxWidth: 'none', userSelect: 'none', pointerEvents: 'none' }}
+            />
+          </div>
+          <div style={{ marginTop: '20px', width: `${CROP_SIZE}px`, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            <input type="range" min="0.2" max="10" step="0.05" value={cropScale} onChange={e => setCropScale(parseFloat(e.target.value))} style={{ flex: 1, accentColor: accent }} />
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <div style={{ display: 'flex', gap: '12px', marginTop: '24px', width: `${CROP_SIZE}px` }}>
+            <button onClick={() => { setShowCropEditor(false); setCropImageSrc('') }} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '14px', cursor: 'pointer' }}>
+              キャンセル
+            </button>
+            <button onClick={handleCropSave} disabled={cropSaving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '14px', cursor: cropSaving ? 'default' : 'pointer', fontWeight: '600' }}>
+              {cropSaving ? '保存中...' : 'この範囲で決定'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* プロフィールカード */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 20px 20px' }}>
-        <div style={{ fontSize: '10px', ...MONO, letterSpacing: '0.1em', color: muted, marginBottom: '14px' }}>PROFILE</div>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <div onClick={() => setShowAvatarPicker(true)} style={{ width: '64px', height: '64px', borderRadius: '50%', background: surface, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', cursor: 'pointer', border: `2px solid ${border}` }}>
-              {avatar}
+            <div
+              onClick={() => setShowAvatarPicker(true)}
+              style={{ width: '64px', height: '64px', borderRadius: '50%', background: surface, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', cursor: 'pointer', border: `2px solid ${border}`, overflow: 'hidden' }}
+            >
+              {avatarIsImage
+                ? <img src={avatar} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : avatar}
             </div>
-            <div onClick={() => setShowAvatarPicker(true)} style={{ position: 'absolute', bottom: 0, right: 0, width: '22px', height: '22px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', cursor: 'pointer', border: `2px solid ${bg}` }}>✏️</div>
+            <div
+              onClick={() => setShowAvatarPicker(true)}
+              style={{ position: 'absolute', bottom: 0, right: 0, width: '22px', height: '22px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: `2px solid ${bg}`, color: '#fff' }}
+            >
+              <PencilIcon size={11} color="#fff" />
+            </div>
           </div>
           <div style={{ flex: 1 }}>
             {nameEditing ? (
@@ -320,7 +470,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
                 <div style={{ fontSize: '17px', fontWeight: '700', color: ink }}>{displayName || user.user_metadata?.user_name || user.user_metadata?.name || 'ユーザー'}</div>
-                <button onClick={() => setNameEditing(true)} style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>✏️</button>
+                <button onClick={() => setNameEditing(true)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}>
+                  <PencilIcon size={13} color={muted} />
+                </button>
               </div>
             )}
             <div style={{ fontSize: '12px', color: muted, ...MONO }}>{user.email}</div>
@@ -329,13 +481,47 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
           <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '9px', ...MONO, color: muted, marginBottom: '4px' }}>登録日</div>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>登録日</div>
             <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
           </div>
           <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '9px', ...MONO, color: muted, marginBottom: '4px' }}>使用期間</div>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>使用期間</div>
             <div style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>
+        </div>
+      </div>
+
+      {/* クイックアクセスカード */}
+      <div style={{ padding: '14px 16px 6px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          {[
+            { path: '/list',     label: '明細',     sub: '収支の一覧',     iconType: 'list' },
+            { path: '/goals',    label: '目標',     sub: '予算・目標設定', iconType: 'target' },
+            { path: '/friends',  label: 'フレンド', sub: '家計を共有',     iconType: 'friends' },
+            { path: '/analysis', label: '分析',     sub: '支出を分析',     iconType: 'chart' },
+          ].map(card => {
+            const qiProps = { width: 22, height: 22, fill: 'none', stroke: accent, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24' }
+            const cardIcon = (() => {
+              switch (card.iconType) {
+                case 'list': return <svg {...qiProps}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1.5" fill={accent} stroke="none"/><circle cx="3" cy="12" r="1.5" fill={accent} stroke="none"/><circle cx="3" cy="18" r="1.5" fill={accent} stroke="none"/></svg>
+                case 'target': return <svg {...qiProps}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill={accent} stroke="none"/></svg>
+                case 'friends': return <svg {...qiProps}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                case 'chart': return <svg {...qiProps}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+                default: return null
+              }
+            })()
+            return (
+              <button key={card.path} onClick={() => navigate(card.path)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 12px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: 'pointer', textAlign: 'left', transition: 'opacity 0.1s' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: accentLight, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {cardIcon}
+                </div>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{card.label}</div>
+                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{card.sub}</div>
+                </div>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -344,12 +530,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       <div style={{ padding: '14px 16px' }}>
         <div className="profile-grid" style={{ display: 'flex', flexDirection: 'column' }}>
 
-          {/* 左カラム：設定系 */}
           <div>
-
-            {/* 💰 お金の日程 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>💰 お金の日程</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="coin" />お金の日程</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                   <div style={fieldStyle}>
@@ -385,9 +568,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
             </div>
 
-            {/* 🎨 アクセントカラー */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🎨 アクセントカラー</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="palette" />アクセントカラー</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                   {[
@@ -405,9 +587,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveAccent} saving={accentSaving} message={accentMessage} />
             </div>
 
-            {/* 📈 月の目標 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📈 月の目標</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="target" />月の目標</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
                   <div style={fieldStyle}>
@@ -435,14 +616,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
               <SaveBtn onSave={saveGoals} saving={goalsSaving} message={goalsMessage} />
             </div>
-
           </div>
 
-          {/* 右カラム：統計・フレンド・表示設定・アカウント */}
           <div>
-            {/* 統計 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📈 TOTAL STATS</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="chart" />TOTAL STATS</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                 {[
                   { label: '総取引件数', val: `${stats.totalTx}件`, color: ink },
@@ -452,18 +630,17 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 ].map((item, i) => (
                   <div key={item.label} style={{ padding: '14px 16px', borderBottom: i < 2 ? `1px solid ${border}` : 'none', borderRight: i % 2 === 0 ? `1px solid ${border}` : 'none' }}>
                     <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>{item.label}</div>
-                    <div style={{ fontSize: '16px', fontWeight: '700', ...MONO, color: item.color }}>{loading ? '...' : item.val}</div>
+                    <div style={{ fontSize: '16px', fontWeight: '700', color: item.color }}>{loading ? '...' : item.val}</div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* フレンド */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>👥 フレンド</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="friends" />フレンド</div>
               {friends.length === 0 ? (
                 <div style={{ padding: '20px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '24px', marginBottom: '6px' }}>👥</div>
+                  <div style={{ marginBottom: '6px', display: 'flex', justifyContent: 'center' }}><SectionIcon type="friends" /></div>
                   <div style={{ fontSize: '12px', color: muted }}>フレンドがいないよ</div>
                   <button onClick={() => navigate('/friends')} style={{ marginTop: '10px', padding: '6px 16px', background: accent, border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>招待する</button>
                 </div>
@@ -472,7 +649,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <div style={{ display: 'flex', gap: '12px', padding: '14px 16px', flexWrap: 'wrap' }}>
                     {friends.map(f => (
                       <button key={f.id} onClick={() => navigate('/friends')} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-                        <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: accentLight, border: `2px solid ${border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px' }}>{f.avatar}</div>
+                        <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: accentLight, border: `2px solid ${border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', overflow: 'hidden' }}>
+                          {f.avatar && f.avatar.startsWith('data:')
+                            ? <img src={f.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            : f.avatar}
+                        </div>
                         <div style={{ fontSize: '10px', color: ink2, maxWidth: '56px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.displayName}</div>
                       </button>
                     ))}
@@ -484,51 +665,22 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               )}
             </div>
 
-            {/* 表示設定 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🖥️ 表示設定</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="display" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{darkMode ? '🌙 ダークモード中' : '☀️ ライトモード中'}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: muted, marginTop: '2px' }}>
+                    {darkMode ? <MoonIcon size={13} color={muted} /> : <SunIcon size={13} color={muted} />}
+                    <span>{darkMode ? 'ダークモード中' : 'ライトモード中'}</span>
+                  </div>
                 </div>
                 <Toggle value={darkMode} onChange={toggleDarkMode} />
               </div>
-              {/* ナビゲーション切替：stateで管理するので即時反映される */}
-              <div style={{ padding: '13px 16px' }} className="nav-style-setting">
-                <style>{`.nav-style-setting { display: block; } @media (min-width: 768px) { .nav-style-setting { display: none !important; } }`}</style>
-                <div style={{ fontSize: '14px', color: ink, marginBottom: '8px' }}>ナビゲーション（スマホ）</div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {[{ key: 'bottom', label: '⬇️ 下バー' }, { key: 'side', label: '◀️ 左バー' }].map(opt => {
-                    const active = navStyle === opt.key
-                    return (
-                      <button
-                        key={opt.key}
-                        onClick={() => handleNavStyleChange(opt.key)}
-                        style={{
-                          flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px', cursor: 'pointer',
-                          border: `1px solid ${active ? accent : border}`,
-                          background: active ? accent : surface,
-                          color: active ? '#fff' : muted,
-                          fontWeight: active ? '700' : '400',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                {navStyle === 'side' && (
-                  <div style={{ marginTop: '8px', fontSize: '11px', color: muted, background: surface2, borderRadius: '8px', padding: '6px 10px' }}>
-                    💡 左端をスワイプ、またはメニューボタンで開きます
-                  </div>
-                )}
-              </div>
             </div>
 
-            {/* アカウント */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>🔐 アカウント</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="lock" />アカウント</div>
               <div style={rowStyle}>
                 <div>
                   <div style={{ fontSize: '12px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
@@ -566,9 +718,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               )}
             </div>
 
-            {/* データ */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>📊 データ</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="database" />データ</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
                 <div>
                   <div style={{ fontSize: '14px', color: ink }}>CSVエクスポート</div>
@@ -578,9 +729,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
             </div>
 
-            {/* アプリ情報 */}
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}>ℹ️ アプリ情報</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="info" />アプリ情報</div>
               <div style={rowStyle}>
                 <div style={{ fontSize: '14px', color: ink }}>バージョン</div>
                 <div style={{ fontSize: '12px', ...MONO, color: muted }}>v1.0.0</div>
@@ -591,7 +741,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
             </div>
 
-            {/* ログアウト */}
             {!showLogoutConfirm ? (
               <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', color: '#c8553d', marginBottom: '12px' }}>ログアウト</button>
             ) : (

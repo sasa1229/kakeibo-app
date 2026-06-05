@@ -1,27 +1,40 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
-import { format, addMonths } from 'date-fns'
+import { format, addMonths, subDays } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
-
-const MONO = { fontFamily: 'monospace' }
-
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
+import { CatIcon } from '../lib/catIcons'
+import { getTheme } from '../lib/theme'
+import AssetIcon from '../components/AssetIcon'
 
 const TABS = [
-  { key: 'normal',    label: '通常',  icon: '💴' },
-  { key: 'deferred',  label: '後払い', icon: '💳' },
-  { key: 'recurring', label: '定期',  icon: '🔁' },
-  { key: 'transfer',  label: '振替',  icon: '🔄' },
+  { key: 'normal',    label: '通常',   icn: 'wallet' },
+  { key: 'deferred',  label: '後払い', icn: 'card'   },
+  { key: 'recurring', label: '定期',   icn: 'repeat' },
+  { key: 'transfer',  label: '振替',   icn: 'swap'   },
 ]
+
+function AddIcn({ type, size = 16, color = 'currentColor' }) {
+  const p = { width: size, height: size, fill: 'none', stroke: color, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24', display: 'block', flexShrink: 0 }
+  switch (type) {
+    case 'wallet':  return <svg {...p}><path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="16" cy="14" r="1" fill={color}/></svg>
+    case 'card':    return <svg {...p}><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
+    case 'repeat':  return <svg {...p}><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+    case 'swap':    return <svg {...p}><polyline points="17 4 21 4 21 8"/><line x1="3" y1="12" x2="21" y2="4"/><polyline points="3 20 7 20 7 16"/><line x1="21" y1="12" x2="3" y2="20"/></svg>
+    case 'piggy':   return <svg {...p}><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8.5 3.3 1.3 4.5-.2.5-.4 1-.4 1.5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3c0-.5-.2-1-.4-1.5C18.5 15.3 19 14 19 12"/><path d="M18 5a4 4 0 0 1 0 4"/><circle cx="9" cy="11" r="1" fill={color}/><line x1="17" y1="11" x2="19" y2="11"/></svg>
+    case 'home':    return <svg {...p}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    case 'list':    return <svg {...p}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6" strokeWidth="3"/><line x1="3" y1="12" x2="3.01" y2="12" strokeWidth="3"/><line x1="3" y1="18" x2="3.01" y2="18" strokeWidth="3"/></svg>
+    case 'camera':  return <svg {...p}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    case 'gear':    return <svg {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    case 'calendar':return <svg {...p}><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    case 'box':     return <svg {...p}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+    case 'keypad':  return <svg {...p}><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="9.5" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><rect x="16" y="9.5" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><rect x="9.5" y="16" width="5" height="5" rx="1"/><rect x="16" y="16" width="5" height="5" rx="1"/></svg>
+    case 'arrow-down': return <svg {...p}><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+    case 'bank':    return <svg {...p}><line x1="3" y1="21" x2="21" y2="21"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="5" y1="10" x2="5" y2="21"/><line x1="8" y1="10" x2="8" y2="21"/><line x1="11" y1="10" x2="11" y2="21"/><line x1="13" y1="10" x2="13" y2="21"/><line x1="16" y1="10" x2="16" y2="21"/><line x1="19" y1="10" x2="19" y2="21"/><polygon points="12,3 3,10 21,10" strokeLinejoin="round"/></svg>
+    case 'check':   return <svg {...p}><polyline points="20 6 9 17 4 12"/></svg>
+    default:        return <svg {...p}><circle cx="12" cy="12" r="4"/></svg>
+  }
+}
 
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
@@ -51,6 +64,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [done, setDone] = useState(false)
   const [afterSave, setAfterSave] = useState('home') // 'home' or 'list'
   const [showNumpad, setShowNumpad] = useState(false)
+  const [dateMode, setDateMode] = useState('today')
   const [receiptLoading, setReceiptLoading] = useState(false)
   const [categories, setCategories] = useState([])
   const [showCatManager, setShowCatManager] = useState(false)
@@ -67,16 +81,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
 
-  const dm = darkMode
-  const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
-  const accentLight = dm ? P.a + '20' : P.al
-  const bg = dm ? '#0d0f14' : '#faf8f5'
-  const surface = dm ? '#141720' : '#ffffff'
-  const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
-  const border = dm ? '#252a3a' : '#e8e2da'
-  const inputBg = dm ? '#1c2030' : '#faf8f5'
+  const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
 
   useEffect(() => { fetchCategories(); fetchAssets() }, [])
   useEffect(() => {
@@ -146,9 +151,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       const first = getCats('income')[0]
       if (first) setCategory(first.name)
     } else if (t === 'deferred') {
-      setCardName(''); setDeferredBillingAssetId('')
+      setCardName(''); setDeferredBillingAssetId(''); setSelectedAssetId('')
       const first = getCats('expense')[0]
       if (first) setCategory(first.name)
+    }
+  }
+
+  function handleDateMode(mode) {
+    setDateMode(mode)
+    if (mode === 'today') {
+      const d = format(new Date(), 'yyyy-MM-dd')
+      setDate(d)
+      setBillingMonth(format(addMonths(new Date(), 1), 'yyyy-MM'))
+    } else if (mode === 'yesterday') {
+      const d = format(subDays(new Date(), 1), 'yyyy-MM-dd')
+      setDate(d)
+      const [y, m, day] = d.split('-').map(Number)
+      setBillingMonth(format(addMonths(new Date(y, m - 1, day), 1), 'yyyy-MM'))
     }
   }
 
@@ -160,9 +179,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   async function handleReceiptScan(file) {
     if (!file) return
     setReceiptLoading(true)
-    try {
-      const reader = new FileReader()
-      reader.onload = async (e) => {
+    const reader = new FileReader()
+    reader.onload = async (e) => {
+      try {
         const base64 = e.target.result.split(',')[1]
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
@@ -179,6 +198,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             }]
           })
         })
+        if (!res.ok) throw new Error(`API error: ${res.status}`)
         const data = await res.json()
         const text = data.content?.[0]?.text || ''
         const clean = text.replace(/```json|```/g, '').trim()
@@ -187,14 +207,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         if (parsed.memo) setMemo(parsed.memo)
         if (parsed.category) setCategory(parsed.category)
         if (parsed.date) setDate(parsed.date)
+      } catch (e) {
+        console.error(e)
+        alert('読み取りに失敗しました')
+      } finally {
         setReceiptLoading(false)
       }
-      reader.readAsDataURL(file)
-    } catch (e) {
-      console.error(e)
-      alert('読み取りに失敗しました')
-      setReceiptLoading(false)
     }
+    reader.readAsDataURL(file)
   }
 
   async function handleSubmit() {
@@ -205,11 +225,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.type = type
       if (selectedAssetId) payload.asset_id = selectedAssetId
     } else if (tab === 'deferred') {
-      if (!cardName) return alert('カード / 後払いサービスを選択してください')
+      if (!cardName) { setLoading(false); alert('カード / 後払いサービスを選択してください'); return }
       if (!deferredBillingAssetId) {
         const go = window.confirm('引き落とし先が設定されていません。\n\n資産管理画面で口座・財布などを登録してから設定してください。\n\n→ 資産管理画面へ移動しますか？')
+        setLoading(false)
         if (go) { navigate('/assets'); return }
-        setLoading(false); return
+        return
       }
       const selectedService = paymentServices.find(p => p.name === cardName)
       if (selectedService?.kind === 'credit_card') {
@@ -223,7 +244,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     }
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
-    if (selectedAssetId) {
+    // 後払いタブでは残高を即時更新しない（クレカ支払い時に引き落とされる）
+    if (tab === 'normal' && selectedAssetId) {
       const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', selectedAssetId).single()
       if (latestAsset) {
         const amt = parseInt(amount)
@@ -280,25 +302,25 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     borderRadius: '12px', fontSize: '15px', background: inputBg,
     outline: 'none', color: ink, boxSizing: 'border-box',
   }
-  const labelStyle = { fontSize: '12px', color: muted, marginBottom: '7px', display: 'block', fontWeight: '500' }
-  const sectionGap = { marginBottom: '18px' }
+  const labelStyle = { fontSize: '13px', color: muted, marginBottom: '7px', display: 'block', fontWeight: '500' }
+  const sectionGap = { marginBottom: '12px' }
 
   // カテゴリボタン
   const CatButtons = ({ catType }) => (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
       {getCats(catType).map(c => (
         <button key={c.id} onClick={() => setCategory(c.name)} style={{
-          padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+          padding: '11px 14px', borderRadius: '12px', fontSize: '14px', cursor: 'pointer',
           border: `2px solid ${category === c.name ? c.color : border}`,
           background: category === c.name ? c.color : surface,
           color: category === c.name ? '#fff' : ink,
           fontWeight: category === c.name ? '600' : '400',
-          display: 'flex', alignItems: 'center', gap: '6px',
+          display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left',
         }}>
-          {c.icon ? (
-            <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
+          {c.icon && !c.icon.startsWith('ti-') ? (
+            <CatIcon id={c.icon} size={17} color={category === c.name ? 'rgba(255,255,255,0.9)' : c.color} />
           ) : (
-            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
+            <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: category === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
           )}
           {c.name}
         </button>
@@ -324,7 +346,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             color: value === a.id ? '#fff' : ink,
             display: 'flex', alignItems: 'center', gap: '5px',
           }}>
-            <span>{a.icon}</span>
+            <AssetIcon type={a.type} size={14} />
             <span>{a.name}</span>
             <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
           </button>
@@ -344,7 +366,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   return (
     <div style={{
-      paddingLeft: isSideNav ? '62px' : '0',
+      paddingLeft: 0,
       background: bg, minHeight: '100vh',
       boxSizing: 'border-box',
     }}>
@@ -361,18 +383,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       )}
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '16px 16px 14px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: '10px', color: muted, ...MONO, letterSpacing: '0.1em' }}>ADD ENTRY</div>
             <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>収支を追加</div>
           </div>
           <button onClick={() => setShowCatManager(true)} style={{
             background: surface, border: `1px solid ${accent}`, color: accent,
             padding: '8px 14px', borderRadius: '20px', fontSize: '12px',
             cursor: 'pointer', fontWeight: '600', flexShrink: 0,
+            display: 'flex', alignItems: 'center', gap: '5px',
           }}>
-            ⚙️ カテゴリ管理
+            <AddIcn type="gear" size={13} color={accent} /> カテゴリ管理
           </button>
         </div>
       </div>
@@ -381,33 +403,32 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
         {TABS.map(t => (
           <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
-            flex: 1, padding: '12px 4px', background: 'none', border: 'none',
+            flex: 1, padding: '8px 4px', background: 'none', border: 'none',
             borderBottom: tab === t.key ? `2px solid ${accent}` : '2px solid transparent',
             fontSize: '12px', cursor: 'pointer',
             color: tab === t.key ? accent : muted,
             fontWeight: tab === t.key ? '700' : '400',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
           }}>
-            <span style={{ fontSize: '16px' }}>{t.icon}</span>
+            <AddIcn type={t.icn} size={17} color={tab === t.key ? accent : muted} />
             <span>{t.label}</span>
           </button>
         ))}
       </div>
 
-      <div style={{ padding: '20px 16px', boxSizing: 'border-box' }}>
+      <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>
 
         {/* ── 通常タブ ── */}
         {tab === 'normal' && (
           <>
-            {/* 種別ボタン：小さめに */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '12px' }}>
               {[
-                { key: 'income',  label: '収入', emoji: '＋', color: dm ? '#4ade80' : '#16a34a' },
-                { key: 'expense', label: '支出', emoji: '－', color: dm ? '#f87171' : '#dc2626' },
-                { key: 'saving',  label: '貯金', emoji: '🐷', color: accent },
+                { key: 'income',  label: '収入', icn: null,     color: dm ? '#4ade80' : '#16a34a' },
+                { key: 'expense', label: '支出', icn: null,     color: dm ? '#f87171' : '#dc2626' },
+                { key: 'saving',  label: '貯金', icn: 'piggy',  color: accent },
               ].map(t => (
                 <button key={t.key} onClick={() => handleTypeChange(t.key)} style={{
-                  padding: '10px 4px', borderRadius: '12px', fontSize: '13px', cursor: 'pointer',
+                  padding: '14px 4px', borderRadius: '12px', fontSize: '13px', cursor: 'pointer',
                   border: `2px solid ${type === t.key ? t.color : border}`,
                   background: type === t.key ? (dm ? t.color + '22' : t.color + '12') : surface,
                   color: type === t.key ? t.color : muted,
@@ -415,29 +436,26 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
                   boxSizing: 'border-box',
                 }}>
-                  <span style={{ fontSize: '16px' }}>{t.emoji}</span>
+                  {t.icn
+                    ? <AddIcn type={t.icn} size={18} color={type === t.key ? t.color : muted} />
+                    : <span style={{ fontSize: '18px', fontWeight: '700', lineHeight: 1 }}>{t.key === 'income' ? '＋' : '－'}</span>
+                  }
                   <span>{t.label}</span>
                 </button>
               ))}
             </div>
 
-            {/* 金額・日付 */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
-              <div>
-                <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
-                  <span>金額</span>
-                  <button onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '10px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '6px', padding: '2px 8px', cursor: 'pointer' }}>
-                    {showNumpad ? 'キーボード' : '🔢 テンキー'}
-                  </button>
-                </label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
-                  readOnly={showNumpad}
-                  placeholder="0" style={{ ...inputStyle, fontSize: '20px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
-              </div>
-              <div>
-                <label style={labelStyle}>日付</label>
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
-              </div>
+            {/* 金額 */}
+            <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
+              <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
+                <span>金額</span>
+                <button onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '10px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '6px', padding: '2px 8px', cursor: 'pointer' }}>
+                  {showNumpad ? 'キーボード' : 'テンキー'}
+                </button>
+              </label>
+              <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                readOnly={showNumpad}
+                placeholder="0" style={{ ...inputStyle, fontSize: '24px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
             </div>
             {showNumpad && (
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
@@ -453,6 +471,29 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 ))}
               </div>
             )}
+
+            {/* 日付 */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>日付</label>
+              <div style={{ display: 'flex', gap: '6px', marginBottom: dateMode === 'custom' ? '8px' : 0 }}>
+                {[
+                  { mode: 'today', label: '今日' },
+                  { mode: 'yesterday', label: '昨日' },
+                  { mode: 'custom', label: '指定' },
+                ].map(opt => (
+                  <button key={opt.mode} onClick={() => handleDateMode(opt.mode)} style={{
+                    flex: 1, padding: '11px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
+                    border: `1.5px solid ${dateMode === opt.mode ? accent : border}`,
+                    background: dateMode === opt.mode ? accent : surface,
+                    color: dateMode === opt.mode ? '#fff' : muted,
+                    fontWeight: dateMode === opt.mode ? '700' : '400',
+                  }}>{opt.label}</button>
+                ))}
+              </div>
+              {dateMode === 'custom' && (
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
+              )}
+            </div>
 
             {/* カテゴリ */}
             <div style={sectionGap}>
@@ -477,37 +518,46 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             {/* 遷移先選択 */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-              <span style={{ fontSize: '11px', color: muted, alignSelf: 'center' }}>追加後：</span>
-              {[{ key: 'home', label: '🏠 ホーム' }, { key: 'list', label: '📋 明細' }].map(opt => (
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: muted }}>追加後：</span>
+              {[{ key: 'home', label: 'ホーム', icn: 'home' }, { key: 'list', label: '明細', icn: 'list' }].map(opt => (
                 <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
                   padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                   border: `1px solid ${afterSave === opt.key ? accent : border}`,
                   background: afterSave === opt.key ? accent : surface,
                   color: afterSave === opt.key ? '#fff' : muted,
-                }}>{opt.label}</button>
+                  display: 'flex', alignItems: 'center', gap: '5px',
+                }}>
+                  <AddIcn type={opt.icn} size={12} color={afterSave === opt.key ? '#fff' : muted} />
+                  {opt.label}
+                </button>
               ))}
             </div>
 
             {/* レシート撮影ボタン */}
             <label style={{
-              display: 'block', width: '100%', padding: '12px', marginBottom: '10px',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+              width: '100%', padding: '12px', marginBottom: '12px',
               background: surface, border: `1.5px dashed ${border}`,
               borderRadius: '12px', fontSize: '13px', color: muted,
-              cursor: receiptLoading ? 'wait' : 'pointer', textAlign: 'center',
+              cursor: receiptLoading ? 'wait' : 'pointer', boxSizing: 'border-box',
             }}>
-              {receiptLoading ? '📷 読み取り中...' : '📷 レシートを撮影・選択して自動入力'}
+              <AddIcn type="camera" size={14} color={muted} />
+              {receiptLoading ? '読み取り中...' : 'レシートを撮影・選択して自動入力'}
               <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
             </label>
 
-            {/* 追加ボタン */}
             <button onClick={handleSubmit} disabled={loading} style={{
-              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
+              width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
               color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
+              fontSize: '17px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+              marginTop: '16px',
             }}>
-              {done ? '✅ 追加しました！' : loading ? '処理中...' : '追加する'}
+              {done
+                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
+                : loading ? '処理中...'
+                : '追加する'}
             </button>
           </>
         )}
@@ -515,25 +565,42 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* ── 後払い・クレカタブ ── */}
         {tab === 'deferred' && (
           <>
-            <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6' }}>
-              💳 クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します
+            <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+              <AddIcn type="card" size={14} color={accent} /><span>クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します</span>
             </div>
 
-            {/* 金額・日付 */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
-              <div>
-                <label style={labelStyle}>使った金額</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
-                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
+            {/* 金額 */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>使った金額</label>
+              <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+                placeholder="0" style={{ ...inputStyle, fontSize: '22px', fontWeight: '700', textAlign: 'right' }} />
+            </div>
+
+            {/* 日付 */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>使った日付</label>
+              <div style={{ display: 'flex', gap: '6px', marginBottom: dateMode === 'custom' ? '8px' : 0 }}>
+                {[
+                  { mode: 'today', label: '今日' },
+                  { mode: 'yesterday', label: '昨日' },
+                  { mode: 'custom', label: '指定' },
+                ].map(opt => (
+                  <button key={opt.mode} onClick={() => handleDateMode(opt.mode)} style={{
+                    flex: 1, padding: '11px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
+                    border: `1.5px solid ${dateMode === opt.mode ? accent : border}`,
+                    background: dateMode === opt.mode ? accent : surface,
+                    color: dateMode === opt.mode ? '#fff' : muted,
+                    fontWeight: dateMode === opt.mode ? '700' : '400',
+                  }}>{opt.label}</button>
+                ))}
               </div>
-              <div>
-                <label style={labelStyle}>使った日付</label>
+              {dateMode === 'custom' && (
                 <input type="date" value={date} onChange={e => {
                   setDate(e.target.value)
                   const [y, m, d] = e.target.value.split('-').map(Number)
                   setBillingMonth(format(addMonths(new Date(y, m - 1, d), 1), 'yyyy-MM'))
                 }} style={inputStyle} />
-              </div>
+              )}
             </div>
 
             {/* 請求月バッジ */}
@@ -557,14 +624,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {paymentServices.map(p => (
-                    <button key={p.id} onClick={() => setCardName(p.name)} style={{
+                    <button key={p.id} onClick={() => {
+                      setCardName(p.name)
+                      const billingId = p.billing_asset_id || creditCards.find(c => c.name === p.name)?.billing_asset_id
+                      if (billingId) setDeferredBillingAssetId(billingId)
+                    }} style={{
                       padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
                       border: `2px solid ${cardName === p.name ? p.color : border}`,
                       background: cardName === p.name ? p.color : surface,
                       color: cardName === p.name ? '#fff' : ink,
                       fontWeight: cardName === p.name ? '600' : '400',
                     }}>
-                      {p.kind === 'credit_card' ? '💳' : '📦'} {p.name}
+                      <AddIcn type={p.kind === 'credit_card' ? 'card' : 'box'} size={12} color={cardName === p.name ? '#fff' : (p.color || accent)} /> {p.name}
                     </button>
                   ))}
                 </div>
@@ -588,18 +659,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             {/* 引き落とし先 */}
-            <div style={sectionGap}>
+            <div style={{ marginBottom: '24px' }}>
               <label style={labelStyle}>引き落とし先 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
-              <AssetButtons value={deferredBillingAssetId} onChange={setDeferredBillingAssetId} excludeCredit={true} />
+              <AssetButtons value={deferredBillingAssetId} onChange={setDeferredBillingAssetId} />
             </div>
 
             <button onClick={handleSubmit} disabled={loading} style={{
-              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
+              width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
               color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
+              fontSize: '17px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+              marginTop: '24px',
             }}>
-              {done ? '✅ 追加しました！' : loading ? '処理中...' : '追加する'}
+              {done
+                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
+                : loading ? '処理中...'
+                : '追加する'}
             </button>
           </>
         )}
@@ -607,8 +682,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* ── 定期タブ ── */}
         {tab === 'recurring' && (
           <>
-            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#d4a800' : '#b8860b', lineHeight: '1.6' }}>
-              🔁 一度登録すると毎月（または数ヶ月ごと）自動で記録されます
+            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#d4a800' : '#b8860b', lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+              <AddIcn type="repeat" size={14} color={dm ? '#d4a800' : '#b8860b'} /><span>一度登録すると毎月（または数ヶ月ごと）自動で記録されます</span>
             </div>
 
             <div style={sectionGap}>
@@ -642,8 +717,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     fontWeight: recurringCategory === c.name ? '600' : '400',
                     display: 'flex', alignItems: 'center', gap: '6px',
                   }}>
-                    {c.icon ? (
-                      <span style={{ fontSize: '14px', lineHeight: 1 }}>{c.icon}</span>
+                    {c.icon && !c.icon.startsWith('ti-') ? (
+                      <CatIcon id={c.icon} size={14} color={recurringCategory === c.name ? 'rgba(255,255,255,0.9)' : c.color} />
                     ) : (
                       <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: recurringCategory === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
                     )}
@@ -660,15 +735,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <input
                   type="number"
-                  value={actualRecurringMonths}
+                  value={recurringMonthsCustom}
                   onChange={e => {
-                    const v = Math.max(1, Math.min(24, parseInt(e.target.value) || 1))
                     setRecurringMonths('custom')
+                    setRecurringMonthsCustom(e.target.value)
+                  }}
+                  onBlur={e => {
+                    const v = Math.max(1, Math.min(24, parseInt(e.target.value) || 1))
                     setRecurringMonthsCustom(String(v))
                   }}
                   min={1}
                   max={24}
-                  style={{ ...inputStyle, maxWidth: '80px', textAlign: 'center', fontSize: '18px', fontWeight: '700', fontFamily: 'monospace' }}
+                  style={{ ...inputStyle, maxWidth: '80px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }}
                 />
                 <span style={{ fontSize: '14px', color: muted }}>ヶ月ごと</span>
               </div>
@@ -692,7 +770,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', color: muted }}>📅 毎月{recurringDay}日 · {actualRecurringMonths === 1 ? '毎月' : `${actualRecurringMonths}ヶ月ごと`}</span>
+              <span style={{ fontSize: '12px', color: muted, display: 'flex', alignItems: 'center', gap: '5px' }}><AddIcn type="calendar" size={13} color={muted} /> 毎月{recurringDay}日 · {actualRecurringMonths === 1 ? '毎月' : `${actualRecurringMonths}ヶ月ごと`}</span>
               <span style={{ fontSize: '14px', fontWeight: '700', color: dm ? '#d4a800' : '#b8860b' }}>今月から自動登録</span>
             </div>
 
@@ -701,9 +779,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <label style={labelStyle}>支払い元（任意）</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                 {[
-                  { key: '', label: '未設定' },
-                  { key: 'asset', label: '🏦 口座' },
-                  { key: 'credit', label: '💳 クレカ' },
+                  { key: '',       label: '未設定', icn: null    },
+                  { key: 'asset',  label: '口座',   icn: 'bank'  },
+                  { key: 'credit', label: 'クレカ', icn: 'card'  },
                 ].map(opt => (
                   <button key={opt.key} onClick={() => { setRecurringPaymentType(opt.key); setRecurringAssetId(''); setRecurringCardName('') }} style={{
                     padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
@@ -711,7 +789,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     background: recurringPaymentType === opt.key ? accent : surface,
                     color: recurringPaymentType === opt.key ? '#fff' : muted,
                     fontWeight: recurringPaymentType === opt.key ? '600' : '400',
-                  }}>{opt.label}</button>
+                    display: 'flex', alignItems: 'center', gap: '5px',
+                  }}>
+                    {opt.icn && <AddIcn type={opt.icn} size={13} color={recurringPaymentType === opt.key ? '#fff' : muted} />}
+                    {opt.label}
+                  </button>
                 ))}
               </div>
               {recurringPaymentType === 'asset' && (
@@ -730,7 +812,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                         border: `2px solid ${recurringCardName === c.name ? c.color : border}`,
                         background: recurringCardName === c.name ? c.color : surface,
                         color: recurringCardName === c.name ? '#fff' : ink,
-                      }}>💳 {c.name}</button>
+                        display: 'flex', alignItems: 'center', gap: '5px',
+                      }}><AddIcn type="card" size={12} color={recurringCardName === c.name ? '#fff' : (c.color || accent)} /> {c.name}</button>
                     ))
                   )}
                 </div>
@@ -743,7 +826,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.7 : 1,
             }}>
-              {done ? '✅ 登録しました！' : loading ? '登録中...' : '🔁 定期支出を登録する'}
+              {done
+                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 登録しました！</span>
+                : loading ? '登録中...'
+                : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="repeat" size={17} color="#fff" /> 定期支出を登録する</span>}
             </button>
           </>
         )}
@@ -751,8 +837,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* ── 振替タブ ── */}
         {tab === 'transfer' && (
           <>
-            <div style={{ background: dm ? '#0d1628' : '#eff6ff', border: `1px solid ${dm ? '#1e3a6e' : '#bfdbfe'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#60a5fa' : '#1d4ed8', lineHeight: '1.6' }}>
-              🔄 資産間の移動です。総資産は変わりません。
+            <div style={{ background: dm ? '#0d1628' : '#eff6ff', border: `1px solid ${dm ? '#1e3a6e' : '#bfdbfe'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: dm ? '#60a5fa' : '#1d4ed8', lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+              <AddIcn type="swap" size={14} color={dm ? '#60a5fa' : '#1d4ed8'} /><span>資産間の移動です。総資産は変わりません。</span>
             </div>
 
             <div style={sectionGap}>
@@ -772,14 +858,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     color: transferFrom === a.id ? '#fff' : ink,
                     display: 'flex', alignItems: 'center', gap: '5px',
                   }}>
-                    <span>{a.icon}</span><span>{a.name}</span>
+                    <AssetIcon type={a.type} size={14} /><span>{a.name}</span>
                     <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div style={{ textAlign: 'center', fontSize: '24px', marginBottom: '18px', color: dm ? '#60a5fa' : '#3b82f6' }}>↓</div>
+            <div style={{ textAlign: 'center', marginBottom: '18px', display: 'flex', justifyContent: 'center' }}>
+              <AddIcn type="arrow-down" size={28} color={dm ? '#60a5fa' : '#3b82f6'} />
+            </div>
 
             <div style={sectionGap}>
               <label style={labelStyle}>振替先（どこへ）</label>
@@ -792,7 +880,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     color: transferTo === a.id ? '#fff' : ink,
                     display: 'flex', alignItems: 'center', gap: '5px',
                   }}>
-                    <span>{a.icon}</span><span>{a.name}</span>
+                    <AssetIcon type={a.type} size={14} /><span>{a.name}</span>
                     <span style={{ fontSize: '11px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
                   </button>
                 ))}
@@ -811,7 +899,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.7 : 1,
             }}>
-              {done ? '✅ 振替しました！' : loading ? '処理中...' : '🔄 振替する'}
+              {done
+                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 振替しました！</span>
+                : loading ? '処理中...'
+                : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="swap" size={17} color="#fff" /> 振替する</span>}
             </button>
           </>
         )}

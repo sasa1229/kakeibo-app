@@ -12,13 +12,13 @@ body {
   font-family: 'M PLUS Rounded 1c', sans-serif;
   -webkit-font-smoothing: antialiased;
   font-weight: 500;
-  font-size: 16px;
+  font-size: 17px;
 }
 
 input, select, button, textarea {
   font-family: 'M PLUS Rounded 1c', sans-serif;
   font-weight: 500;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 a {
