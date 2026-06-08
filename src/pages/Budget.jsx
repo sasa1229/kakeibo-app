@@ -512,7 +512,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
                 {/* Daily card */}
                 <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '16px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📅 日割り残予算</div>
+                  <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <BdIcon type="calendar" size={13} color={muted} />
+                    日割り残予算
+                  </div>
                   <div style={{ background: accentLight, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div>
                       <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>1日あたり使える</div>
@@ -543,7 +546,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
                 {/* Free money card */}
                 <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '16px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>🗓️ 定期を差し引いた自由金額</div>
+                  <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <BdIcon type="cycle" size={13} color={muted} />
+                    定期を差し引いた自由金額
+                  </div>
                   {[
                     { label: '予算残り', val: `¥${Math.max(0, remaining).toLocaleString()}`, color: ink },
                     { label: `定期予定（${upcomingRecurring.length}件）`, val: `-¥${upcomingTotal.toLocaleString()}`, color: dm ? '#f87171' : '#dc2626' },
