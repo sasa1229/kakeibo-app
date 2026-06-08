@@ -45,6 +45,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [collapseRecurring, setCollapseRecurring] = useState(false)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
   const DEFAULT_WIDGET_ORDER = ['credit', 'recurring', 'next_credit', 'categories', 'cta']
   const [widgetOrder, setWidgetOrder] = useState(() => {
     try {
@@ -66,6 +67,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
+  }, [])
+
+  useEffect(() => {
+    const handler = () => setHomeBudgetMode(localStorage.getItem('homeBudgetMode') || 'calendar')
+    window.addEventListener('homeBudgetModeChange', handler)
+    return () => window.removeEventListener('homeBudgetModeChange', handler)
   }, [])
 
   async function fetchData() {
@@ -240,8 +247,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const cats = Object.entries(catMap)
     .filter(([cat]) => validCatNames.size === 0 || validCatNames.has(cat))
     .sort((a, b) => b[1] - a[1]).slice(0, 5)
-  // カテゴリの予算情報（budgetsテーブルから取得）
-  const catBudgetMap = budgets
+  // カテゴリの予算情報（選択中のモードに対応したキーで解決）
+  const catBudgetMap = Object.fromEntries(
+    Object.entries(budgets).flatMap(([k, v]) => {
+      if (homeBudgetMode === 'cycle') {
+        return k.startsWith('__cyc:') && !k.startsWith('__cyc_') ? [[k.slice(6), v]] : []
+      }
+      return !k.startsWith('__') ? [[k, v]] : []
+    })
+  )
   // 予算超過チェック
   const overBudgetCats = cats.filter(([cat, amt]) => catBudgetMap[cat] && amt > catBudgetMap[cat])
   const maxCat = cats[0]?.[1] || 1
@@ -447,10 +461,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '16px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
             <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer', fontSize: '16px' }}>›</button>
           </div>
-          <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }}
-            style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <HmIcn type={hideAmounts ? 'eye' : 'eye-off'} size={12} color={muted} /> {hideAmounts ? '表示' : '隠す'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }}
+              style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <HmIcn type={hideAmounts ? 'eye' : 'eye-off'} size={12} color={muted} /> {hideAmounts ? '表示' : '隠す'}
+            </button>
+            <button onClick={() => navigate('/profile')}
+              style={{ background: surface, border: `1px solid ${border}`, borderRadius: '50%', width: '30px', height: '30px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: muted }}>
+              <HmIcn type="gear" size={14} color={muted} />
+            </button>
+          </div>
         </div>
 
         {/* PC: 2列 / スマホ: 1列 */}
@@ -740,9 +760,14 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                   <div key="categories" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
                     <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
                       <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
+                          <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '1px 6px', borderRadius: '4px' }}>
+                            {homeBudgetMode === 'cycle' ? '給料日' : '月'}予算
+                          </span>
+                        </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <button onClick={() => navigate('/goals')}
+                          <button onClick={() => navigate('/budget')}
                             style={{ fontSize: '10px', color: accent, background: accentLight, border: `1px solid ${accent}40`, borderRadius: '6px', padding: '3px 8px', cursor: 'pointer', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><HmIcn type="gear" size={10} color={accent} /> 予算設定 →</button>
                           <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{expense.toLocaleString()}</span>
                         </div>

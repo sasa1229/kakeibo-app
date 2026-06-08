@@ -184,10 +184,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [payday, setPayday] = useState(25)
   const [activeTab, setActiveTab] = useState('goals')
-  const [budgets, setBudgets] = useState({})
-  const [expenseCategories, setExpenseCategories] = useState([])
-  const [editBudget, setEditBudget] = useState(null)
-  const [budgetInput, setBudgetInput] = useState('')
   const [showAddGoal, setShowAddGoal] = useState(false)
   const [showAddEvent, setShowAddEvent] = useState(false)
   const [newGoal, setNewGoal] = useState({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99 })
@@ -217,25 +213,16 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   async function fetchAll() {
     setLoading(true)
     const [
-      { data: savData }, { data: goalData }, { data: profileData },
-      { data: budgetData }, { data: txData }, { data: catData },
+      { data: savData }, { data: goalData }, { data: profileData }, { data: txData },
     ] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
       supabase.from('profiles').select('payday, goals_initialized').eq('id', session.user.id).single(),
-      supabase.from('budgets').select('*').eq('user_id', session.user.id),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
-      supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order'),
     ])
     if (savData) setSavings(savData)
     if (profileData?.payday) setPayday(profileData.payday)
     if (txData) setTransactions(txData)
-    if (budgetData) {
-      const map = {}
-      budgetData.forEach(b => { map[b.category] = b.amount })
-      setBudgets(map)
-    }
-    if (catData) setExpenseCategories(catData)
     // 初回ログイン時だけ「貯金」1件のみ挿入
     const alreadyHasGoals = goalData && goalData.length > 0
     if (!profileData?.goals_initialized && !alreadyHasGoals) {
@@ -294,12 +281,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const handleEditGoalChange = useCallback((field, value) => { setEditGoalData(prev => ({ ...prev, [field]: value })) }, [])
   const handleNewGoalChange = useCallback((field, value) => { setNewGoal(prev => ({ ...prev, [field]: value })) }, [])
   const handleNewEventChange = useCallback((field, value) => { setNewEvent(prev => ({ ...prev, [field]: value })) }, [])
-
-  async function saveBudget(cat, amount) {
-    await supabase.from('budgets').upsert({ user_id: session.user.id, category: cat, amount }, { onConflict: 'user_id,category' })
-    setBudgets(p => ({ ...p, [cat]: amount }))
-    setEditBudget(null)
-  }
 
   function fuzzyMatch(memo, keyword) {
     if (!memo || !keyword) return false
@@ -361,15 +342,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     return differenceInDays(target, today)
   }
 
-  const thisMonthKey = new Date().toISOString().slice(0, 7)
-  const thisMonthTx = transactions.filter(t => t.date?.startsWith(thisMonthKey) && ['expense', 'credit', 'deferred'].includes(t.type))
-  // クレカ・後払いも含めた今月の支出カテゴリMap
-  const monthCatMap = {}
-  thisMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { monthCatMap[t.category] = (monthCatMap[t.category] || 0) + t.amount })
-  const overBudgets = Object.entries(budgets).filter(([cat, limit]) => (monthCatMap[cat] || 0) > limit)
-    .map(([cat, limit]) => ({ cat, limit, spent: monthCatMap[cat] || 0, over: (monthCatMap[cat] || 0) - limit }))
-
   const goalList = goals.filter(g => !g.is_event)
   const eventList = goals.filter(g => g.is_event)
   const totalSavings = savings.reduce((s, t) => s + t.amount, 0)
@@ -409,7 +381,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
       {/* タブ */}
       <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
-        {[{ key: 'goals', label: '貯金目標' }, { key: 'events', label: 'イベント' }, { key: 'budget', label: '予算' }].map(t => (
+        {[{ key: 'goals', label: '貯金目標' }, { key: 'events', label: 'イベント' }].map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
             flex: 1, padding: '10px 4px', background: 'none', border: 'none',
             borderBottom: activeTab === t.key ? `2px solid ${accent}` : '2px solid transparent',
@@ -507,122 +479,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
           </>
         )}
 
-        {/* 予算タブ */}
-        {activeTab === 'budget' && (
-          <>
-            {/* 合計サマリー */}
-            {(() => {
-              const totalBudget = expenseCategories.reduce((s, c) => s + (budgets[c.name] || 0), 0)
-              const totalSpent = expenseCategories.reduce((s, c) => s + (monthCatMap[c.name] || 0), 0)
-              const totalPct = totalBudget > 0 ? Math.min(100, Math.round(totalSpent / totalBudget * 100)) : 0
-              const isOver = totalBudget > 0 && totalSpent > totalBudget
-              const barColor = isOver ? '#c8553d' : accent
-              return (
-                <div style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>今月の予算サマリー</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                    <div>
-                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
-                      <div style={{ fontSize: '20px', fontWeight: '700', color: isOver ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
-                      <div style={{ fontSize: '20px', fontWeight: '700', color: totalBudget > 0 ? ink : muted }}>
-                        {totalBudget > 0 ? `¥${totalBudget.toLocaleString()}` : '未設定'}
-                      </div>
-                    </div>
-                  </div>
-                  {totalBudget > 0 && (
-                    <>
-                      <div style={{ height: '6px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden', marginBottom: '6px' }}>
-                        <div style={{ height: '100%', width: `${totalPct}%`, background: barColor, borderRadius: '3px', transition: 'width 0.6s ease' }} />
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-                        <span style={{ color: isOver ? '#c8553d' : muted }}>
-                          {isOver ? `¥${(totalSpent - totalBudget).toLocaleString()} オーバー` : `残り ¥${(totalBudget - totalSpent).toLocaleString()}`}
-                        </span>
-                        <span style={{ color: isOver ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )
-            })()}
-            {overBudgets.length > 0 && (
-              <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '6px', padding: '12px 14px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', color: '#c8553d', fontWeight: '700', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 今月の予算オーバー</div>
-                {overBudgets.map(({ cat, limit, spent, over }) => (
-                  <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', fontSize: '12px' }}>
-                    <div>
-                      <span style={{ fontWeight: '700', color: ink }}>{cat}</span>
-                      <span style={{ color: muted, marginLeft: '6px' }}>予算¥{limit.toLocaleString()} → 実績¥{spent.toLocaleString()}</span>
-                    </div>
-                    <span style={{ color: '#c8553d', fontWeight: '700' }}>+¥{over.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/><circle cx="17" cy="15" r="1" fill="currentColor" stroke="none"/></svg>
-              カテゴリごとに月の予算を設定できます。超えると上にアラートが出ます。
-            </div>
-            {expenseCategories.map(c => {
-              const cat = c.name
-              const spent = monthCatMap[cat] || 0
-              const limit = budgets[cat]
-              const isOver = limit && spent > limit
-              const barColor = isOver ? '#c8553d' : (c.color || accent)
-              const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0
-              return (
-                <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '10px', padding: '12px 14px', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '10px' : '0' }}>
-                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: (c.color || accent) + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {c.icon && !c.icon.startsWith('ti-')
-                        ? <CatIcon id={c.icon} size={17} color={c.color || accent} />
-                        : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: c.color || accent }} />}
-                    </div>
-                    <div style={{ flex: 1, fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {cat}
-                      {isOver && <span style={{ fontSize: '10px', color: '#c8553d', background: '#fdf5f3', padding: '1px 6px', borderRadius: '3px' }}>オーバー</span>}
-                    </div>
-                    {editBudget === cat ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontSize: '12px', color: muted }}>¥</span>
-                        <input type="number" value={budgetInput} onChange={e => setBudgetInput(e.target.value)}
-                          style={{ width: '80px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', outline: 'none', background: inputBg, color: ink }} autoFocus />
-                        <button onClick={() => saveBudget(cat, parseInt(budgetInput) || 0)}
-                          style={{ padding: '4px 10px', background: c.color || accent, color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
-                        <button onClick={() => setEditBudget(null)}
-                          style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>×</button>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '13px', color: isOver ? '#c8553d' : limit ? ink : muted }}>
-                          {limit ? `¥${limit.toLocaleString()}` : '未設定'}
-                        </span>
-                        <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[cat] || '') }}
-                          style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>編集</button>
-                      </div>
-                    )}
-                  </div>
-                  {limit > 0 && (
-                    <div>
-                      <div style={{ height: '5px', background: dm ? '#252a3a' : '#f5f2ee', borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${pct}%`, background: barColor, borderRadius: '3px', transition: 'width 0.6s ease' }} />
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '10px' }}>
-                        <span style={{ color: muted }}>使用 ¥{spent.toLocaleString()} <span style={{ color: muted }}>/ {pct}%</span></span>
-                        <span style={{ color: isOver ? '#c8553d' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
-                          {isOver ? `+¥${(spent - limit).toLocaleString()} オーバー` : `残り ¥${(limit - spent).toLocaleString()}`}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </>
-        )}
 
       </div>
       </div>

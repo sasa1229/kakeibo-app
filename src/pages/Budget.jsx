@@ -15,6 +15,57 @@ function ProgressBar({ pct, color, bg: bgColor }) {
 
 const PAY_ICONS = { cash: '💴', bank: '🏦', ewallet: '📱', credit: '💳', debit: '💳', savings: '🏛️', other: '💰' }
 
+const NAME_TO_ICON = {
+  食費: 'utensils', 外食: 'utensils', 食事: 'utensils', ランチ: 'utensils',
+  昼食: 'utensils', 夕食: 'utensils', 朝食: 'utensils', ご飯: 'utensils',
+  コーヒー: 'coffee', カフェ: 'coffee', 飲み物: 'coffee', ドリンク: 'coffee',
+  お酒: 'beer', 酒: 'beer', アルコール: 'beer', 居酒屋: 'beer',
+  交通費: 'train', 電車: 'train', バス: 'bus', 鉄道: 'train',
+  車: 'car', ガソリン: 'gas', 駐車場: 'car', 自動車: 'car',
+  飛行機: 'plane', 旅行: 'plane', 旅費: 'plane',
+  衣服: 'shirt', 洋服: 'shirt', ファッション: 'shirt', 服: 'shirt', アパレル: 'shirt',
+  美容: 'scissors', ネイル: 'scissors', 美容院: 'scissors', ヘア: 'scissors', 理容: 'scissors',
+  娯楽: 'gamepad', ゲーム: 'gamepad', 趣味: 'gamepad', エンタメ: 'gamepad',
+  医療費: 'hospital', 病院: 'hospital', 医療: 'hospital', クリニック: 'hospital',
+  薬: 'pill', 医薬品: 'pill', ドラッグ: 'pill',
+  日用品: 'shopping-bag', 消耗品: 'shopping-bag', 雑費: 'shopping-bag', 生活用品: 'shopping-bag',
+  電気: 'bolt', 電気代: 'bolt', 光熱費: 'bolt', ガス: 'bolt', 水道: 'bolt',
+  通信費: 'wifi', スマホ: 'wifi', インターネット: 'wifi', スマートフォン: 'wifi', 携帯: 'wifi',
+  家賃: 'home', 住居: 'home', 住宅: 'home', マンション: 'home',
+  保険: 'heart', 生命保険: 'heart', 医療保険: 'heart',
+  スポーツ: 'dumbbell', ジム: 'dumbbell', 運動: 'dumbbell', フィットネス: 'dumbbell',
+  書籍: 'book', 本: 'book', 雑誌: 'book', 教育: 'graduation',
+  贈り物: 'gift', プレゼント: 'gift', 交際費: 'gift', お祝い: 'gift',
+  子供: 'baby', 育児: 'baby', 子育て: 'baby', キッズ: 'baby',
+  ペット: 'paw', 犬: 'paw', 猫: 'paw',
+  植物: 'flower', 花: 'flower', 園芸: 'flower',
+  音楽: 'music', ライブ: 'music', コンサート: 'music',
+  映画: 'film', 動画: 'film', 映像: 'film',
+  カメラ: 'camera', 写真: 'camera',
+  旅: 'map-pin', 観光: 'map-pin',
+  自転車: 'bike', サイクル: 'bike',
+  スマホ代: 'phone', 電話: 'phone',
+  家電: 'tv', 電化製品: 'tv',
+  財布: 'wallet', 小遣い: 'wallet', 小づかい: 'wallet',
+  投資: 'trending-up', 株: 'trending-up',
+  銀行: 'landmark', 金融: 'landmark',
+  時計: 'watch', アクセサリー: 'watch',
+  アウトドア: 'tree', キャンプ: 'tree',
+  仕事: 'briefcase', 仕事用: 'briefcase', 業務: 'briefcase',
+}
+
+function resolveIcon(c) {
+  if (c.icon && !c.icon.startsWith('ti-')) return c.icon
+  for (const [key, icon] of Object.entries(NAME_TO_ICON)) {
+    if (c.name?.includes(key)) return icon
+  }
+  return null
+}
+
+function catKey(name, isCycle) { return isCycle ? `__cyc:${name}` : name }
+function ccKey(id, isCycle) { return isCycle ? `__cyc_cc:${id}` : `__cc:${id}` }
+function cashKey(id, isCycle) { return isCycle ? `__cyc_cash:${id}` : `__cash:${id}` }
+
 export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const today = new Date()
 
@@ -35,6 +86,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [budgetInput, setBudgetInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -69,6 +121,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
+
+  function saveHomeBudgetMode(mode) {
+    setHomeBudgetMode(mode)
+    localStorage.setItem('homeBudgetMode', mode)
+    window.dispatchEvent(new Event('homeBudgetModeChange'))
+  }
 
   async function fetchData() {
     setLoading(true)
@@ -125,11 +183,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function saveCategoryBudget(cat, amount) {
+    const key = catKey(cat, useCycle)
     await supabase.from('budgets').upsert(
-      { user_id: session.user.id, category: cat, amount: parseInt(amount) || 0 },
+      { user_id: session.user.id, category: key, amount: parseInt(amount) || 0 },
       { onConflict: 'user_id,category' }
     )
-    setBudgets(p => ({ ...p, [cat]: parseInt(amount) || 0 }))
+    setBudgets(p => ({ ...p, [key]: parseInt(amount) || 0 }))
     setEditBudget(null)
   }
 
@@ -149,13 +208,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const catMap = {}
   expenseTx.forEach(t => { if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount })
 
-  const totalBudget = Object.entries(budgets)
-    .filter(([k]) => !k.startsWith('__'))
-    .reduce((s, [, v]) => s + v, 0)
+  const totalBudget = categories.reduce((s, c) => s + (budgets[catKey(c.name, useCycle)] || 0), 0)
 
   const overBudgets = categories
-    .filter(c => (budgets[c.name] || 0) > 0 && (catMap[c.name] || 0) > budgets[c.name])
-    .map(c => ({ cat: c.name, limit: budgets[c.name], spent: catMap[c.name], over: catMap[c.name] - budgets[c.name] }))
+    .filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0 && (catMap[c.name] || 0) > budgets[catKey(c.name, useCycle)])
+    .map(c => ({ cat: c.name, limit: budgets[catKey(c.name, useCycle)], spent: catMap[c.name], over: catMap[c.name] - budgets[catKey(c.name, useCycle)] }))
 
   const remaining = totalBudget - totalSpent
   const dailyRemaining = Math.round(remaining / daysLeft)
@@ -303,6 +360,25 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
           ))}
         </div>
 
+        {/* ホームへの反映モード */}
+        <div style={{ background: surface, borderRadius: '10px', padding: '8px 12px', border: `1px solid ${border}`, marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: '12px', color: muted }}>ホームへの反映</span>
+          <div style={{ display: 'flex', gap: '5px' }}>
+            {[
+              { label: 'カレンダー月', val: 'calendar' },
+              { label: '給料日サイクル', val: 'cycle' },
+            ].map(({ label, val }) => (
+              <button key={val} onClick={() => saveHomeBudgetMode(val)} style={{
+                padding: '4px 10px', borderRadius: '6px',
+                border: `1px solid ${homeBudgetMode === val ? accent : border}`,
+                background: homeBudgetMode === val ? accentLight : 'transparent',
+                color: homeBudgetMode === val ? accent : muted,
+                fontSize: '11px', fontWeight: homeBudgetMode === val ? '700' : '400', cursor: 'pointer',
+              }}>{label}</button>
+            ))}
+          </div>
+        </div>
+
         {/* Payday setting */}
         {useCycle && (
           <div style={{ background: surface, borderRadius: '10px', padding: '8px 12px', border: `1px solid ${border}`, marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -383,6 +459,30 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
             {totalBudget > 0 && (
               <>
+                {/* Summary card (Goals style) */}
+                <div style={{ background: surface, border: `1px solid ${remaining < 0 ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>
+                    {useCycle ? `${periodLabel} の予算サマリー` : '今月の予算サマリー'}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                    <div>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
+                      <div style={{ fontSize: '20px', fontWeight: '700', color: remaining < 0 ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
+                      <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>¥{totalBudget.toLocaleString()}</div>
+                    </div>
+                  </div>
+                  <ProgressBar pct={totalPct} color={remaining < 0 ? '#c8553d' : accent} bg={pbBg} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '11px' }}>
+                    <span style={{ color: remaining < 0 ? '#c8553d' : muted }}>
+                      {remaining < 0 ? `¥${Math.abs(remaining).toLocaleString()} オーバー` : `残り ¥${remaining.toLocaleString()}`}
+                    </span>
+                    <span style={{ color: remaining < 0 ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
+                  </div>
+                </div>
+
                 {/* Daily card */}
                 <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '16px', marginBottom: '12px' }}>
                   <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📅 日割り残予算</div>
@@ -464,7 +564,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               <>
                 <div style={{ fontSize: '11px', color: muted, fontWeight: '600', marginBottom: '8px', letterSpacing: '0.5px' }}>クレジットカード</div>
                 {creditAssets.map(a => (
-                  <PaymentCard key={a.id} a={a} spent={creditSpendMap[a.id] || 0} limitKey={`__cc:${a.id}`} isCredit={true} />
+                  <PaymentCard key={a.id} a={a} spent={creditSpendMap[a.id] || 0} limitKey={ccKey(a.id, useCycle)} isCredit={true} />
                 ))}
               </>
             )}
@@ -472,7 +572,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               <>
                 <div style={{ fontSize: '11px', color: muted, fontWeight: '600', marginBottom: '8px', marginTop: creditAssets.length > 0 ? '8px' : '0', letterSpacing: '0.5px' }}>現金・口座・電子マネー</div>
                 {liquidAssets.map(a => (
-                  <PaymentCard key={a.id} a={a} spent={assetSpendMap[a.id] || 0} limitKey={`__cash:${a.id}`} isCredit={false} />
+                  <PaymentCard key={a.id} a={a} spent={assetSpendMap[a.id] || 0} limitKey={cashKey(a.id, useCycle)} isCredit={false} />
                 ))}
               </>
             )}
@@ -488,6 +588,16 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: カテゴリ ===== */}
         {activeTab === 'category' && (
           <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+              <span style={{ fontSize: '11px', color: muted }}>
+                {useCycle ? '給料日サイクルの予算' : 'カレンダー月の予算'}
+              </span>
+              {useCycle !== (homeBudgetMode === 'cycle') && (
+                <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 8px', borderRadius: '4px' }}>
+                  ホームには{homeBudgetMode === 'cycle' ? '給料日サイクル' : 'カレンダー月'}を反映中
+                </span>
+              )}
+            </div>
             {overBudgets.length > 0 && (
               <div style={{ background: dm ? '#2a1010' : '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
                 <div style={{ fontSize: '11px', color: '#c8553d', fontWeight: '700', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -509,7 +619,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
             {categories.map(c => {
               const cat = c.name
               const spent = catMap[cat] || 0
-              const limit = budgets[cat] || 0
+              const limit = budgets[catKey(cat, useCycle)] || 0
               const isOver = limit > 0 && spent > limit
               const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0
               const barColor = isOver ? '#c8553d' : (c.color || accent)
@@ -517,9 +627,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                 <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '10px' : '0' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: (c.color || accent) + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {c.icon && !c.icon.startsWith('ti-')
-                        ? <CatIcon id={c.icon} size={17} color={c.color || accent} />
-                        : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: c.color || accent }} />}
+                      {(() => {
+                        const iconId = resolveIcon(c)
+                        return iconId
+                          ? <CatIcon id={iconId} size={17} color={c.color || accent} />
+                          : <span style={{ fontSize: '14px', fontWeight: '700', color: c.color || accent }}>{c.name?.charAt(0) || '?'}</span>
+                      })()}
                     </div>
                     <div style={{ flex: 1, fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {cat}
@@ -540,7 +653,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ fontSize: '13px', color: isOver ? '#c8553d' : (limit ? ink : muted) }}>
                           {limit ? `¥${limit.toLocaleString()}` : '未設定'}
                         </span>
-                        <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[cat] || '') }}
+                        <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[catKey(cat, useCycle)] || '') }}
                           style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>編集</button>
                       </div>
                     )}
