@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -6,6 +7,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
+  const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
@@ -93,8 +95,18 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
-        <div style={{ marginBottom: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
+          <button
+            onClick={() => navigate('/list')}
+            style={{
+              fontSize: '12px', fontWeight: '600', color: accent,
+              background: accentLight, border: `1px solid ${accent}44`,
+              borderRadius: '8px', padding: '6px 14px', cursor: 'pointer',
+            }}
+          >
+            明細へ →
+          </button>
         </div>
 
         {/* 月ナビ */}
