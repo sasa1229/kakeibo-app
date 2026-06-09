@@ -235,16 +235,17 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   // Derived data
   const periodTx = transactions.filter(t => t.date && t.date >= periodStartKey && t.date <= periodEndKey)
-  const expenseTx = periodTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
 
-  const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
   const deferredSpent = periodTx.filter(t => t.type === 'deferred').reduce((s, t) => s + t.amount, 0)
   const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
-  const totalSpent = expenseTx.reduce((s, t) => s + t.amount, 0)
+  const totalSpent = cashSpent
 
+  // カテゴリ予算は現金・口座の支出のみカウント（後払いは後払い上限カードで独立管理）
   const catMap = {}
-  expenseTx.forEach(t => { if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount })
+  periodTx.filter(t => t.type === 'expense').forEach(t => {
+    if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount
+  })
 
   const totalBudget = categories.reduce((s, c) => s + (budgets[catKey(c.name, useCycle)] || 0), 0)
 
@@ -501,13 +502,6 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               const hasCatBudget = categories.some(c => (budgets[catKey(c.name, useCycle)] || 0) > 0)
               const items = [
                 {
-                  label: '後払い上限',
-                  desc: 'PayPayあと払いなどの月合計上限',
-                  done: (budgets[deferredTotalKey] || 0) > 0,
-                  value: (budgets[deferredTotalKey] || 0) > 0 ? `¥${(budgets[deferredTotalKey]).toLocaleString()}` : null,
-                  action: () => { setEditLimit(deferredTotalKey); setLimitInput(String(budgets[deferredTotalKey] || '')) },
-                },
-                {
                   label: '現金・口座予算',
                   desc: '現金・銀行口座での支出の月予算',
                   done: (budgets[cashTotalKey] || 0) > 0,
@@ -586,31 +580,67 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               )
             })()}
 
-            {/* 後払い・現金の大枠予算 */}
-            {[
-              { label: '後払い', key: deferredTotalKey, spent: deferredSpent, iconType: 'deferred', color: dm ? '#f08080' : '#c04040' },
-              { label: '現金・口座', key: cashTotalKey, spent: cashSpent, iconType: 'cash', color: accent },
-            ].map(item => {
-              const budget = budgets[item.key] || 0
-              const isOver = budget > 0 && item.spent > budget
-              const pct = budget > 0 ? Math.min(100, Math.round(item.spent / budget * 100)) : 0
-              const isEditing = editLimit === item.key
+            {/* クレカ追跡カード（後払い累計・予算から除外） */}
+            {(() => {
+              const trackColor = dm ? '#f08080' : '#c04040'
+              const deferredCatMap = {}
+              periodTx.filter(t => t.type === 'deferred').forEach(t => {
+                if (t.category) deferredCatMap[t.category] = (deferredCatMap[t.category] || 0) + t.amount
+              })
+              const cats = Object.entries(deferredCatMap).sort((a, b) => b[1] - a[1])
               return (
-                <div key={item.key} style={{ background: surface, border: `1px solid ${isOver ? '#fca5a5' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: budget && !isEditing ? '10px' : '0' }}>
-                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: item.color + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <BdIcon type={item.iconType} size={16} color={item.color} />
+                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: trackColor + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <BdIcon type="card" size={16} color={trackColor} />
                     </div>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>{item.label}</div>
-                      <div style={{ fontSize: '10px', color: muted }}>今期: ¥{item.spent.toLocaleString()}</div>
+                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>クレカ追跡</div>
+                      <div style={{ fontSize: '10px', color: muted }}>後払い累計 · メイン予算から除外</div>
+                    </div>
+                    <span style={{ fontSize: '10px', color: trackColor, background: trackColor + '18', padding: '2px 8px', borderRadius: '4px', fontWeight: '600' }}>追跡のみ</span>
+                  </div>
+                  <div style={{ fontSize: '26px', fontWeight: '800', color: trackColor, marginBottom: cats.length > 0 ? '10px' : '0' }}>
+                    ¥{deferredSpent.toLocaleString()}
+                  </div>
+                  {cats.length > 0 ? (
+                    <div style={{ background: surface2, borderRadius: '8px', padding: '8px 10px' }}>
+                      {cats.map(([cat, amt]) => (
+                        <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', padding: '2px 0' }}>
+                          <span style={{ color: muted }}>{cat}</span>
+                          <span style={{ color: trackColor, fontWeight: '600' }}>¥{amt.toLocaleString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '11px', color: muted }}>後払い登録なし</div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* 現金・口座予算カード */}
+            {(() => {
+              const budget = budgets[cashTotalKey] || 0
+              const isOver = budget > 0 && cashSpent > budget
+              const pct = budget > 0 ? Math.min(100, Math.round(cashSpent / budget * 100)) : 0
+              const isEditing = editLimit === cashTotalKey
+              return (
+                <div style={{ background: surface, border: `1px solid ${isOver ? '#fca5a5' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: budget && !isEditing ? '10px' : '0' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: accent + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <BdIcon type="cash" size={16} color={accent} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>現金・口座</div>
+                      <div style={{ fontSize: '10px', color: muted }}>今期: ¥{cashSpent.toLocaleString()}</div>
                     </div>
                     {isEditing ? (
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <input type="number" value={limitInput} onChange={e => setLimitInput(e.target.value)}
                           style={{ width: '80px', padding: '4px 6px', border: `1px solid ${accent}`, borderRadius: '6px', fontSize: '12px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }}
                           autoFocus />
-                        <button onClick={async () => { await saveBudgetKey(item.key, limitInput); setEditLimit(null) }}
+                        <button onClick={async () => { await saveBudgetKey(cashTotalKey, limitInput); setEditLimit(null) }}
                           style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
                         <button onClick={() => setEditLimit(null)}
                           style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
@@ -620,7 +650,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ fontSize: '14px', fontWeight: '700', color: isOver ? '#dc2626' : (budget > 0 ? ink : muted) }}>
                           {budget > 0 ? `¥${budget.toLocaleString()}` : '未設定'}
                         </span>
-                        <button onClick={() => { setEditLimit(item.key); setLimitInput(String(budget || '')) }}
+                        <button onClick={() => { setEditLimit(cashTotalKey); setLimitInput(String(budget || '')) }}
                           style={{ background: 'none', border: `1px solid ${accent}44`, borderRadius: '6px', padding: '2px 8px', color: accent, fontSize: '11px', cursor: 'pointer', fontWeight: '600' }}>
                           {budget > 0 ? '編集' : '設定'}
                         </button>
@@ -629,18 +659,18 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                   {budget > 0 && !isEditing && (
                     <>
-                      <ProgressBar pct={pct} color={isOver ? '#dc2626' : item.color} bg={pbBg} />
+                      <ProgressBar pct={pct} color={isOver ? '#dc2626' : accent} bg={pbBg} />
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px' }}>
-                        <span style={{ color: muted }}>¥{item.spent.toLocaleString()} / ¥{budget.toLocaleString()} · {pct}%</span>
+                        <span style={{ color: muted }}>¥{cashSpent.toLocaleString()} / ¥{budget.toLocaleString()} · {pct}%</span>
                         <span style={{ color: isOver ? '#dc2626' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
-                          {isOver ? `+¥${(item.spent - budget).toLocaleString()} オーバー` : `残¥${(budget - item.spent).toLocaleString()}`}
+                          {isOver ? `+¥${(cashSpent - budget).toLocaleString()} オーバー` : `残¥${(budget - cashSpent).toLocaleString()}`}
                         </span>
                       </div>
                     </>
                   )}
                 </div>
               )
-            })}
+            })()}
 
             {totalBudget === 0 && (
               <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '14px', marginBottom: '14px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
@@ -790,11 +820,14 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               <span style={{ fontSize: '11px', color: muted }}>
                 {useCycle ? '給料日サイクルの予算' : 'カレンダー月の予算'}
               </span>
-              {useCycle !== (homeBudgetMode === 'cycle') && (
-                <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 8px', borderRadius: '4px' }}>
-                  ホームには{homeBudgetMode === 'cycle' ? '給料日サイクル' : 'カレンダー月'}を反映中
-                </span>
-              )}
+              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>後払い除く</span>
+                {useCycle !== (homeBudgetMode === 'cycle') && (
+                  <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>
+                    ホームには{homeBudgetMode === 'cycle' ? '給料日サイクル' : 'カレンダー月'}を反映中
+                  </span>
+                )}
+              </div>
             </div>
             {overBudgets.length > 0 && (
               <div style={{ background: dm ? '#2a1010' : '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
