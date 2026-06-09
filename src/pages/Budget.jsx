@@ -117,6 +117,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [addingEarmark, setAddingEarmark] = useState(false)
   const [earmarkNameInput, setEarmarkNameInput] = useState('')
   const [earmarkAmountInput, setEarmarkAmountInput] = useState('')
+  const [selectedPaymentAssets, setSelectedPaymentAssets] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('paymentTabAssets') || '[]') } catch { return [] }
+  })
+  const [showAssetPicker, setShowAssetPicker] = useState(false)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -268,6 +272,14 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     const key = `__earmark:${name}`
     await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
     setBudgets(p => { const n = { ...p }; delete n[key]; return n })
+  }
+
+  function togglePaymentAsset(id) {
+    const next = selectedPaymentAssets.includes(id)
+      ? selectedPaymentAssets.filter(x => x !== id)
+      : [...selectedPaymentAssets, id]
+    setSelectedPaymentAssets(next)
+    localStorage.setItem('paymentTabAssets', JSON.stringify(next))
   }
 
   // Derived data
@@ -521,9 +533,9 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
       <div style={{ padding: '12px 16px 0' }}>
         <div style={{ display: 'flex', background: surface, borderRadius: '10px', padding: '3px', border: `1px solid ${border}` }}>
           {[
-            { key: 'overview', icon: 'chart', label: '概要' },
-            { key: 'payment',  icon: 'card',  label: '支払い' },
-            { key: 'category', icon: 'tag',   label: 'カテゴリ' },
+            { key: 'overview',  icon: 'chart',    label: '概要' },
+            { key: 'category',  icon: 'tag',      label: 'カテゴリ' },
+            { key: 'payment',   icon: 'card',     label: '支払い' },
           ].map(t => (
             <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ ...tabStyle(t.key), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
               <BdIcon type={t.icon} size={13} color={activeTab === t.key ? '#fff' : muted} />
@@ -1003,27 +1015,65 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: 支払い方法 ===== */}
         {activeTab === 'payment' && (
           <>
-            {creditAssets.length > 0 && (
+            {/* 資産ピッカー */}
+            {showAssetPicker && (
+              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '700', color: ink }}>表示する資産を選択</span>
+                  <button onClick={() => setShowAssetPicker(false)}
+                    style={{ background: 'none', border: 'none', color: muted, fontSize: '18px', cursor: 'pointer', lineHeight: 1 }}>×</button>
+                </div>
+                {assets.length === 0 ? (
+                  <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '12px 0' }}>資産ページで資産を登録してください</div>
+                ) : (
+                  assets.map(a => {
+                    const checked = selectedPaymentAssets.includes(a.id)
+                    return (
+                      <button key={a.id} onClick={() => togglePaymentAsset(a.id)} style={{
+                        width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '10px',
+                        background: checked ? accent + '12' : 'transparent',
+                        border: `1px solid ${checked ? accent + '44' : border}`,
+                        borderRadius: '10px', cursor: 'pointer', marginBottom: '6px',
+                      }}>
+                        <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: `2px solid ${checked ? accent : (dm ? '#3a4050' : '#d0ccc8')}`, background: checked ? accent : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          {checked && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                        </div>
+                        <AssetIcon type={a.type} size={18} color={a.color || accent} />
+                        <span style={{ flex: 1, fontSize: '13px', color: ink, textAlign: 'left' }}>{a.name}</span>
+                        <span style={{ fontSize: '10px', color: muted }}>{a.type === 'credit' ? 'クレカ' : a.type === 'bank' ? '口座' : a.type === 'cash' ? '現金' : a.type}</span>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            )}
+
+            {/* 追加ボタン */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
+              <button onClick={() => setShowAssetPicker(v => !v)} style={{
+                padding: '6px 14px', background: accentLight, border: `1px solid ${accent}44`,
+                borderRadius: '8px', color: accent, fontSize: '12px', cursor: 'pointer', fontWeight: '600',
+                display: 'flex', alignItems: 'center', gap: '5px',
+              }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                資産を追加
+              </button>
+            </div>
+
+            {/* 選択済み資産のカード */}
+            {selectedPaymentAssets.length === 0 ? (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '40px 20px', background: surface, border: `1px solid ${border}`, borderRadius: '14px' }}>
+                「資産を追加」から管理したい資産を選んでください
+              </div>
+            ) : (
               <>
-                <div style={{ fontSize: '11px', color: muted, fontWeight: '600', marginBottom: '8px', letterSpacing: '0.5px' }}>クレジットカード</div>
-                {creditAssets.map(a => (
+                {assets.filter(a => selectedPaymentAssets.includes(a.id) && a.type === 'credit').map(a => (
                   <PaymentCard key={a.id} a={a} spent={creditSpendMap[a.id] || 0} limitKey={ccKey(a.id, useCycle)} isCredit={true} />
                 ))}
-              </>
-            )}
-            {liquidAssets.length > 0 && (
-              <>
-                <div style={{ fontSize: '11px', color: muted, fontWeight: '600', marginBottom: '8px', marginTop: creditAssets.length > 0 ? '8px' : '0', letterSpacing: '0.5px' }}>現金・口座・電子マネー</div>
-                {liquidAssets.map(a => (
+                {assets.filter(a => selectedPaymentAssets.includes(a.id) && ['cash', 'bank', 'ewallet', 'debit'].includes(a.type)).map(a => (
                   <PaymentCard key={a.id} a={a} spent={assetSpendMap[a.id] || 0} limitKey={cashKey(a.id, useCycle)} isCredit={false} />
                 ))}
               </>
-            )}
-            {creditAssets.length === 0 && liquidAssets.length === 0 && (
-              <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '32px 20px', background: surface, border: `1px solid ${border}`, borderRadius: '14px' }}>
-                資産が未登録です<br />
-                <span style={{ fontSize: '11px' }}>資産ページで口座・クレカを追加してください</span>
-              </div>
             )}
           </>
         )}
