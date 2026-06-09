@@ -311,51 +311,56 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {activeTab === 'budget' && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
             <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>カテゴリ別 今月の使用状況</div>
-            {Object.keys(budgets).length === 0 ? (
-              <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '24px' }}>
-                目標ページの「予算」タブで予算を設定してください
-              </div>
-            ) : (
-              <>
-                {Object.entries(budgets).map(([cat, limit]) => {
-                  const spent = catMap[cat] || 0
-                  const pct = Math.min(100, Math.round(spent / limit * 100))
-                  const isOver = spent > limit
-                  const catColor = getCatColor(cat)
-                  return (
-                    <div key={cat} style={{ marginBottom: '16px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          {getCatIconId(cat) && <CatIcon id={getCatIconId(cat)} size={14} color={isOver ? expColor : catColor} />}
-                          {cat}
-                        </span>
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: isOver ? expColor : ink }}>
-                          ¥{spent.toLocaleString()} / ¥{limit.toLocaleString()}
-                        </span>
-                      </div>
-                      <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${pct}%`, background: isOver ? expColor : catColor, borderRadius: '4px', transition: 'width 0.5s' }} />
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
-                        <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>
-                          {isOver ? `¥${(spent - limit).toLocaleString()} 超過` : `残 ¥${(limit - spent).toLocaleString()}`}
-                        </span>
-                        <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>{pct}%</span>
-                      </div>
-                    </div>
-                  )
-                })}
-                <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', marginTop: '8px' }}>
-                  <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>今月の予算合計 vs 実際の支出</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '13px', color: ink }}>¥{Object.values(budgets).reduce((s, v) => s + v, 0).toLocaleString()}</span>
-                    <span style={{ fontSize: '13px', color: totalExpense > Object.values(budgets).reduce((s, v) => s + v, 0) ? expColor : incColor }}>
-                      実績 ¥{totalExpense.toLocaleString()}
-                    </span>
-                  </div>
+            {(() => {
+              const catBudgets = Object.entries(budgets).filter(([k]) => !k.startsWith('__'))
+              const catBudgetTotal = catBudgets.reduce((s, [, v]) => s + v, 0)
+              if (catBudgets.length === 0) return (
+                <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '24px' }}>
+                  予算ページの「カテゴリ」タブで予算を設定してください
                 </div>
-              </>
-            )}
+              )
+              return (
+                <>
+                  {catBudgets.map(([cat, limit]) => {
+                    const spent = catMap[cat] || 0
+                    const pct = Math.min(100, Math.round(spent / limit * 100))
+                    const isOver = spent > limit
+                    const catColor = getCatColor(cat)
+                    return (
+                      <div key={cat} style={{ marginBottom: '16px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                          <span style={{ fontSize: '13px', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {getCatIconId(cat) && <CatIcon id={getCatIconId(cat)} size={14} color={isOver ? expColor : catColor} />}
+                            {cat}
+                          </span>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: isOver ? expColor : ink }}>
+                            ¥{spent.toLocaleString()} / ¥{limit.toLocaleString()}
+                          </span>
+                        </div>
+                        <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${pct}%`, background: isOver ? expColor : catColor, borderRadius: '4px', transition: 'width 0.5s' }} />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
+                          <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>
+                            {isOver ? `¥${(spent - limit).toLocaleString()} 超過` : `残 ¥${(limit - spent).toLocaleString()}`}
+                          </span>
+                          <span style={{ fontSize: '10px', color: isOver ? expColor : muted }}>{pct}%</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', marginTop: '8px' }}>
+                    <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>今月の予算合計 vs 実際の支出</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '13px', color: ink }}>¥{catBudgetTotal.toLocaleString()}</span>
+                      <span style={{ fontSize: '13px', color: totalExpense > catBudgetTotal ? expColor : incColor }}>
+                        実績 ¥{totalExpense.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
           </div>
         )}
 

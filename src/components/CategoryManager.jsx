@@ -142,7 +142,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       const { data: inserted } = await supabase.from('payment_services').insert({
         user_id: session.user.id, name: newName.trim(), kind: activeType, color: newColor, sort_order: maxOrder,
       }).select().single()
-      if (inserted && activeType === 'credit_card') saveBillingEntry(inserted.id, newBillingAssetId)
+      if (inserted) saveBillingEntry(inserted.id, newBillingAssetId)
     } else {
       const maxOrder = categories.filter(c => c.type === activeType).length + 1
       await supabase.from('categories').insert({
@@ -159,7 +159,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     if (!editName.trim()) return alert('名前を入力してください')
     if (isPaymentTab) {
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
-      if (item.kind === 'credit_card') saveBillingEntry(item.id, editBillingAssetId)
+      saveBillingEntry(item.id, editBillingAssetId)
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
       if (item.type === 'expense' && editName.trim() !== item.name) {
@@ -237,7 +237,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                   {!isPaymentTab && (
                     <IconPicker value={editIcon} onChange={setEditIcon} selectedColor={editColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
                   )}
-                  {item.kind === 'credit_card' && (
+                  {isPaymentTab && (
                     <div style={{ marginBottom: '10px' }}>
                       <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -262,7 +262,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '13px', color: ink }}>{item.name}</div>
-                    {item.kind === 'credit_card' && (() => {
+                    {isPaymentTab && (() => {
                       const billedAsset = assets.find(a => a.id === getBillingMap()[String(item.id)])
                       return billedAsset ? <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>→ {billedAsset.name}</div> : null
                     })()}
@@ -296,7 +296,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               {!isPaymentTab && (
                 <IconPicker value={newIcon} onChange={setNewIcon} selectedColor={newColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
               )}
-              {activeType === 'credit_card' && (
+              {isPaymentTab && (
                 <div style={{ marginBottom: '10px' }}>
                   <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
