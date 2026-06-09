@@ -236,6 +236,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   // Derived data
   const periodTx = transactions.filter(t => t.date && t.date >= periodStartKey && t.date <= periodEndKey)
 
+  const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
   const deferredSpent = periodTx.filter(t => t.type === 'deferred').reduce((s, t) => s + t.amount, 0)
   const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
@@ -502,6 +503,15 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               const hasCatBudget = categories.some(c => (budgets[catKey(c.name, useCycle)] || 0) > 0)
               const items = [
                 {
+                  label: 'クレカ月上限',
+                  desc: '後払い・クレカの月合計上限（使いすぎ防止）',
+                  done: budgets[deferredTotalKey] !== undefined,
+                  value: budgets[deferredTotalKey] !== undefined
+                    ? (budgets[deferredTotalKey] === 0 ? '封印中' : `¥${budgets[deferredTotalKey].toLocaleString()}`)
+                    : null,
+                  action: () => { setEditLimit(deferredTotalKey); setLimitInput(budgets[deferredTotalKey] > 0 ? String(budgets[deferredTotalKey]) : '') },
+                },
+                {
                   label: '現金・口座予算',
                   desc: '現金・銀行口座での支出の月予算',
                   done: (budgets[cashTotalKey] || 0) > 0,
@@ -580,16 +590,25 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               )
             })()}
 
-            {/* クレカ追跡カード（後払い累計・予算から除外） */}
+            {/* クレカ追跡カード（後払い累計 + 月上限） */}
             {(() => {
               const trackColor = dm ? '#f08080' : '#c04040'
+              const warnColor = '#dc2626'
+              const limit = budgets[deferredTotalKey]
+              const hasLimit = limit !== undefined
+              const isFrozen = hasLimit && limit === 0
+              const isOver = hasLimit && limit > 0 && deferredSpent > limit
+              const alerting = (isFrozen && deferredSpent > 0) || isOver
+              const pct = hasLimit && limit > 0 ? Math.min(100, Math.round(deferredSpent / limit * 100)) : 0
+              const isEditing = editLimit === deferredTotalKey
               const deferredCatMap = {}
               periodTx.filter(t => t.type === 'deferred').forEach(t => {
                 if (t.category) deferredCatMap[t.category] = (deferredCatMap[t.category] || 0) + t.amount
               })
               const cats = Object.entries(deferredCatMap).sort((a, b) => b[1] - a[1])
               return (
-                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                <div style={{ background: surface, border: `1px solid ${alerting ? '#fca5a5' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                  {/* ヘッダー */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: trackColor + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <BdIcon type="card" size={16} color={trackColor} />
@@ -598,13 +617,92 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                       <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>クレカ追跡</div>
                       <div style={{ fontSize: '10px', color: muted }}>後払い累計 · メイン予算から除外</div>
                     </div>
-                    <span style={{ fontSize: '10px', color: trackColor, background: trackColor + '18', padding: '2px 8px', borderRadius: '4px', fontWeight: '600' }}>追跡のみ</span>
+                    {isFrozen && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px',
+                        color: alerting ? warnColor : (dm ? '#4ade80' : '#16a34a'),
+                        background: alerting ? '#fee2e2' : (dm ? '#14532d' : '#dcfce7') }}>
+                        {alerting ? '封印中⚠' : '封印中 ✓'}
+                      </span>
+                    )}
+                    {isOver && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', color: warnColor, background: '#fee2e2', padding: '2px 8px', borderRadius: '4px' }}>上限オーバー</span>
+                    )}
                   </div>
-                  <div style={{ fontSize: '26px', fontWeight: '800', color: trackColor, marginBottom: cats.length > 0 ? '10px' : '0' }}>
-                    ¥{deferredSpent.toLocaleString()}
+
+                  {/* 金額 + 上限設定 */}
+                  <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '10px' }}>
+                    <div>
+                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>今期の後払い合計</div>
+                      <div style={{ fontSize: '26px', fontWeight: '800', lineHeight: 1, color: alerting ? warnColor : trackColor }}>
+                        ¥{deferredSpent.toLocaleString()}
+                      </div>
+                    </div>
+                    {isEditing ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', alignItems: 'flex-end' }}>
+                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                          <input type="number" value={limitInput} onChange={e => setLimitInput(e.target.value)}
+                            placeholder="例: 5000"
+                            style={{ width: '80px', padding: '4px 6px', border: `1px solid ${accent}`, borderRadius: '6px', fontSize: '12px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }}
+                            autoFocus />
+                          <button onClick={async () => {
+                              if (limitInput.trim() === '') { setEditLimit(null); return }
+                              await saveBudgetKey(deferredTotalKey, limitInput); setEditLimit(null)
+                            }}
+                            style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
+                          <button onClick={() => setEditLimit(null)}
+                            style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
+                        </div>
+                        <button onClick={async () => { await saveBudgetKey(deferredTotalKey, '0'); setEditLimit(null) }}
+                          style={{ padding: '4px 12px', background: '#fee2e2', color: warnColor, border: 'none', borderRadius: '6px', fontSize: '11px', cursor: 'pointer', fontWeight: '700' }}>¥0で封印する</button>
+                      </div>
+                    ) : (
+                      <div style={{ textAlign: 'right' }}>
+                        {hasLimit ? (
+                          <>
+                            <div style={{ fontSize: '10px', color: muted, marginBottom: '3px' }}>月上限</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontSize: '13px', fontWeight: '700', color: isFrozen ? (dm ? '#4ade80' : '#16a34a') : ink }}>
+                                {isFrozen ? '¥0 封印' : `¥${limit.toLocaleString()}`}
+                              </span>
+                              <button onClick={() => { setEditLimit(deferredTotalKey); setLimitInput(limit > 0 ? String(limit) : '') }}
+                                style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '6px', padding: '2px 8px', color: muted, fontSize: '11px', cursor: 'pointer' }}>変更</button>
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                            <button onClick={() => { setEditLimit(deferredTotalKey); setLimitInput('') }}
+                              style={{ padding: '4px 10px', background: accentLight, border: `1px solid ${accent}44`, borderRadius: '6px', color: accent, fontSize: '11px', cursor: 'pointer', fontWeight: '600' }}>上限を設定</button>
+                            <button onClick={async () => { await saveBudgetKey(deferredTotalKey, '0') }}
+                              style={{ padding: '3px 10px', background: '#fee2e2', border: 'none', borderRadius: '6px', color: warnColor, fontSize: '10px', cursor: 'pointer', fontWeight: '700' }}>封印する</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {cats.length > 0 ? (
-                    <div style={{ background: surface2, borderRadius: '8px', padding: '8px 10px' }}>
+
+                  {/* プログレスバー（上限設定時のみ） */}
+                  {hasLimit && !isFrozen && (
+                    <>
+                      <ProgressBar pct={pct} color={isOver ? warnColor : trackColor} bg={pbBg} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px' }}>
+                        <span style={{ color: muted }}>¥{deferredSpent.toLocaleString()} / ¥{limit.toLocaleString()} · {pct}%</span>
+                        <span style={{ color: isOver ? warnColor : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
+                          {isOver ? `+¥${(deferredSpent - limit).toLocaleString()} オーバー` : `残¥${(limit - deferredSpent).toLocaleString()}`}
+                        </span>
+                      </div>
+                    </>
+                  )}
+
+                  {/* 封印破り警告 */}
+                  {isFrozen && deferredSpent > 0 && (
+                    <div style={{ background: '#fee2e2', borderRadius: '8px', padding: '8px 10px', marginTop: '8px', fontSize: '11px', color: warnColor, fontWeight: '600' }}>
+                      封印中なのに¥{deferredSpent.toLocaleString()}の後払いがあります
+                    </div>
+                  )}
+
+                  {/* カテゴリ内訳 */}
+                  {cats.length > 0 && (
+                    <div style={{ background: surface2, borderRadius: '8px', padding: '8px 10px', marginTop: '10px' }}>
                       {cats.map(([cat, amt]) => (
                         <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', padding: '2px 0' }}>
                           <span style={{ color: muted }}>{cat}</span>
@@ -612,8 +710,9 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div style={{ fontSize: '11px', color: muted }}>後払い登録なし</div>
+                  )}
+                  {cats.length === 0 && (
+                    <div style={{ fontSize: '11px', color: muted }}>{isFrozen ? '後払い登録なし ✓' : '後払い登録なし'}</div>
                   )}
                 </div>
               )
