@@ -626,7 +626,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   {paymentServices.map(p => (
                     <button key={p.id} onClick={() => {
                       setCardName(p.name)
-                      const billingId = p.billing_asset_id || creditCards.find(c => c.name === p.name)?.billing_asset_id
+                      const billingMap = (() => { try { return JSON.parse(localStorage.getItem('psBilling') || '{}') } catch { return {} } })()
+                      const billingId = billingMap[String(p.id)] || p.billing_asset_id || creditCards.find(c => c.name === p.name)?.billing_asset_id
                       if (billingId) setDeferredBillingAssetId(billingId)
                     }} style={{
                       padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',

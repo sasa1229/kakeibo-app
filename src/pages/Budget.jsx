@@ -287,12 +287,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
-  const deferredSpent = periodTx.filter(t => t.type === 'deferred').reduce((s, t) => s + t.amount, 0)
+  const deferredSpent = periodTx.filter(t => ['deferred', 'credit'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
   const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const totalSpent = cashSpent + deferredSpent
 
   const catMap = {}
-  periodTx.filter(t => ['expense', 'deferred'].includes(t.type)).forEach(t => {
+  periodTx.filter(t => ['expense', 'deferred', 'credit'].includes(t.type)).forEach(t => {
     if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount
   })
 
@@ -343,6 +343,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const freeAmount = income > 0
     ? usableIncome - upcomingTotal
     : remaining - upcomingTotal
+  const creditLimit = budgets[deferredTotalKey]
+  const hasCreditLimit = creditLimit !== undefined && creditLimit > 0
+  const creditFree = hasCreditLimit ? Math.max(0, creditLimit - deferredSpent) : 0
+  const totalFreeAmount = freeAmount + creditFree
 
   const assetSpendMap = {}
   periodTx.filter(t => t.type === 'expense' && t.asset_id).forEach(t => {
@@ -774,7 +778,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               const pct = hasLimit && limit > 0 ? Math.min(100, Math.round(deferredSpent / limit * 100)) : 0
               const isEditing = editLimit === deferredTotalKey
               const deferredCatMap = {}
-              periodTx.filter(t => t.type === 'deferred').forEach(t => {
+              periodTx.filter(t => ['deferred', 'credit'].includes(t.type)).forEach(t => {
                 if (t.category) deferredCatMap[t.category] = (deferredCatMap[t.category] || 0) + t.amount
               })
               const cats = Object.entries(deferredCatMap).sort((a, b) => b[1] - a[1])
@@ -1030,15 +1034,55 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                       <span style={{ fontSize: '14px', fontWeight: '600', color: row.color }}>{row.val}</span>
                     </div>
                   ))}
+                  {/* 現金自由金額 */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0 4px' }}>
-                    <span style={{ fontSize: '13px', fontWeight: '700', color: ink }}>= 自由に使えるお金</span>
-                    <span style={{ fontSize: '22px', fontWeight: '800', color: freeAmount < 0 ? '#dc2626' : (dm ? '#4ade80' : '#16a34a') }}>
-                      ¥{Math.abs(freeAmount).toLocaleString()}
-                      {freeAmount < 0 && <span style={{ fontSize: '12px' }}> 不足</span>}
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: hasCreditLimit ? muted : ink }}>
+                      {hasCreditLimit ? '= 現金・口座 自由金額' : '= 自由に使えるお金'}
+                    </span>
+                    <span style={{ fontSize: hasCreditLimit ? '16px' : '22px', fontWeight: '800', color: freeAmount < 0 ? '#dc2626' : (dm ? '#4ade80' : '#16a34a') }}>
+                      {freeAmount < 0 ? '-' : ''}¥{Math.abs(freeAmount).toLocaleString()}
+                      {freeAmount < 0 && <span style={{ fontSize: '11px' }}> 不足</span>}
                     </span>
                   </div>
+
+                  {/* クレカ自由金額（上限設定時のみ） */}
+                  {hasCreditLimit && (
+                    <>
+                      <div style={{ height: '1px', background: border, margin: '6px 0' }} />
+                      {[
+                        { label: 'クレカ月上限', val: `¥${creditLimit.toLocaleString()}`, color: dm ? '#f08080' : '#c04040' },
+                        { label: 'クレカ使用済', val: `-¥${deferredSpent.toLocaleString()}`, color: dm ? '#f87171' : '#dc2626' },
+                      ].map((row, i) => (
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${border}` }}>
+                          <span style={{ fontSize: '12px', color: muted }}>{row.label}</span>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: row.color }}>{row.val}</span>
+                        </div>
+                      ))}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
+                        <span style={{ fontSize: '12px', fontWeight: '700', color: muted }}>= クレカ 自由金額</span>
+                        <span style={{ fontSize: '16px', fontWeight: '800', color: dm ? '#f08080' : '#c04040' }}>
+                          ¥{creditFree.toLocaleString()}
+                        </span>
+                      </div>
+
+                      {/* 合計 */}
+                      <div style={{ background: accentLight, borderRadius: '10px', padding: '12px 14px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: '11px', color: muted, marginBottom: '2px' }}>現金 + クレカ 合計自由金額</div>
+                          <div style={{ fontSize: '10px', color: muted }}>
+                            ¥{Math.max(0, freeAmount).toLocaleString()} + ¥{creditFree.toLocaleString()}
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '24px', fontWeight: '800', color: totalFreeAmount < 0 ? '#dc2626' : accent }}>
+                          ¥{Math.abs(totalFreeAmount).toLocaleString()}
+                          {totalFreeAmount < 0 && <span style={{ fontSize: '12px' }}> 不足</span>}
+                        </span>
+                      </div>
+                    </>
+                  )}
+
                   {upcomingRecurring.length > 0 && (
-                    <div style={{ background: surface2, borderRadius: '10px', padding: '10px 12px', marginTop: '8px' }}>
+                    <div style={{ background: surface2, borderRadius: '10px', padding: '10px 12px', marginTop: '10px' }}>
                       <div style={{ fontSize: '11px', color: muted, fontWeight: '600', marginBottom: '6px' }}>残り定期引き落とし</div>
                       {upcomingRecurring.map(s => (
                         <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px', fontSize: '12px' }}>
@@ -1052,7 +1096,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                       ))}
                     </div>
                   )}
-                  {upcomingRecurring.length === 0 && (
+                  {!hasCreditLimit && upcomingRecurring.length === 0 && (
                     <div style={{ textAlign: 'center', fontSize: '11px', color: muted, marginTop: '8px' }}>定期引き落とし予定なし ✓</div>
                   )}
                 </div>

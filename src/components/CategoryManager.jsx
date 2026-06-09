@@ -62,17 +62,30 @@ function IconPicker({ value, onChange, selectedColor, dm, border, surface, muted
   )
 }
 
+function getBillingMap() {
+  try { return JSON.parse(localStorage.getItem('psBilling') || '{}') } catch { return {} }
+}
+function saveBillingEntry(id, assetId) {
+  const map = getBillingMap()
+  if (assetId) map[String(id)] = assetId
+  else delete map[String(id)]
+  localStorage.setItem('psBilling', JSON.stringify(map))
+}
+
 export default function CategoryManager({ session, onClose, darkMode, accentColor = 'rose', initialTab }) {
   const [categories, setCategories] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
+  const [assets, setAssets] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeType, setActiveType] = useState(initialTab || 'expense')
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('#3b82f6')
+  const [newBillingAssetId, setNewBillingAssetId] = useState('')
   const [editId, setEditId] = useState(null)
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState('')
+  const [editBillingAssetId, setEditBillingAssetId] = useState('')
   const [editBudget, setEditBudget] = useState(null)
   const [newBudget, setNewBudget] = useState(null)
   const [editIcon, setEditIcon] = useState('')
@@ -91,10 +104,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
   async function fetchAll() {
     setLoading(true)
-    const [{ data: catData }, { data: psData }] = await Promise.all([
+    const [{ data: catData }, { data: psData }, { data: aData }] = await Promise.all([
       supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
+    if (aData) setAssets(aData)
     if (catData) {
       if (catData.length === 0) {
         await supabase.rpc('insert_default_categories', { uid: session.user.id })
@@ -124,9 +139,10 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     if (!newName.trim()) return alert('名前を入力してください')
     if (isPaymentTab) {
       const maxOrder = paymentServices.filter(p => p.kind === activeType).length + 1
-      await supabase.from('payment_services').insert({
+      const { data: inserted } = await supabase.from('payment_services').insert({
         user_id: session.user.id, name: newName.trim(), kind: activeType, color: newColor, sort_order: maxOrder,
-      })
+      }).select().single()
+      if (inserted && activeType === 'credit_card') saveBillingEntry(inserted.id, newBillingAssetId)
     } else {
       const maxOrder = categories.filter(c => c.type === activeType).length + 1
       await supabase.from('categories').insert({
@@ -135,7 +151,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
         icon: newIcon || null,
       })
     }
-    setNewName(''); setNewColor('#3b82f6'); setAdding(false); setNewIcon('')
+    setNewName(''); setNewColor('#3b82f6'); setNewBillingAssetId(''); setAdding(false); setNewIcon('')
     fetchAll()
   }
 
@@ -143,6 +159,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     if (!editName.trim()) return alert('名前を入力してください')
     if (isPaymentTab) {
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
+      if (item.kind === 'credit_card') saveBillingEntry(item.id, editBillingAssetId)
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
       if (item.type === 'expense' && editName.trim() !== item.name) {
@@ -220,6 +237,17 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                   {!isPaymentTab && (
                     <IconPicker value={editIcon} onChange={setEditIcon} selectedColor={editColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
                   )}
+                  {item.kind === 'credit_card' && (
+                    <div style={{ marginBottom: '10px' }}>
+                      <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        <button onClick={() => setEditBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${editBillingAssetId === '' ? ink : border}`, background: editBillingAssetId === '' ? ink : surface, color: editBillingAssetId === '' ? bg : ink }}>未設定</button>
+                        {assets.filter(a => ['bank', 'savings', 'debit', 'cash', 'ewallet'].includes(a.type)).map(a => (
+                          <button key={a.id} onClick={() => setEditBillingAssetId(a.id)} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${editBillingAssetId === a.id ? a.color : border}`, background: editBillingAssetId === a.id ? a.color : surface, color: editBillingAssetId === a.id ? '#fff' : ink }}>{a.name}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button onClick={() => handleEdit(item)} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>保存</button>
                     <button onClick={() => setEditId(null)} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
@@ -232,13 +260,19 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                       ? <CatIcon id={item.icon} size={17} color={item.color} />
                       : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: item.color }} />}
                   </div>
-                  <span style={{ flex: 1, fontSize: '13px', color: ink }}>{item.name}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '13px', color: ink }}>{item.name}</div>
+                    {item.kind === 'credit_card' && (() => {
+                      const billedAsset = assets.find(a => a.id === getBillingMap()[String(item.id)])
+                      return billedAsset ? <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>→ {billedAsset.name}</div> : null
+                    })()}
+                  </div>
                   {isPaymentTab && (
                     <span style={{ fontSize: '10px', color: item.kind === 'credit_card' ? '#c8553d' : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
                       {item.kind === 'credit_card' ? 'クレカ' : '後払い'}
                     </span>
                   )}
-                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || '') }}
+                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || ''); setEditBillingAssetId(getBillingMap()[String(item.id)] || '') }}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: muted, cursor: 'pointer', padding: '4px 8px' }}>編集</button>
                   <button onClick={() => handleDelete(item)}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '4px 8px' }}>削除</button>
@@ -261,6 +295,17 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               </div>
               {!isPaymentTab && (
                 <IconPicker value={newIcon} onChange={setNewIcon} selectedColor={newColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
+              )}
+              {activeType === 'credit_card' && (
+                <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    <button onClick={() => setNewBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === '' ? ink : border}`, background: newBillingAssetId === '' ? ink : surface, color: newBillingAssetId === '' ? bg : ink }}>未設定</button>
+                    {assets.filter(a => ['bank', 'savings', 'debit', 'cash', 'ewallet'].includes(a.type)).map(a => (
+                      <button key={a.id} onClick={() => setNewBillingAssetId(a.id)} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === a.id ? a.color : border}`, background: newBillingAssetId === a.id ? a.color : surface, color: newBillingAssetId === a.id ? '#fff' : ink }}>{a.name}</button>
+                    ))}
+                  </div>
+                </div>
               )}
               {activeType === 'expense' && (
                 <div style={{ marginBottom: '10px' }}>
