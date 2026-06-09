@@ -31,6 +31,8 @@ function BdIcon({ type, size = 15, color = 'currentColor' }) {
       return <svg {...p}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><line x1="6" y1="12" x2="6.01" y2="12" strokeWidth="3"/><line x1="18" y1="12" x2="18.01" y2="12" strokeWidth="3"/></svg>
     case 'deferred':
       return <svg {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    case 'reserve':
+      return <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
     default:
       return null
   }
@@ -111,6 +113,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
   const [showGuide, setShowGuide] = useState(false)
+  const [earmarkDone, setEarmarkDone] = useState({})
+  const [addingEarmark, setAddingEarmark] = useState(false)
+  const [earmarkNameInput, setEarmarkNameInput] = useState('')
+  const [earmarkAmountInput, setEarmarkAmountInput] = useState('')
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -145,6 +151,15 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
+
+  useEffect(() => {
+    const done = {}
+    Object.keys(budgets).filter(k => k.startsWith('__earmark:')).forEach(k => {
+      const name = k.slice(10)
+      done[name] = localStorage.getItem(`emd:${periodStartKey}:${name}`) === '1'
+    })
+    setEarmarkDone(done)
+  }, [periodStartKey, budgets])
 
   function saveHomeBudgetMode(mode) {
     setHomeBudgetMode(mode)
@@ -233,6 +248,28 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setEditingPayday(false)
   }
 
+  function toggleEarmarkDone(name) {
+    const lsKey = `emd:${periodStartKey}:${name}`
+    const next = !earmarkDone[name]
+    if (next) localStorage.setItem(lsKey, '1')
+    else localStorage.removeItem(lsKey)
+    setEarmarkDone(p => ({ ...p, [name]: next }))
+  }
+
+  async function saveEarmark(name, amount) {
+    if (!name.trim() || !amount) return
+    await saveBudgetKey(`__earmark:${name.trim()}`, amount)
+    setAddingEarmark(false)
+    setEarmarkNameInput('')
+    setEarmarkAmountInput('')
+  }
+
+  async function deleteEarmark(name) {
+    const key = `__earmark:${name}`
+    await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
+    setBudgets(p => { const n = { ...p }; delete n[key]; return n })
+  }
+
   // Derived data
   const periodTx = transactions.filter(t => t.date && t.date >= periodStartKey && t.date <= periodEndKey)
 
@@ -240,11 +277,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
   const deferredSpent = periodTx.filter(t => t.type === 'deferred').reduce((s, t) => s + t.amount, 0)
   const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
-  const totalSpent = cashSpent
+  const totalSpent = cashSpent + deferredSpent
 
-  // カテゴリ予算は現金・口座の支出のみカウント（後払いは後払い上限カードで独立管理）
   const catMap = {}
-  periodTx.filter(t => t.type === 'expense').forEach(t => {
+  periodTx.filter(t => ['expense', 'deferred'].includes(t.type)).forEach(t => {
     if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount
   })
 
@@ -285,7 +321,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     })
   })
   const upcomingTotal = upcomingRecurring.reduce((s, r) => s + r.amount, 0)
-  const freeAmount = remaining - upcomingTotal
+  const earmarks = Object.entries(budgets)
+    .filter(([k]) => k.startsWith('__earmark:'))
+    .map(([k, v]) => ({ name: k.slice(10), amount: v, done: earmarkDone[k.slice(10)] || false }))
+  const pendingEarmarksTotal = earmarks.filter(e => !e.done).reduce((s, e) => s + e.amount, 0)
+  const freeAmount = remaining - upcomingTotal - pendingEarmarksTotal
 
   const assetSpendMap = {}
   periodTx.filter(t => t.type === 'expense' && t.asset_id).forEach(t => {
@@ -590,6 +630,81 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               )
             })()}
 
+            {/* 先取り・確保リスト */}
+            {(() => {
+              const reserveColor = dm ? '#a78bfa' : '#7c3aed'
+              const totalEarmarks = earmarks.reduce((s, e) => s + e.amount, 0)
+              const doneCount = earmarks.filter(e => e.done).length
+              return (
+                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: earmarks.length > 0 || addingEarmark ? '10px' : '0' }}>
+                    <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: reserveColor + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <BdIcon type="reserve" size={14} color={reserveColor} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <span style={{ fontSize: '13px', fontWeight: '600', color: ink }}>先取り・確保</span>
+                      {earmarks.length > 0 && (
+                        <span style={{ fontSize: '10px', color: muted, marginLeft: '6px' }}>{doneCount}/{earmarks.length} 確保済</span>
+                      )}
+                    </div>
+                    {!addingEarmark && (
+                      <button onClick={() => setAddingEarmark(true)}
+                        style={{ padding: '3px 10px', background: reserveColor + '18', border: `1px solid ${reserveColor}44`, borderRadius: '6px', color: reserveColor, fontSize: '11px', cursor: 'pointer', fontWeight: '600' }}>
+                        + 追加
+                      </button>
+                    )}
+                  </div>
+
+                  {earmarks.map((e, i) => (
+                    <div key={e.name} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 0', borderTop: `1px solid ${border}` }}>
+                      <button onClick={() => toggleEarmarkDone(e.name)} style={{
+                        width: '22px', height: '22px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
+                        border: `2px solid ${e.done ? reserveColor : (dm ? '#3a4050' : '#d0ccc8')}`,
+                        background: e.done ? reserveColor : 'transparent',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        {e.done && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                      </button>
+                      <span style={{ flex: 1, fontSize: '13px', color: e.done ? muted : ink, textDecoration: e.done ? 'line-through' : 'none' }}>{e.name}</span>
+                      <span style={{ fontSize: '13px', fontWeight: '700', color: e.done ? muted : ink }}>¥{e.amount.toLocaleString()}</span>
+                      <button onClick={() => deleteEarmark(e.name)}
+                        style={{ background: 'none', border: 'none', color: muted, fontSize: '16px', cursor: 'pointer', lineHeight: 1, padding: '0 2px' }}>×</button>
+                    </div>
+                  ))}
+
+                  {addingEarmark && (
+                    <div style={{ borderTop: earmarks.length > 0 ? `1px solid ${border}` : 'none', paddingTop: earmarks.length > 0 ? '10px' : '0', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <input type="text" value={earmarkNameInput} onChange={e => setEarmarkNameInput(e.target.value)}
+                        placeholder="例: クレカ返済" autoFocus
+                        style={{ flex: 1, minWidth: '100px', padding: '6px 8px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '13px', background: inputBg, color: ink, outline: 'none' }} />
+                      <input type="number" value={earmarkAmountInput} onChange={e => setEarmarkAmountInput(e.target.value)}
+                        placeholder="金額"
+                        style={{ width: '90px', padding: '6px 8px', border: `1px solid ${border}`, borderRadius: '6px', fontSize: '13px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }} />
+                      <button onClick={() => saveEarmark(earmarkNameInput, earmarkAmountInput)}
+                        style={{ padding: '6px 12px', background: reserveColor, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>追加</button>
+                      <button onClick={() => { setAddingEarmark(false); setEarmarkNameInput(''); setEarmarkAmountInput('') }}
+                        style={{ padding: '6px 10px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
+                    </div>
+                  )}
+
+                  {earmarks.length > 0 && !addingEarmark && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${border}`, paddingTop: '8px', marginTop: '2px' }}>
+                      <span style={{ fontSize: '11px', color: muted }}>先取り合計</span>
+                      <span style={{ fontSize: '13px', fontWeight: '700', color: pendingEarmarksTotal > 0 ? reserveColor : (dm ? '#4ade80' : '#16a34a') }}>
+                        {pendingEarmarksTotal > 0 ? `未確保 ¥${pendingEarmarksTotal.toLocaleString()}` : `全額確保済 ✓`}
+                      </span>
+                    </div>
+                  )}
+
+                  {earmarks.length === 0 && !addingEarmark && (
+                    <div style={{ fontSize: '11px', color: muted, textAlign: 'center', padding: '4px 0' }}>
+                      給料日に先取りするお金を登録しておくと自動で差し引かれます
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* クレカ追跡カード（後払い累計 + 月上限） */}
             {(() => {
               const trackColor = dm ? '#f08080' : '#c04040'
@@ -847,6 +962,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                   {[
                     { label: '予算残り', val: `¥${Math.max(0, remaining).toLocaleString()}`, color: ink },
                     { label: `定期予定（${upcomingRecurring.length}件）`, val: `-¥${upcomingTotal.toLocaleString()}`, color: dm ? '#f87171' : '#dc2626' },
+                    ...(pendingEarmarksTotal > 0 ? [{ label: `先取り未確保（${earmarks.filter(e => !e.done).length}件）`, val: `-¥${pendingEarmarksTotal.toLocaleString()}`, color: dm ? '#a78bfa' : '#7c3aed' }] : []),
                   ].map((row, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: `1px solid ${border}` }}>
                       <span style={{ fontSize: '12px', color: muted }}>{row.label}</span>
@@ -915,6 +1031,30 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: カテゴリ ===== */}
         {activeTab === 'category' && (
           <>
+            {totalBudget > 0 && (
+              <div style={{ background: surface, border: `1px solid ${remaining < 0 ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>
+                  {useCycle ? `${periodLabel} の予算サマリー` : '今月の予算サマリー'}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: remaining < 0 ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>¥{totalBudget.toLocaleString()}</div>
+                  </div>
+                </div>
+                <ProgressBar pct={totalPct} color={remaining < 0 ? '#c8553d' : accent} bg={pbBg} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '11px' }}>
+                  <span style={{ color: remaining < 0 ? '#c8553d' : muted }}>
+                    {remaining < 0 ? `¥${Math.abs(remaining).toLocaleString()} オーバー` : `残り ¥${remaining.toLocaleString()}`}
+                  </span>
+                  <span style={{ color: remaining < 0 ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
+                </div>
+              </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
               <span style={{ fontSize: '11px', color: muted }}>
                 {useCycle ? '給料日サイクルの予算' : 'カレンダー月の予算'}
