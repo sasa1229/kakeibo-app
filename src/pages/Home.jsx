@@ -81,7 +81,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
-      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled').eq('id', session.user.id).single(),
+      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled, avatar_emoji').eq('id', session.user.id).single(),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
@@ -467,10 +467,27 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <HmIcn type={hideAmounts ? 'eye' : 'eye-off'} size={12} color={muted} /> {hideAmounts ? '表示' : '隠す'}
             </button>
-            <button onClick={() => navigate('/profile')}
-              style={{ background: accentLight, border: `1.5px solid ${accent}55`, borderRadius: '50%', width: '34px', height: '34px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <HmIcn type="person" size={16} color={accent} />
-            </button>
+            {(() => {
+              const av = profile.avatar_emoji
+              const isImg = av?.startsWith('data:')
+              const isEmoji = av && !isImg
+              return (
+                <button onClick={() => navigate('/profile')} style={{
+                  background: isImg ? 'transparent' : accentLight,
+                  border: `1.5px solid ${accent}55`,
+                  borderRadius: '50%', width: '34px', height: '34px',
+                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  flexShrink: 0, overflow: 'hidden', padding: 0,
+                }}>
+                  {isImg
+                    ? <img src={av} alt="avatar" style={{ width: '34px', height: '34px', objectFit: 'cover', borderRadius: '50%' }} />
+                    : isEmoji
+                      ? <span style={{ fontSize: '18px', lineHeight: 1 }}>{av}</span>
+                      : <HmIcn type="person" size={16} color={accent} />
+                  }
+                </button>
+              )
+            })()}
           </div>
         </div>
 

@@ -27,6 +27,10 @@ function BdIcon({ type, size = 15, color = 'currentColor' }) {
       return <svg {...p}><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><circle cx="17" cy="15" r="1.5" fill={color} stroke="none"/></svg>
     case 'tag':
       return <svg {...p}><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5" fill={color} stroke="none"/></svg>
+    case 'cash':
+      return <svg {...p}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><line x1="6" y1="12" x2="6.01" y2="12" strokeWidth="3"/><line x1="18" y1="12" x2="18.01" y2="12" strokeWidth="3"/></svg>
+    case 'deferred':
+      return <svg {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
     default:
       return null
   }
@@ -201,6 +205,15 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setEditLimit(null)
   }
 
+  async function saveBudgetKey(key, amount) {
+    const val = parseInt(amount) || 0
+    await supabase.from('budgets').upsert(
+      { user_id: session.user.id, category: key, amount: val },
+      { onConflict: 'user_id,category' }
+    )
+    setBudgets(p => ({ ...p, [key]: val }))
+  }
+
   async function saveCategoryBudget(cat, amount) {
     const key = catKey(cat, useCycle)
     await supabase.from('budgets').upsert(
@@ -222,6 +235,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   // Derived data
   const periodTx = transactions.filter(t => t.date && t.date >= periodStartKey && t.date <= periodEndKey)
   const expenseTx = periodTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
+
+  const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
+  const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
+  const deferredSpent = periodTx.filter(t => t.type === 'deferred').reduce((s, t) => s + t.amount, 0)
+  const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const totalSpent = expenseTx.reduce((s, t) => s + t.amount, 0)
 
   const catMap = {}
@@ -477,6 +495,62 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: 概要 ===== */}
         {activeTab === 'overview' && (
           <>
+            {/* 後払い・現金の大枠予算 */}
+            {[
+              { label: '後払い', key: deferredTotalKey, spent: deferredSpent, iconType: 'deferred', color: dm ? '#f08080' : '#c04040' },
+              { label: '現金・口座', key: cashTotalKey, spent: cashSpent, iconType: 'cash', color: accent },
+            ].map(item => {
+              const budget = budgets[item.key] || 0
+              const isOver = budget > 0 && item.spent > budget
+              const pct = budget > 0 ? Math.min(100, Math.round(item.spent / budget * 100)) : 0
+              const isEditing = editLimit === item.key
+              return (
+                <div key={item.key} style={{ background: surface, border: `1px solid ${isOver ? '#fca5a5' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: budget && !isEditing ? '10px' : '0' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: item.color + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <BdIcon type={item.iconType} size={16} color={item.color} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>{item.label}</div>
+                      <div style={{ fontSize: '10px', color: muted }}>今期: ¥{item.spent.toLocaleString()}</div>
+                    </div>
+                    {isEditing ? (
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <input type="number" value={limitInput} onChange={e => setLimitInput(e.target.value)}
+                          style={{ width: '80px', padding: '4px 6px', border: `1px solid ${accent}`, borderRadius: '6px', fontSize: '12px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }}
+                          autoFocus />
+                        <button onClick={async () => { await saveBudgetKey(item.key, limitInput); setEditLimit(null) }}
+                          style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
+                        <button onClick={() => setEditLimit(null)}
+                          style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '14px', fontWeight: '700', color: isOver ? '#dc2626' : (budget > 0 ? ink : muted) }}>
+                          {budget > 0 ? `¥${budget.toLocaleString()}` : '未設定'}
+                        </span>
+                        <button onClick={() => { setEditLimit(item.key); setLimitInput(String(budget || '')) }}
+                          style={{ background: 'none', border: `1px solid ${accent}44`, borderRadius: '6px', padding: '2px 8px', color: accent, fontSize: '11px', cursor: 'pointer', fontWeight: '600' }}>
+                          {budget > 0 ? '編集' : '設定'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {budget > 0 && !isEditing && (
+                    <>
+                      <ProgressBar pct={pct} color={isOver ? '#dc2626' : item.color} bg={pbBg} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px' }}>
+                        <span style={{ color: muted }}>¥{item.spent.toLocaleString()} / ¥{budget.toLocaleString()} · {pct}%</span>
+                        <span style={{ color: isOver ? '#dc2626' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
+                          {isOver ? `+¥${(item.spent - budget).toLocaleString()} オーバー` : `残¥${(budget - item.spent).toLocaleString()}`}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+
             {totalBudget === 0 && (
               <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '14px', marginBottom: '14px', fontSize: '12px', color: dm ? '#d4a800' : '#b8860b', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
