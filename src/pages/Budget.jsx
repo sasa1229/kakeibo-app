@@ -110,6 +110,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
+  const [showGuide, setShowGuide] = useState(false)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -495,6 +496,96 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: 概要 ===== */}
         {activeTab === 'overview' && (
           <>
+            {/* セットアップガイド */}
+            {(() => {
+              const hasCatBudget = categories.some(c => (budgets[catKey(c.name, useCycle)] || 0) > 0)
+              const items = [
+                {
+                  label: '後払い上限',
+                  desc: 'PayPayあと払いなどの月合計上限',
+                  done: (budgets[deferredTotalKey] || 0) > 0,
+                  value: (budgets[deferredTotalKey] || 0) > 0 ? `¥${(budgets[deferredTotalKey]).toLocaleString()}` : null,
+                  action: () => { setEditLimit(deferredTotalKey); setLimitInput(String(budgets[deferredTotalKey] || '')) },
+                },
+                {
+                  label: '現金・口座予算',
+                  desc: '現金・銀行口座での支出の月予算',
+                  done: (budgets[cashTotalKey] || 0) > 0,
+                  value: (budgets[cashTotalKey] || 0) > 0 ? `¥${(budgets[cashTotalKey]).toLocaleString()}` : null,
+                  action: () => { setEditLimit(cashTotalKey); setLimitInput(String(budgets[cashTotalKey] || '')) },
+                },
+                {
+                  label: 'カテゴリ別予算',
+                  desc: '食費・交通費などの項目ごとの上限',
+                  done: hasCatBudget,
+                  value: hasCatBudget ? `${categories.filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0).length}件設定済み` : null,
+                  action: () => setActiveTab('category'),
+                },
+              ]
+              const doneCount = items.filter(i => i.done).length
+              const allDone = doneCount === items.length
+              const expanded = showGuide || !allDone
+
+              return (
+                <div style={{ background: dm ? '#1a1f2e' : (allDone ? surface : '#f8f6ff'), border: `1px solid ${allDone ? border : accent + '33'}`, borderRadius: '14px', marginBottom: '14px', overflow: 'hidden' }}>
+                  {/* ヘッダー行（常時表示） */}
+                  <div
+                    onClick={() => allDone && setShowGuide(v => !v)}
+                    style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: allDone ? 'pointer' : 'default' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {allDone ? (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={dm ? '#4ade80' : '#16a34a'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      ) : (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                      )}
+                      <span style={{ fontSize: '12px', fontWeight: '700', color: allDone ? (dm ? '#4ade80' : '#16a34a') : ink }}>
+                        {allDone ? '予算の設定が完了しています' : '予算の設定をしてみよう'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {!allDone && <span style={{ fontSize: '11px', color: accent, fontWeight: '700' }}>{doneCount}/{items.length} 完了</span>}
+                      {allDone && (
+                        <span style={{ fontSize: '11px', color: muted, display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          {expanded ? '閉じる' : '見直す'}
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            {expanded ? <polyline points="18 15 12 9 6 15"/> : <polyline points="6 9 12 15 18 9"/>}
+                          </svg>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 展開コンテンツ */}
+                  {expanded && (
+                    <div style={{ borderTop: `1px solid ${border}`, padding: '4px 16px 12px' }}>
+                      {!allDone && (
+                        <div style={{ height: '4px', background: dm ? '#252a3a' : '#e8e2da', borderRadius: '2px', overflow: 'hidden', margin: '10px 0 12px' }}>
+                          <div style={{ height: '100%', width: `${doneCount / items.length * 100}%`, background: accent, borderRadius: '2px', transition: 'width 0.5s ease' }} />
+                        </div>
+                      )}
+                      {items.map((item, i) => (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 0', borderBottom: i < items.length - 1 ? `1px solid ${border}` : 'none' }}>
+                          <div style={{ width: '22px', height: '22px', borderRadius: '50%', border: `2px solid ${item.done ? accent : (dm ? '#3a4050' : '#d0ccc8')}`, background: item.done ? accent : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all 0.2s' }}>
+                            {item.done && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                          </div>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontSize: '12px', fontWeight: '600', color: ink }}>{item.label}</div>
+                            <div style={{ fontSize: '10px', color: muted, marginTop: '1px' }}>
+                              {item.done && item.value ? <span style={{ color: accent, fontWeight: '600' }}>{item.value}</span> : item.desc}
+                            </div>
+                          </div>
+                          <button onClick={item.action} style={{ padding: '5px 12px', background: item.done ? surface2 : accentLight, border: `1px solid ${item.done ? border : accent + '55'}`, borderRadius: '8px', color: item.done ? muted : accent, fontSize: '11px', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}>
+                            {item.done ? '変更' : '設定する →'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* 後払い・現金の大枠予算 */}
             {[
               { label: '後払い', key: deferredTotalKey, spent: deferredSpent, iconType: 'deferred', color: dm ? '#f08080' : '#c04040' },
