@@ -173,8 +173,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
       // 口座残高を減らす
       const assetBalance = billingAsset.balance || 0
-      const deduct = Math.min(assetBalance, totalAmount)
-      await supabase.from('assets').update({ balance: assetBalance - deduct }).eq('id', billingAsset.id)
+      await supabase.from('assets').update({ balance: assetBalance - totalAmount }).eq('id', billingAsset.id)
       const memo = `${billingAsset.name}から¥${totalAmount.toLocaleString()}引き落とし`
 
       // 支払い履歴をtransactionsに追加
@@ -692,7 +691,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
 
                       {/* ヘッダー */}
-                      <div onClick={() => setCollapseCredit(v => !v)} style={{ padding: '10px 14px', borderBottom: collapseCredit ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
+                      <div onClick={() => setCollapseCredit(v => !v)} style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, cursor: 'pointer' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: collapseCredit ? 0 : '7px' }}>
                           <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: redC, flexShrink: 0 }} />
                           <div style={{ fontSize: '13px', fontWeight: '600', color: redC }}>今月の請求</div>
@@ -715,9 +714,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         )}
                       </div>
 
-                      {/* 一括支払いボタン */}
-                      {!collapseCredit && (creditItems.length > 0 || deferredItems.length > 0) && (
-                        <div style={{ padding: '8px 14px', borderBottom: `1px solid ${border}`, display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      {/* 一括支払いボタン（折りたたみ時も常に表示） */}
+                      {(creditItems.length > 0 || deferredItems.length > 0) && (
+                        <div style={{ padding: '8px 14px', borderBottom: collapseCredit ? 'none' : `1px solid ${border}`, display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                           {creditItems.length > 0 && (
                             <button onClick={() => handleBulkPay('credit')} style={{
                               padding: '6px 13px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
@@ -725,7 +724,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                               display: 'inline-flex', alignItems: 'center', gap: '5px',
                             }}>
                               <HmIcn type="card" size={12} color="#fff" />
-                              クレカ {creditItems.length}件 ¥{creditTotal.toLocaleString()} 一括支払い
+                              クレカ ¥{creditTotal.toLocaleString()} 一括
                             </button>
                           )}
                           {deferredItems.length > 0 && (
@@ -735,7 +734,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                               display: 'inline-flex', alignItems: 'center', gap: '5px',
                             }}>
                               <HmIcn type="clock" size={12} color="#fff" />
-                              後払い {deferredItems.length}件 ¥{deferredTotal.toLocaleString()} 一括支払い
+                              後払い ¥{deferredTotal.toLocaleString()} 一括
                             </button>
                           )}
                         </div>

@@ -160,6 +160,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     if (isPaymentTab) {
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
       saveBillingEntry(item.id, editBillingAssetId)
+      if (editBillingAssetId) {
+        await supabase.from('transactions')
+          .update({ asset_id: editBillingAssetId })
+          .eq('user_id', session.user.id)
+          .eq('credit_card', item.name)
+          .neq('is_paid', true)
+      }
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
       if (item.type === 'expense' && editName.trim() !== item.name) {

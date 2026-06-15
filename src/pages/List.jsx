@@ -210,15 +210,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
       const todayStr = new Date().toISOString().slice(0, 10)
       const card = (cards || []).find(c => c.name === t.credit_card)
-      const billingAssetId = card?.billing_asset_id || t.asset_id || null
+      const billingAssetId = t.asset_id || card?.billing_asset_id || null
       const billingAsset = billingAssetId ? allAssets?.find(a => a.id === billingAssetId) : null
       if (!billingAsset) {
         setPaymentAlertModal({ memo: t.memo || t.category, date: t.date })
         return
       }
       const assetBalance = billingAsset.balance || 0
-      const deduct = Math.min(assetBalance, t.amount)
-      await supabase.from('assets').update({ balance: assetBalance - deduct }).eq('id', billingAsset.id)
+      await supabase.from('assets').update({ balance: assetBalance - t.amount }).eq('id', billingAsset.id)
       await supabase.from('transactions').insert({
         user_id: session.user.id, type: 'payment', amount: t.amount, date: todayStr,
         category: 'クレカ支払い', memo: `${billingAsset.name}から¥${t.amount.toLocaleString()}引き落とし`,
