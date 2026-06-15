@@ -1070,7 +1070,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <div>
                           <div style={{ fontSize: '11px', color: muted, marginBottom: '2px' }}>現金 + クレカ 合計自由金額</div>
                           <div style={{ fontSize: '10px', color: muted }}>
-                            ¥{Math.max(0, freeAmount).toLocaleString()} + ¥{creditFree.toLocaleString()}
+                            {freeAmount < 0 ? `-¥${Math.abs(freeAmount).toLocaleString()}` : `¥${freeAmount.toLocaleString()}`} + ¥{creditFree.toLocaleString()}
                           </div>
                         </div>
                         <span style={{ fontSize: '24px', fontWeight: '800', color: totalFreeAmount < 0 ? '#dc2626' : accent }}>

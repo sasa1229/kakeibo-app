@@ -161,6 +161,24 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           await supabase.from('assets').update({ balance: latestAsset.balance + sign * tx.amount }).eq('id', tx.asset_id)
         }
       }
+      if (tx.type === 'transfer_out') {
+        const { data: pairedTx } = await supabase.from('transactions')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .eq('type', 'transfer_in')
+          .eq('date', tx.date)
+          .eq('amount', tx.amount)
+          .eq('memo', tx.memo)
+          .limit(1)
+          .single()
+        if (pairedTx?.asset_id) {
+          const { data: toAsset } = await supabase.from('assets').select('balance').eq('id', pairedTx.asset_id).single()
+          if (toAsset) {
+            await supabase.from('assets').update({ balance: toAsset.balance - pairedTx.amount }).eq('id', pairedTx.asset_id)
+          }
+          await supabase.from('transactions').delete().eq('id', pairedTx.id)
+        }
+      }
       if (tx.type === 'payment') {
         const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', tx.asset_id).single()
         if (latestAsset) await supabase.from('assets').update({ balance: latestAsset.balance + tx.amount }).eq('id', tx.asset_id)
@@ -209,6 +227,53 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       }
       await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
     }
+    fetchData()
+  }
+
+  async function handleBulkPay(payType) {
+    const unpaid = transactions.filter(t =>
+      (payType === 'credit' ? t.is_credit : t.type === 'deferred') && !t.is_paid
+    )
+    if (unpaid.length === 0) return
+    const total = unpaid.reduce((s, t) => s + t.amount, 0)
+    const label = payType === 'credit' ? 'クレカ' : '後払い'
+    if (!confirm(`${label}の未払い ${unpaid.length}件・合計¥${total.toLocaleString()} を一括で支払済にしますか？`)) return
+
+    const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+    const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
+    const todayStr = new Date().toISOString().slice(0, 10)
+
+    const groups = {}
+    const skipped = []
+    for (const t of unpaid) {
+      const card = (cards || []).find(c => c.name === t.credit_card)
+      const billingAssetId = card?.billing_asset_id || t.asset_id || null
+      const billingAsset = billingAssetId ? (allAssets || []).find(a => a.id === billingAssetId) : null
+      if (!billingAsset) { skipped.push(t); continue }
+      if (!groups[billingAsset.id]) groups[billingAsset.id] = { asset: billingAsset, txs: [], total: 0 }
+      groups[billingAsset.id].txs.push(t)
+      groups[billingAsset.id].total += t.amount
+    }
+
+    if (skipped.length > 0 && Object.keys(groups).length === 0) {
+      setPaymentAlertModal({ memo: skipped[0].memo || skipped[0].category, date: skipped[0].date })
+      return
+    }
+
+    for (const { asset, txs, total: groupTotal } of Object.values(groups)) {
+      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', asset.id).single()
+      const currentBalance = latestAsset?.balance || 0
+      await supabase.from('assets').update({ balance: currentBalance - groupTotal }).eq('id', asset.id)
+      await supabase.from('transactions').insert({
+        user_id: session.user.id, type: 'payment', amount: groupTotal, date: todayStr,
+        category: 'クレカ支払い',
+        memo: `${asset.name}から¥${groupTotal.toLocaleString()}引き落とし（${txs.length}件）`,
+        asset_id: asset.id, payment_ref_ids: txs.map(t => t.id), is_paid: true,
+      })
+      await supabase.from('transactions').update({ is_paid: true }).in('id', txs.map(t => t.id))
+    }
+
+    if (skipped.length > 0) alert(`${skipped.length}件は引き落とし先が未設定のためスキップされました`)
     fetchData()
   }
 
@@ -621,6 +686,40 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         )}
       </div>
+
+      {/* 一括支払いバー */}
+      {(() => {
+        const unpaidCredit = transactions.filter(t => t.is_credit && !t.is_paid)
+        const unpaidDeferred = transactions.filter(t => t.type === 'deferred' && !t.is_paid)
+        if (unpaidCredit.length === 0 && unpaidDeferred.length === 0) return null
+        return (
+          <div style={{ padding: '10px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
+            <div style={{ fontSize: '11px', color: muted, marginBottom: '7px', fontWeight: '600' }}>一括支払い</div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {unpaidCredit.length > 0 && (
+                <button onClick={() => handleBulkPay('credit')} style={{
+                  padding: '8px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  background: accent, border: 'none', color: '#fff', fontWeight: '600',
+                  display: 'flex', alignItems: 'center', gap: '5px',
+                }}>
+                  <ListIcn type="card" size={12} color="#fff" />
+                  クレカ {unpaidCredit.length}件 ¥{unpaidCredit.reduce((s, t) => s + t.amount, 0).toLocaleString()}
+                </button>
+              )}
+              {unpaidDeferred.length > 0 && (
+                <button onClick={() => handleBulkPay('deferred')} style={{
+                  padding: '8px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                  background: dm ? '#c084fc' : '#9333ea', border: 'none', color: '#fff', fontWeight: '600',
+                  display: 'flex', alignItems: 'center', gap: '5px',
+                }}>
+                  <ListIcn type="repeat" size={12} color="#fff" />
+                  後払い {unpaidDeferred.length}件 ¥{unpaidDeferred.reduce((s, t) => s + t.amount, 0).toLocaleString()}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
