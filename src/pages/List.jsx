@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { CatIcon } from '../lib/catIcons'
 import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
@@ -8,7 +8,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 
-function SwipeRow({ children, onDelete }) {
+function SwipeRow({ children, onDelete, id }) {
   const rowRef = useRef(null)
   const startX = useRef(null)
   const isDragging = useRef(false)
@@ -54,7 +54,7 @@ function SwipeRow({ children, onDelete }) {
   }
 
   return (
-    <div style={{ position: 'relative', marginBottom: '6px', overflow: 'hidden', borderRadius: '12px' }}>
+    <div id={id} style={{ position: 'relative', marginBottom: '6px', overflow: 'hidden', borderRadius: '12px' }}>
       <div style={{ position: 'absolute', inset: 0, background: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px', borderRadius: '12px' }}>
         <button onClick={execDelete} style={{ background: 'none', border: 'none', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
           <ListIcn type="trash" size={18} color="#fff" />
@@ -89,6 +89,8 @@ function ListIcn({ type, size = 14, color = 'currentColor' }) {
 
 export default function List({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const highlightId = location.state?.highlightId || null
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [currentDate, setCurrentDate] = useState(() => {
     const saved = sessionStorage.getItem('listMonth')
@@ -115,6 +117,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [receiptPreview, setReceiptPreview] = useState(null)
   const [receiptFile, setReceiptFile] = useState(null)
   const [receiptDeleted, setReceiptDeleted] = useState(false)
+  const [showHighlight, setShowHighlight] = useState(!!highlightId)
+  const scrolledRef = useRef(false)
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
@@ -133,6 +137,15 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }, [])
 
   useEffect(() => { fetchData() }, [currentDate])
+
+  useEffect(() => {
+    if (!highlightId || loading || scrolledRef.current) return
+    const el = document.getElementById(`tx-${highlightId}`)
+    if (!el) return
+    scrolledRef.current = true
+    setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150)
+    setTimeout(() => setShowHighlight(false), 2200)
+  }, [loading, highlightId])
 
   async function fetchData() {
     setLoading(true)
@@ -227,53 +240,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       }
       await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
     }
-    fetchData()
-  }
-
-  async function handleBulkPay(payType) {
-    const unpaid = transactions.filter(t =>
-      (payType === 'credit' ? t.is_credit : t.type === 'deferred') && !t.is_paid
-    )
-    if (unpaid.length === 0) return
-    const total = unpaid.reduce((s, t) => s + t.amount, 0)
-    const label = payType === 'credit' ? 'クレカ' : '後払い'
-    if (!confirm(`${label}の未払い ${unpaid.length}件・合計¥${total.toLocaleString()} を一括で支払済にしますか？`)) return
-
-    const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
-    const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
-    const todayStr = new Date().toISOString().slice(0, 10)
-
-    const groups = {}
-    const skipped = []
-    for (const t of unpaid) {
-      const card = (cards || []).find(c => c.name === t.credit_card)
-      const billingAssetId = card?.billing_asset_id || t.asset_id || null
-      const billingAsset = billingAssetId ? (allAssets || []).find(a => a.id === billingAssetId) : null
-      if (!billingAsset) { skipped.push(t); continue }
-      if (!groups[billingAsset.id]) groups[billingAsset.id] = { asset: billingAsset, txs: [], total: 0 }
-      groups[billingAsset.id].txs.push(t)
-      groups[billingAsset.id].total += t.amount
-    }
-
-    if (skipped.length > 0 && Object.keys(groups).length === 0) {
-      setPaymentAlertModal({ memo: skipped[0].memo || skipped[0].category, date: skipped[0].date })
-      return
-    }
-
-    for (const { asset, txs, total: groupTotal } of Object.values(groups)) {
-      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', asset.id).single()
-      const currentBalance = latestAsset?.balance || 0
-      await supabase.from('assets').update({ balance: currentBalance - groupTotal }).eq('id', asset.id)
-      await supabase.from('transactions').insert({
-        user_id: session.user.id, type: 'payment', amount: groupTotal, date: todayStr,
-        category: 'クレカ支払い',
-        memo: `${asset.name}から¥${groupTotal.toLocaleString()}引き落とし（${txs.length}件）`,
-        asset_id: asset.id, payment_ref_ids: txs.map(t => t.id), is_paid: true,
-      })
-      await supabase.from('transactions').update({ is_paid: true }).in('id', txs.map(t => t.id))
-    }
-
-    if (skipped.length > 0) alert(`${skipped.length}件は引き落とし先が未設定のためスキップされました`)
     fetchData()
   }
 
@@ -687,40 +653,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         )}
       </div>
 
-      {/* 一括支払いバー */}
-      {(() => {
-        const unpaidCredit = transactions.filter(t => t.is_credit && !t.is_paid)
-        const unpaidDeferred = transactions.filter(t => t.type === 'deferred' && !t.is_paid)
-        if (unpaidCredit.length === 0 && unpaidDeferred.length === 0) return null
-        return (
-          <div style={{ padding: '10px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
-            <div style={{ fontSize: '11px', color: muted, marginBottom: '7px', fontWeight: '600' }}>一括支払い</div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {unpaidCredit.length > 0 && (
-                <button onClick={() => handleBulkPay('credit')} style={{
-                  padding: '8px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  background: accent, border: 'none', color: '#fff', fontWeight: '600',
-                  display: 'flex', alignItems: 'center', gap: '5px',
-                }}>
-                  <ListIcn type="card" size={12} color="#fff" />
-                  クレカ {unpaidCredit.length}件 ¥{unpaidCredit.reduce((s, t) => s + t.amount, 0).toLocaleString()}
-                </button>
-              )}
-              {unpaidDeferred.length > 0 && (
-                <button onClick={() => handleBulkPay('deferred')} style={{
-                  padding: '8px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  background: dm ? '#c084fc' : '#9333ea', border: 'none', color: '#fff', fontWeight: '600',
-                  display: 'flex', alignItems: 'center', gap: '5px',
-                }}>
-                  <ListIcn type="repeat" size={12} color="#fff" />
-                  後払い {unpaidDeferred.length}件 ¥{unpaidDeferred.reduce((s, t) => s + t.amount, 0).toLocaleString()}
-                </button>
-              )}
-            </div>
-          </div>
-        )
-      })()}
-
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
         {loading ? (
@@ -760,9 +692,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const hasReceipt = !!t.receipt_url
               const barColor = isIncome || isPaymentTx ? (dm ? '#4ade80' : '#16a34a') : t.type === 'saving' ? accent : isTransferTx ? muted : (dm ? '#f87171' : '#dc2626')
               return (
-                <SwipeRow key={t.id} onDelete={() => handleDelete(t.id)}>
+                <SwipeRow key={t.id} id={`tx-${t.id}`} onDelete={() => handleDelete(t.id)}>
                 <div style={{
-                  background: surface, border: `1px solid ${border}`, borderLeft: `3px solid ${barColor}`, borderRadius: '12px',
+                  background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
+                  transition: 'background 0.8s ease',
+                  border: `1px solid ${(showHighlight && t.id === highlightId) ? (dm ? '#3b6fd4' : '#93c5fd') : border}`,
+                  borderLeft: `3px solid ${barColor}`, borderRadius: '12px',
                   padding: '11px 14px',
                   display: 'flex', alignItems: 'center', gap: '10px',
                   opacity: t.is_paid ? 0.55 : 1,

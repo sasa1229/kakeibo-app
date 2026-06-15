@@ -155,11 +155,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     for (const t of txList) {
       const totalAmount = t.amount
 
-      // 引き落とし先を決定：
-      // 1. credit_cardsのbilling_asset_id
-      // 2. 取引のasset_id（編集画面で直接設定した場合）
+      // 引き落とし先を決定：取引に直接設定されたasset_idを優先
       const card = (cards || []).find(c => c.name === t.credit_card)
-      const billingAssetId = card?.billing_asset_id || t.asset_id || null
+      const billingAssetId = t.asset_id || card?.billing_asset_id || null
 
       // 毎回DBから最新残高を取得（複数件処理時の残高ズレを防ぐ）
       const { data: freshAsset } = billingAssetId
@@ -195,6 +193,78 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       // 元取引を支払い済みに更新
       await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
     }
+  }
+
+  async function handleUndoPayment(t) {
+    if (!confirm('支払い済みを取り消しますか？')) return
+    const { data: payTxs } = await supabase.from('transactions')
+      .select('*').eq('user_id', session.user.id).eq('type', 'payment')
+      .contains('payment_ref_ids', [t.id])
+    for (const payTx of (payTxs || [])) {
+      if (!payTx.asset_id) continue
+      const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
+      if ((payTx.payment_ref_ids || []).length <= 1) {
+        if (asset) await supabase.from('assets').update({ balance: asset.balance + payTx.amount }).eq('id', payTx.asset_id)
+        await supabase.from('transactions').delete().eq('id', payTx.id)
+      } else {
+        if (asset) await supabase.from('assets').update({ balance: asset.balance + t.amount }).eq('id', payTx.asset_id)
+        const newRefs = payTx.payment_ref_ids.filter(id => id !== t.id)
+        await supabase.from('transactions').update({
+          payment_ref_ids: newRefs,
+          amount: payTx.amount - t.amount,
+          memo: payTx.memo.replace(/（\d+件）/, `（${newRefs.length}件）`),
+        }).eq('id', payTx.id)
+      }
+    }
+    await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
+    fetchData()
+  }
+
+  async function handleBulkPay(payType) {
+    const unpaid = nextMonthCredits.filter(t =>
+      (payType === 'credit' ? t.type !== 'deferred' : t.type === 'deferred') && !t.is_paid
+    )
+    if (unpaid.length === 0) return
+    const total = unpaid.reduce((s, t) => s + t.amount, 0)
+    const label = payType === 'credit' ? 'クレカ' : '後払い'
+    if (!confirm(`${label}の未払い ${unpaid.length}件・合計¥${total.toLocaleString()} を一括で支払済にしますか？`)) return
+
+    const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
+    const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
+    const todayStr = format(new Date(), 'yyyy-MM-dd')
+
+    const groups = {}
+    const skipped = []
+    for (const t of unpaid) {
+      const card = (cards || []).find(c => c.name === t.credit_card)
+      const billingAssetId = t.asset_id || card?.billing_asset_id || null
+      const billingAsset = billingAssetId ? (allAssets || []).find(a => a.id === billingAssetId) : null
+      if (!billingAsset) { skipped.push(t); continue }
+      if (!groups[billingAsset.id]) groups[billingAsset.id] = { asset: billingAsset, txs: [], total: 0 }
+      groups[billingAsset.id].txs.push(t)
+      groups[billingAsset.id].total += t.amount
+    }
+
+    if (skipped.length > 0 && Object.keys(groups).length === 0) {
+      setPaymentAlertModal({ memo: skipped[0].memo || skipped[0].category, date: skipped[0].date })
+      return
+    }
+
+    for (const { asset, txs, total: groupTotal } of Object.values(groups)) {
+      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', asset.id).single()
+      const currentBalance = latestAsset?.balance || 0
+      await supabase.from('assets').update({ balance: currentBalance - groupTotal }).eq('id', asset.id)
+      await supabase.from('transactions').insert({
+        user_id: session.user.id, type: 'payment', amount: groupTotal, date: todayStr,
+        category: 'クレカ支払い',
+        memo: `${asset.name}から¥${groupTotal.toLocaleString()}引き落とし（${txs.length}件）`,
+        asset_id: asset.id, payment_ref_ids: txs.map(t => t.id), is_paid: true,
+      })
+      await supabase.from('transactions').update({ is_paid: true }).in('id', txs.map(t => t.id))
+    }
+
+    if (skipped.length > 0) alert(`${skipped.length}件は引き落とし先が未設定のためスキップされました`)
+    fetchData()
   }
 
   function getCatColor(name) {
@@ -606,8 +676,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               ) : null
 
               if (wid === 'credit') {
+                if (nextMonthCredits.length === 0) return null
                 const unpaidCredits = nextMonthCredits.filter(t => !t.is_paid)
-                if (unpaidCredits.length === 0) return null
                 const creditItems = unpaidCredits.filter(t => t.type !== 'deferred')
                 const deferredItems = unpaidCredits.filter(t => t.type === 'deferred')
                 const creditTotal = creditItems.reduce((s, t) => s + t.amount, 0)
@@ -645,30 +715,67 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         )}
                       </div>
 
-                      {/* 明細行 */}
-                      {!collapseCredit && unpaidCredits.map(t => {
+                      {/* 一括支払いボタン */}
+                      {!collapseCredit && (creditItems.length > 0 || deferredItems.length > 0) && (
+                        <div style={{ padding: '8px 14px', borderBottom: `1px solid ${border}`, display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {creditItems.length > 0 && (
+                            <button onClick={() => handleBulkPay('credit')} style={{
+                              padding: '6px 13px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                              background: redC, border: 'none', color: '#fff', fontWeight: '600',
+                              display: 'inline-flex', alignItems: 'center', gap: '5px',
+                            }}>
+                              <HmIcn type="card" size={12} color="#fff" />
+                              クレカ {creditItems.length}件 ¥{creditTotal.toLocaleString()} 一括支払い
+                            </button>
+                          )}
+                          {deferredItems.length > 0 && (
+                            <button onClick={() => handleBulkPay('deferred')} style={{
+                              padding: '6px 13px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                              background: yelC, border: 'none', color: '#fff', fontWeight: '600',
+                              display: 'inline-flex', alignItems: 'center', gap: '5px',
+                            }}>
+                              <HmIcn type="clock" size={12} color="#fff" />
+                              後払い {deferredItems.length}件 ¥{deferredTotal.toLocaleString()} 一括支払い
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* 明細行（未払い＋支払済） */}
+                      {!collapseCredit && nextMonthCredits.map(t => {
                         const isDeferred = t.type === 'deferred'
+                        const isPaid = t.is_paid
                         const badgeC = isDeferred ? yelC : redC
                         const badgeBg = isDeferred ? yelBg : redBg
                         return (
-                          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
+                          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isPaid ? 0.5 : 1 }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: '10px', background: badgeBg, color: badgeC, padding: '2px 8px', borderRadius: '10px', fontWeight: '700', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                   <HmIcn type={isDeferred ? 'clock' : 'card'} size={10} color={badgeC} />
                                   {isDeferred ? '後払い' : 'クレカ'}
                                 </span>
+                                {isPaid && (
+                                  <span style={{ fontSize: '10px', background: dm ? 'rgba(74,222,128,0.15)' : '#f0fdf4', color: dm ? '#4ade80' : '#16a34a', padding: '2px 7px', borderRadius: '10px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                    <HmIcn type="check" size={10} color={dm ? '#4ade80' : '#16a34a'} /> 支払済
+                                  </span>
+                                )}
                                 {t.credit_card && (
                                   <span style={{ fontSize: '11px', color: muted, fontWeight: '500' }}>{t.credit_card}</span>
                                 )}
                               </div>
-                              <div style={{ fontSize: '13px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
+                              <div style={{ fontSize: '13px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isPaid ? 'line-through' : 'none' }}>{t.memo || t.category}</div>
                               <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{t.category} · {t.date}</div>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px', flexShrink: 0 }}>
-                              <span style={{ fontSize: '13px', fontWeight: '700', color: redC }}>-¥{t.amount.toLocaleString()}</span>
-                              <button onClick={async () => { await processPayment([t]); fetchData() }}
-                                style={{ padding: '4px 10px', borderRadius: '6px', cursor: 'pointer', border: 'none', fontSize: '11px', fontWeight: '600', background: redC, color: '#fff' }}>支払った</button>
+                              <span style={{ fontSize: '13px', fontWeight: '700', color: isPaid ? muted : redC }}>-¥{t.amount.toLocaleString()}</span>
+                              {isPaid ? (
+                                <button onClick={() => handleUndoPayment(t)}
+                                  style={{ padding: '4px 10px', borderRadius: '6px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '11px', fontWeight: '600', background: 'none', color: muted }}>戻す</button>
+                              ) : (
+                                <button onClick={async () => { await processPayment([t]); fetchData() }}
+                                  style={{ padding: '4px 10px', borderRadius: '6px', cursor: 'pointer', border: 'none', fontSize: '11px', fontWeight: '600', background: redC, color: '#fff' }}>支払った</button>
+                              )}
                             </div>
                           </div>
                         )

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, lazy, Suspense } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
@@ -86,85 +86,6 @@ function SideNav({ darkMode, accentColor }) {
 }
 
 // BottomNavのnavItemsからスワイプ順を自動生成（タブ順を変えたらnavItemsだけ編集でOK）
-const SWIPE_PAGE_ORDER = bottomNavItems.map(item => item.path)
-
-function SwipeWrapper({ children }) {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const ref = useRef(null)
-  const touch = useRef({ x: null, y: null, horiz: null, dx: 0 })
-
-  const isEnabled = () => (localStorage.getItem('navStyle') || 'bottom') === 'bottom'
-
-  const getTargetIdx = (dx) => {
-    const i = SWIPE_PAGE_ORDER.indexOf(location.pathname)
-    if (i < 0) return -1
-    if (dx < 0) return i < SWIPE_PAGE_ORDER.length - 1 ? i + 1 : -1
-    return i > 0 ? i - 1 : -1
-  }
-
-  function onTouchStart(e) {
-    if (!isEnabled()) return
-    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horiz: null, dx: 0 }
-    if (ref.current) ref.current.style.transition = 'none'
-  }
-
-  function onTouchMove(e) {
-    const s = touch.current
-    if (!isEnabled() || s.x === null) return
-    const dx = e.touches[0].clientX - s.x
-    const dy = e.touches[0].clientY - s.y
-    if (s.horiz === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-      s.horiz = Math.abs(dx) > Math.abs(dy)
-    }
-    if (!s.horiz) return
-    if (getTargetIdx(dx) < 0) return
-    s.dx = dx
-    if (ref.current) ref.current.style.transform = `translateX(${dx}px)`
-  }
-
-  function onTouchEnd() {
-    const s = touch.current
-    if (!isEnabled() || s.x === null) return
-    const { dx } = s
-    touch.current = { x: null, y: null, horiz: null, dx: 0 }
-
-    const nextI = getTargetIdx(dx)
-    if (nextI >= 0 && Math.abs(dx) > 70) {
-      // ページをスライドアウトしてからナビゲート
-      if (ref.current) {
-        ref.current.style.transition = 'transform 0.15s ease-in'
-        ref.current.style.transform = `translateX(${dx < 0 ? -window.innerWidth : window.innerWidth}px)`
-      }
-      document.documentElement.dataset.pageDir = dx < 0 ? 'fwd' : 'back'
-      setTimeout(() => {
-        if (ref.current) {
-          ref.current.style.transition = 'none'
-          ref.current.style.transform = ''
-        }
-        navigate(SWIPE_PAGE_ORDER[nextI])
-        setTimeout(() => { delete document.documentElement.dataset.pageDir }, 350)
-      }, 150)
-    } else {
-      // スナップバック
-      if (ref.current) {
-        ref.current.style.transition = 'transform 0.25s cubic-bezier(0.25, 1, 0.5, 1)'
-        ref.current.style.transform = ''
-        setTimeout(() => { if (ref.current) ref.current.style.transition = '' }, 260)
-      }
-    }
-  }
-
-  return (
-    <div ref={ref}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      style={{ touchAction: 'pan-y', willChange: 'transform', overflowX: 'hidden' }}>
-      {children}
-    </div>
-  )
-}
 
 function AddWithMonth(props) {
   const location = useLocation()
@@ -380,8 +301,7 @@ export default function App() {
       </div>
 
       {/* メインコンテンツ */}
-      <SwipeWrapper>
-        <div className="main-content">
+      <div className="main-content">
           <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
             <Routes>
               <Route path="/" element={<Navigate to="/add" replace />} />
@@ -400,7 +320,6 @@ export default function App() {
             </Routes>
           </Suspense>
         </div>
-      </SwipeWrapper>
 
       {/* 未読メッセージ通知（PC/スマホ両対応） */}
       <MessageNotification

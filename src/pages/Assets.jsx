@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
@@ -54,6 +55,7 @@ const COLORS = ['#2d6a4f', '#3b82f6', '#f97316', '#8b5cf6', '#ef4444', '#eab308'
 const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
 export default function Assets({ session, darkMode, accentColor = 'rose' }) {
+  const navigate = useNavigate()
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
   const [creditCards, setCreditCards] = useState([])
@@ -546,7 +548,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               ) : recentTx.slice(0, 5).map(t => {
                 const a = assets.find(x => x.id === t.asset_id)
                 return (
-                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: `1px solid ${border}`, gap: '8px' }}>
+                  <div key={t.id} onClick={() => { const m = t.date?.slice(0, 7); if (m) sessionStorage.setItem('listMonth', m); navigate('/list', { state: { highlightId: t.id } }) }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: `1px solid ${border}`, gap: '8px', cursor: 'pointer' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
                       <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', marginTop: '2px' }}>
@@ -579,7 +581,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             ) : recentTx.slice(0, 5).map(t => {
               const a = assets.find(x => x.id === t.asset_id)
               return (
-                <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}`, gap: '8px' }}>
+                <div key={t.id} onClick={() => { const m = t.date?.slice(0, 7); if (m) sessionStorage.setItem('listMonth', m); navigate('/list', { state: { highlightId: t.id } }) }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}`, gap: '8px', cursor: 'pointer' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
                     <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
