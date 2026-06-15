@@ -42,12 +42,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [pendingRecurring, setPendingRecurring] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [hideAmounts, setHideAmounts] = useState(false)
-  const [collapseCredit, setCollapseCredit] = useState(false)
-  const [collapseRecurring, setCollapseRecurring] = useState(false)
+  const [collapseCredit, setCollapseCredit] = useState(() => localStorage.getItem('homeCollapseCredit') === 'true')
+  const [collapseRecurring, setCollapseRecurring] = useState(() => localStorage.getItem('homeCollapseRecurring') === 'true')
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
-  const DEFAULT_WIDGET_ORDER = ['credit', 'recurring', 'next_credit', 'categories', 'cta']
+  const DEFAULT_WIDGET_ORDER = ['credit', 'recurring', 'next_credit', 'categories']
   const [widgetOrder, setWidgetOrder] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('homeWidgetOrder') || 'null')
@@ -69,6 +69,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
+
+  useEffect(() => { localStorage.setItem('homeCollapseCredit', collapseCredit) }, [collapseCredit])
+  useEffect(() => { localStorage.setItem('homeCollapseRecurring', collapseRecurring) }, [collapseRecurring])
 
   useEffect(() => {
     const handler = () => setHomeBudgetMode(localStorage.getItem('homeBudgetMode') || 'calendar')
@@ -641,6 +644,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             .home-header-body { flex-direction: row !important; gap: 32px; align-items: center; }
             .home-hdr-left { flex: 1; }
             .home-hdr-right { flex: 1; }
+            .recurring-left { display: none !important; }
+          }
+          @media (max-width: 767px) {
+            .recurring-right { display: none !important; }
           }
         `}</style>
 
@@ -788,7 +795,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               if (wid === 'recurring') {
                 if (recurringSchedules.length === 0) return null
                 return (
-                  <div key="recurring" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
+                  <div key="recurring" className="recurring-left" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
                     <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
                       <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
                         <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
@@ -970,22 +977,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 )
               }
 
-              if (wid === 'cta') {
-                return (
-                  <div key="cta" style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-                    <button onClick={() => navigate('/add')} style={{ flex: 1, padding: '13px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
-                      ＋ 詳細入力
-                    </button>
-                    {reorderBtns}
-                  </div>
-                )
-              }
-
               return null
             })}
           </div>
 
-          {/* 右カラム（最近の取引） */}
+          {/* 右カラム（最近の取引＋定期支払い） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
               <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1043,6 +1039,55 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 </>
               )}
             </div>
+
+            {/* 定期支払い（PCのみ最近の取引の下に表示） */}
+            {recurringSchedules.length > 0 && (
+              <div className="recurring-right" style={{ background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
+                <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
+                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: accent }}>定期支払い</div>
+                  <span style={{ fontSize: '13px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>-¥{recurringSchedules.filter(s => {
+                    const vd = currentDate; const cd = new Date(s.created_at)
+                    const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
+                    const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
+                    if (vmk === cmk) return true
+                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
+                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
+                    return s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
+                  }).reduce((s, r) => s + r.amount, 0).toLocaleString()}/月</span>
+                  <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
+                </div>
+                {!collapseRecurring && recurringSchedules.map(s => {
+                  const asset = assets.find(a => a.id === s.asset_id)
+                  const vd = currentDate; const cd = new Date(s.created_at)
+                  const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
+                  const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
+                  let isDue
+                  if (vmk === cmk) { isDue = true }
+                  else {
+                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
+                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
+                    isDue = s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
+                  }
+                  return (
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>
+                          {s.name}
+                          {!isDue && <span style={{ fontSize: '11px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
+                        </div>
+                        <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
+                          {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} · {s.category}
+                          {asset && <span style={{ color: asset.color, marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
+                          {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={11} color={dm ? '#f08080' : '#c04040'} />{s.credit_card}</span>}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '13px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
         </div>
