@@ -230,11 +230,20 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         .contains('payment_ref_ids', [t.id])
       if (payTxs && payTxs.length > 0) {
         for (const payTx of payTxs) {
-          if (payTx.asset_id) {
-            const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
+          if (!payTx.asset_id) continue
+          const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
+          if ((payTx.payment_ref_ids || []).length <= 1) {
             if (asset) await supabase.from('assets').update({ balance: asset.balance + payTx.amount }).eq('id', payTx.asset_id)
+            await supabase.from('transactions').delete().eq('id', payTx.id)
+          } else {
+            if (asset) await supabase.from('assets').update({ balance: asset.balance + t.amount }).eq('id', payTx.asset_id)
+            const newRefs = payTx.payment_ref_ids.filter(id => id !== t.id)
+            await supabase.from('transactions').update({
+              payment_ref_ids: newRefs,
+              amount: payTx.amount - t.amount,
+              memo: payTx.memo.replace(/（\d+件）/, `（${newRefs.length}件）`),
+            }).eq('id', payTx.id)
           }
-          await supabase.from('transactions').delete().eq('id', payTx.id)
         }
       }
       await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)

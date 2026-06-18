@@ -245,14 +245,13 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const { error } = await supabase.from('transactions').insert(payload)
     if (error) { alert('エラーが発生しました'); setLoading(false); return }
     // 後払いタブでは残高を即時更新しない（クレカ支払い時に引き落とされる）
-    if (tab === 'normal' && selectedAssetId) {
+    if (tab === 'normal' && selectedAssetId && payload.type !== 'saving') {
       const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', selectedAssetId).single()
       if (latestAsset) {
         const amt = parseInt(amount)
         let newBalance = latestAsset.balance
         if (payload.type === 'income') newBalance += amt
         else if (payload.type === 'expense') newBalance -= amt
-        else if (payload.type === 'saving') newBalance -= amt
         await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
       }
     }
