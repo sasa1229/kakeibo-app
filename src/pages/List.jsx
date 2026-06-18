@@ -167,7 +167,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const tx = transactions.find(t => t.id === id)
     if (tx && tx.asset_id) {
       const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
-      if (!isPaymentType(tx.type)) {
+      if (!isPaymentType(tx.type) && tx.type !== 'saving') {
         const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', tx.asset_id).single()
         if (latestAsset) {
           const sign = tx.type === 'income' ? -1 : 1
@@ -321,7 +321,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const oldAssetId = editTx.asset_id
     const newAssetId = editForm.asset_id || null
     const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
-    if (!isPaymentType(editTx.type) && !isPaymentType(editForm.type)) {
+    const isSavingType = (type) => type === 'saving'
+    if (!isPaymentType(editTx.type) && !isPaymentType(editForm.type) && !isSavingType(editTx.type) && !isSavingType(editForm.type)) {
       const oldSign = editTx.type === 'income' ? 1 : -1
       const newSign = editForm.type === 'income' ? 1 : -1
       if (oldAssetId && oldAssetId !== newAssetId) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
 import { CatIcon } from '../lib/catIcons'
@@ -174,6 +175,7 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
 }
 
 export default function Goals({ session, darkMode, accentColor = 'rose' }) {
+  const location = useLocation()
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
   const ink2 = dm ? '#c8d0e0' : '#4a4540'
@@ -203,7 +205,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     setTimeout(() => setShowConfetti(false), 4000)
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { fetchAll() }, [location.key])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
