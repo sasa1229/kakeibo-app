@@ -170,8 +170,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
       if (item.type === 'expense' && editName.trim() !== item.name) {
-        await supabase.from('budgets').update({ category: editName.trim() })
-          .eq('user_id', session.user.id).eq('category', item.name)
+        await Promise.all([
+          supabase.from('budgets').update({ category: editName.trim() })
+            .eq('user_id', session.user.id).eq('category', item.name),
+          supabase.from('budgets').update({ category: `__cyc:${editName.trim()}` })
+            .eq('user_id', session.user.id).eq('category', `__cyc:${item.name}`),
+        ])
       }
     }
     setEditId(null)

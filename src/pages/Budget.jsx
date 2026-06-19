@@ -274,6 +274,17 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setBudgets(p => { const n = { ...p }; delete n[key]; return n })
   }
 
+  async function recoverOrphanedBudget(orphanKey, targetCatName) {
+    const amount = budgets[orphanKey]
+    const targetKey = orphanKey.startsWith('__cyc:') ? `__cyc:${targetCatName}` : targetCatName
+    await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', orphanKey)
+    await supabase.from('budgets').upsert(
+      { user_id: session.user.id, category: targetKey, amount },
+      { onConflict: 'user_id,category' }
+    )
+    setBudgets(p => { const n = { ...p }; delete n[orphanKey]; n[targetKey] = amount; return n })
+  }
+
   function togglePaymentAsset(id) {
     const next = selectedPaymentAssets.includes(id)
       ? selectedPaymentAssets.filter(x => x !== id)
@@ -301,6 +312,19 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const overBudgets = categories
     .filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0 && (catMap[c.name] || 0) > budgets[catKey(c.name, useCycle)])
     .map(c => ({ cat: c.name, limit: budgets[catKey(c.name, useCycle)], spent: catMap[c.name], over: catMap[c.name] - budgets[catKey(c.name, useCycle)] }))
+
+  const validBudgetKeys = new Set([
+    '__income', '__cyc_income', '__deferredtotal', '__cyc_deferredtotal', '__cashtotal', '__cyc_cashtotal',
+    ...categories.map(c => c.name),
+    ...categories.map(c => `__cyc:${c.name}`),
+    ...assets.map(a => ccKey(a.id, false)),
+    ...assets.map(a => ccKey(a.id, true)),
+    ...assets.map(a => cashKey(a.id, false)),
+    ...assets.map(a => cashKey(a.id, true)),
+  ])
+  const orphanedBudgets = Object.entries(budgets).filter(([k, v]) =>
+    !validBudgetKeys.has(k) && !k.startsWith('__earmark:') && v > 0
+  ).map(([k, v]) => ({ key: k, amount: v }))
 
   const remaining = totalBudget - totalSpent
   const dailyRemaining = Math.round(remaining / daysLeft)
@@ -1226,6 +1250,46 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                     <span style={{ color: '#c8553d', fontWeight: '700' }}>+¥{over.toLocaleString()}</span>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {orphanedBudgets.length > 0 && (
+              <div style={{ background: dm ? '#2a1a00' : '#fffbf0', border: '1px solid #f0c040', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: dm ? '#f0c040' : '#b8860b', marginBottom: '4px' }}>
+                  ⚠️ カテゴリ名変更で引き継がれなかった予算があります
+                </div>
+                <div style={{ fontSize: '11px', color: muted, marginBottom: '10px' }}>
+                  以下の予算を引き継ぎたいカテゴリのボタンを押してください
+                </div>
+                {orphanedBudgets.map(({ key, amount }) => {
+                  const isCyc = key.startsWith('__cyc:')
+                  const oldName = isCyc ? key.slice(6) : key
+                  return (
+                    <div key={key} style={{ borderTop: `1px solid ${border}`, paddingTop: '10px', marginTop: '8px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '2px' }}>
+                        「{oldName}」{isCyc ? '（給料日サイクル）' : '（カレンダー月）'} ¥{amount.toLocaleString()}
+                      </div>
+                      <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>→ 引き継ぎ先を選択：</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {categories.map(c => (
+                          <button key={c.name} onClick={() => recoverOrphanedBudget(key, c.name)}
+                            style={{ padding: '5px 12px', borderRadius: '14px', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+                              border: `1.5px solid ${c.color || accent}`, background: surface, color: c.color || accent }}>
+                            {c.name}
+                          </button>
+                        ))}
+                        <button onClick={async () => {
+                            await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
+                            setBudgets(p => { const n = { ...p }; delete n[key]; return n })
+                          }}
+                          style={{ padding: '5px 12px', borderRadius: '14px', fontSize: '12px', cursor: 'pointer',
+                            border: `1px solid ${border}`, background: surface, color: muted }}>
+                          削除
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
 
