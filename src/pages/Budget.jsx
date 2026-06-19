@@ -109,6 +109,9 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [limitInput, setLimitInput] = useState('')
   const [editBudget, setEditBudget] = useState(null)
   const [budgetInput, setBudgetInput] = useState('')
+  const [editSpent, setEditSpent] = useState(null)
+  const [spentInput, setSpentInput] = useState('')
+  const [manualSpents, setManualSpents] = useState({})
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
@@ -164,6 +167,15 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     })
     setEarmarkDone(done)
   }, [periodStartKey, budgets])
+
+  useEffect(() => {
+    const map = {}
+    categories.forEach(c => {
+      const raw = localStorage.getItem(`mspent:${periodStartKey}:${c.name}`)
+      if (raw !== null) map[c.name] = parseInt(raw) || 0
+    })
+    setManualSpents(map)
+  }, [periodStartKey, categories])
 
   function saveHomeBudgetMode(mode) {
     setHomeBudgetMode(mode)
@@ -274,15 +286,17 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setBudgets(p => { const n = { ...p }; delete n[key]; return n })
   }
 
-  async function recoverOrphanedBudget(orphanKey, targetCatName) {
-    const amount = budgets[orphanKey]
-    const targetKey = orphanKey.startsWith('__cyc:') ? `__cyc:${targetCatName}` : targetCatName
-    await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', orphanKey)
-    await supabase.from('budgets').upsert(
-      { user_id: session.user.id, category: targetKey, amount },
-      { onConflict: 'user_id,category' }
-    )
-    setBudgets(p => { const n = { ...p }; delete n[orphanKey]; n[targetKey] = amount; return n })
+  function saveManualSpent(catName, value) {
+    const key = `mspent:${periodStartKey}:${catName}`
+    if (value === '' || value === null) {
+      localStorage.removeItem(key)
+      setManualSpents(p => { const n = { ...p }; delete n[catName]; return n })
+    } else {
+      const val = parseInt(value) || 0
+      localStorage.setItem(key, String(val))
+      setManualSpents(p => ({ ...p, [catName]: val }))
+    }
+    setEditSpent(null)
   }
 
   function togglePaymentAsset(id) {
@@ -308,23 +322,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   })
 
   const totalBudget = categories.reduce((s, c) => s + (budgets[catKey(c.name, useCycle)] || 0), 0)
+  const effectiveSpent = (catName) => catName in manualSpents ? manualSpents[catName] : (catMap[catName] || 0)
 
   const overBudgets = categories
-    .filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0 && (catMap[c.name] || 0) > budgets[catKey(c.name, useCycle)])
-    .map(c => ({ cat: c.name, limit: budgets[catKey(c.name, useCycle)], spent: catMap[c.name], over: catMap[c.name] - budgets[catKey(c.name, useCycle)] }))
-
-  const validBudgetKeys = new Set([
-    '__income', '__cyc_income', '__deferredtotal', '__cyc_deferredtotal', '__cashtotal', '__cyc_cashtotal',
-    ...categories.map(c => c.name),
-    ...categories.map(c => `__cyc:${c.name}`),
-    ...assets.map(a => ccKey(a.id, false)),
-    ...assets.map(a => ccKey(a.id, true)),
-    ...assets.map(a => cashKey(a.id, false)),
-    ...assets.map(a => cashKey(a.id, true)),
-  ])
-  const orphanedBudgets = Object.entries(budgets).filter(([k, v]) =>
-    !validBudgetKeys.has(k) && !k.startsWith('__earmark:') && v > 0
-  ).map(([k, v]) => ({ key: k, amount: v }))
+    .filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0 && effectiveSpent(c.name) > budgets[catKey(c.name, useCycle)])
+    .map(c => ({ cat: c.name, limit: budgets[catKey(c.name, useCycle)], spent: effectiveSpent(c.name), over: effectiveSpent(c.name) - budgets[catKey(c.name, useCycle)] }))
 
   const remaining = totalBudget - totalSpent
   const dailyRemaining = Math.round(remaining / daysLeft)
@@ -1253,56 +1255,17 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               </div>
             )}
 
-            {orphanedBudgets.length > 0 && (
-              <div style={{ background: dm ? '#2a1a00' : '#fffbf0', border: '1px solid #f0c040', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: dm ? '#f0c040' : '#b8860b', marginBottom: '4px' }}>
-                  ⚠️ カテゴリ名変更で引き継がれなかった予算があります
-                </div>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '10px' }}>
-                  以下の予算を引き継ぎたいカテゴリのボタンを押してください
-                </div>
-                {orphanedBudgets.map(({ key, amount }) => {
-                  const isCyc = key.startsWith('__cyc:')
-                  const oldName = isCyc ? key.slice(6) : key
-                  return (
-                    <div key={key} style={{ borderTop: `1px solid ${border}`, paddingTop: '10px', marginTop: '8px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '2px' }}>
-                        「{oldName}」{isCyc ? '（給料日サイクル）' : '（カレンダー月）'} ¥{amount.toLocaleString()}
-                      </div>
-                      <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>→ 引き継ぎ先を選択：</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {categories.map(c => (
-                          <button key={c.name} onClick={() => recoverOrphanedBudget(key, c.name)}
-                            style={{ padding: '5px 12px', borderRadius: '14px', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
-                              border: `1.5px solid ${c.color || accent}`, background: surface, color: c.color || accent }}>
-                            {c.name}
-                          </button>
-                        ))}
-                        <button onClick={async () => {
-                            await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
-                            setBudgets(p => { const n = { ...p }; delete n[key]; return n })
-                          }}
-                          style={{ padding: '5px 12px', borderRadius: '14px', fontSize: '12px', cursor: 'pointer',
-                            border: `1px solid ${border}`, background: surface, color: muted }}>
-                          削除
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
             {categories.map(c => {
               const cat = c.name
-              const spent = catMap[cat] || 0
+              const isManual = cat in manualSpents
+              const spent = isManual ? manualSpents[cat] : (catMap[cat] || 0)
               const limit = budgets[catKey(cat, useCycle)] || 0
               const isOver = limit > 0 && spent > limit
               const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0
               const barColor = isOver ? '#c8553d' : (c.color || accent)
               return (
                 <div key={cat} style={{ background: surface, border: `1px solid ${isOver ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: limit ? '10px' : '0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: (c.color || accent) + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       {(() => {
                         const iconId = resolveIcon(c)
@@ -1327,23 +1290,47 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                       </div>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '11px', color: muted }}>予算</span>
                         <span style={{ fontSize: '13px', color: isOver ? '#c8553d' : (limit ? ink : muted) }}>
                           {limit ? `¥${limit.toLocaleString()}` : '未設定'}
                         </span>
-                        <button onClick={() => { setEditBudget(cat); setBudgetInput(budgets[catKey(cat, useCycle)] || '') }}
+                        <button onClick={() => { setEditBudget(cat); setEditSpent(null); setBudgetInput(budgets[catKey(cat, useCycle)] || '') }}
                           style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>編集</button>
                       </div>
                     )}
                   </div>
-                  {limit > 0 && editBudget !== cat && (
+                  {editBudget !== cat && (
                     <>
-                      <ProgressBar pct={pct} color={barColor} bg={pbBg} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '10px' }}>
-                        <span style={{ color: muted }}>¥{spent.toLocaleString()} / {pct}%</span>
-                        <span style={{ color: isOver ? '#c8553d' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
-                          {isOver ? `+¥${(spent - limit).toLocaleString()} オーバー` : `残り ¥${(limit - spent).toLocaleString()}`}
-                        </span>
-                      </div>
+                      {limit > 0 && <ProgressBar pct={pct} color={barColor} bg={pbBg} />}
+                      {editSpent === cat ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '11px', color: muted }}>使った ¥</span>
+                          <input type="number" value={spentInput} onChange={e => setSpentInput(e.target.value)}
+                            style={{ width: '90px', padding: '4px 8px', border: `1px solid ${c.color || accent}`, borderRadius: '4px', fontSize: '13px', outline: 'none', background: inputBg, color: ink }} autoFocus />
+                          <button onClick={() => saveManualSpent(cat, spentInput)}
+                            style={{ padding: '4px 10px', background: c.color || accent, color: '#fff', border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>保存</button>
+                          {isManual && (
+                            <button onClick={() => saveManualSpent(cat, '')}
+                              style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>実績に戻す</button>
+                          )}
+                          <button onClick={() => setEditSpent(null)}
+                            style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>×</button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', fontSize: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ color: muted }}>使った ¥{spent.toLocaleString()}{limit > 0 ? ` / ${pct}%` : ''}</span>
+                            {isManual && <span style={{ color: accent, fontSize: '9px', background: accentLight, padding: '1px 4px', borderRadius: '3px' }}>手動</span>}
+                            <button onClick={() => { setEditSpent(cat); setEditBudget(null); setSpentInput(String(spent)) }}
+                              style={{ background: 'none', border: 'none', color: muted, fontSize: '10px', cursor: 'pointer', padding: '0 2px' }}>編集</button>
+                          </div>
+                          {limit > 0 && (
+                            <span style={{ color: isOver ? '#c8553d' : (dm ? '#4ade80' : '#16a34a'), fontWeight: '600' }}>
+                              {isOver ? `+¥${(spent - limit).toLocaleString()} オーバー` : `残り ¥${(limit - spent).toLocaleString()}`}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
