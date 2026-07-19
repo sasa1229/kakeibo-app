@@ -1,16 +1,121 @@
-# React + Vite
+# 家計簿アプリ
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React、Vite、Supabaseで作られたPWA対応の家計簿アプリです。収支・資産・予算・目標・クレジットカード支払いをまとめて管理できます。
 
-Currently, two official plugins are available:
+## 主な機能
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- 収入・支出・振替・後払いの登録
+- 明細の一覧、編集、削除、CSV出力
+- 資産残高と推移の管理
+- 月間予算、カレンダー、分析、貯金目標
+- 定期支払いとクレジットカード支払い
+- レシート画像からの自動入力
+- フレンド、招待、進捗共有
+- ダークモード、テーマカラー、PWAインストール
+- 閲覧用オフラインキャッシュと設定系データの再同期
 
-## React Compiler
+お金を動かす処理はSupabaseのDBトランザクションで実行します。オフライン時は残高の不整合を防ぐため、収支・振替・カード支払いを実行できません。詳しくは[オフライン同期仕様](docs/OFFLINE_SYNC.md)を参照してください。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 使用技術
 
-## Expanding the ESLint configuration
+- React 19
+- Vite 8
+- Supabase（Auth、PostgreSQL、Storage、Edge Functions）
+- Dexie / IndexedDB
+- Recharts
+- vite-plugin-pwa
+- pgTAP
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## 必要なもの
+
+- Node.js 20以降
+- npm
+- Docker Desktop（ローカルDBとDBテストで使用）
+- Supabase CLI（`npx`経由で実行可能）
+- Supabaseプロジェクト
+
+## 初期設定
+
+1. 依存パッケージをインストールします。
+
+   ```powershell
+   npm install
+   ```
+
+2. `.env.example`を`.env.local`へコピーし、Supabaseの値を設定します。
+
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+
+3. Supabaseへログインしてプロジェクトをリンクします。
+
+   ```powershell
+   npx supabase login
+   npx supabase link --project-ref <PROJECT_REF>
+   ```
+
+4. ローカルSupabaseを起動します。
+
+   ```powershell
+   npx supabase start
+   ```
+
+## 開発
+
+```powershell
+npm run dev
+```
+
+本番用ビルド：
+
+```powershell
+npm run build
+```
+
+## 検査
+
+```powershell
+npm run lint
+npm run test:budget
+npm run test:offline
+npm run test:db
+npm run build
+```
+
+`test:db`はDocker内のローカルSupabaseを使用します。本番データは変更しません。
+
+## Supabaseの反映
+
+反映予定のマイグレーションを確認してから適用します。
+
+```powershell
+npx supabase db push --dry-run
+npx supabase db push
+```
+
+レシート読取Functionを配備します。
+
+```powershell
+npx supabase secrets set ANTHROPIC_API_KEY=<API_KEY>
+npx supabase functions deploy scan-receipt
+```
+
+APIキーをフロントエンドの環境変数へ保存しないでください。
+
+## ディレクトリ
+
+```text
+src/                    Reactアプリ
+src/lib/                Supabase、オフライン同期、共通処理
+src/pages/              各画面
+supabase/migrations/    DBスキーマ、RLS、RPC
+supabase/functions/     Edge Functions
+supabase/tests/         DBトランザクションテスト
+tests/                  JavaScriptテスト
+docs/                   設計・運用資料
+```
+
+## 現在の状況
+
+[PROJECT_STATUS.md](docs/PROJECT_STATUS.md)を参照してください。

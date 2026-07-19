@@ -1,5 +1,6 @@
 import { supabase as _supabase } from './supabase'
 import db from './localDb'
+import { canQueueOfflineWrite, offlineWriteError } from './offlinePolicy'
 
 const cacheKey = (table, userId) => `${table}_${userId}`
 
@@ -112,6 +113,20 @@ async function resolve$(realTarget, tableName, state) {
   // --- 書き込み（オフライン）---
   if (!navigator.onLine) {
     const userId = state.userId
+    if (!userId || !canQueueOfflineWrite(tableName, state.operation, state.filters)) {
+      return { data: null, error: offlineWriteError(tableName) }
+    }
+    const queueEntry = {
+      tableName,
+      operation: state.operation,
+      data: state.insertData ?? state.updateData ?? null,
+      userId,
+      filters: state.filters,
+      status: 'pending',
+      retryCount: 0,
+      lastError: null,
+      createdAt: Date.now(),
+    }
     if (state.operation === 'insert' || state.operation === 'upsert') {
       const items = Array.isArray(state.insertData) ? state.insertData : [state.insertData]
       const withTempId = items.map(item => ({
@@ -120,19 +135,19 @@ async function resolve$(realTarget, tableName, state) {
         _pending: true,
       }))
       if (userId) await prependToCache(tableName, userId, withTempId)
-      await db.pending.add({ tableName, operation: state.operation, data: state.insertData, userId, filters: state.filters, createdAt: Date.now() })
+      await db.pending.add(queueEntry)
       return { data: Array.isArray(state.insertData) ? withTempId : withTempId[0], error: null }
     }
     if (state.operation === 'update' && userId) {
       const idFilter = state.filters.find(f => f.col === 'id')
       if (idFilter) await updateInCache(tableName, userId, idFilter.val, state.updateData)
-      await db.pending.add({ tableName, operation: 'update', data: state.updateData, userId, filters: state.filters, createdAt: Date.now() })
+      await db.pending.add(queueEntry)
       return { data: state.updateData, error: null }
     }
     if (state.operation === 'delete' && userId) {
       const idFilter = state.filters.find(f => f.col === 'id')
       if (idFilter) await removeFromCache(tableName, userId, idFilter.val)
-      await db.pending.add({ tableName, operation: 'delete', data: null, userId, filters: state.filters, createdAt: Date.now() })
+      await db.pending.add(queueEntry)
       return { data: null, error: null }
     }
     return { data: null, error: { message: 'オフライン中のため操作できません' } }
@@ -141,7 +156,11 @@ async function resolve$(realTarget, tableName, state) {
   // --- 書き込み（オンライン）---
   const result = await realTarget
   if (!result.error && state.userId) {
-    try { await db.cache.delete(cacheKey(tableName, state.userId)) } catch {}
+    try {
+      await db.cache.delete(cacheKey(tableName, state.userId))
+    } catch (e) {
+      console.warn('cache invalidation failed', e)
+    }
   }
   return result
 }
@@ -149,6 +168,26 @@ async function resolve$(realTarget, tableName, state) {
 export const supabase = new Proxy(_supabase, {
   get(target, prop) {
     if (prop === 'from') return tableName => createOfflineQuery(tableName, target.from(tableName))
+    if (prop === 'rpc') return async (...args) => {
+      if (!navigator.onLine) {
+        return { data: null, error: offlineWriteError('transactions') }
+      }
+      const result = await target.rpc(...args)
+      if (!result.error) {
+        try {
+          const { data: { user } } = await target.auth.getUser()
+          if (user) {
+            await Promise.all([
+              db.cache.delete(cacheKey('assets', user.id)),
+              db.cache.delete(cacheKey('transactions', user.id)),
+            ])
+          }
+        } catch (e) {
+          console.warn('RPC cache invalidation failed', e)
+        }
+      }
+      return result
+    }
     const val = target[prop]
     return typeof val === 'function' ? val.bind(target) : val
   },

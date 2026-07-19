@@ -5,6 +5,7 @@ import { ja } from 'date-fns/locale'
 import { getTheme } from '../lib/theme'
 
 const STAMPS = ['👍','❤️','🎉','💪','✨','😊','🔥','🌸','💰','🐱']
+const MONO = { fontFamily: 'monospace' }
 
 function AvatarImg({ src, size = 48, border = '', bg = '#fff' }) {
   if (src && src.startsWith('data:')) {
@@ -99,7 +100,9 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
         const existing = JSON.parse(localStorage.getItem('readMessageIds') || '[]')
         const merged = [...new Set([...existing, ...receivedMsgs.map(m => String(m.id))])]
         localStorage.setItem('readMessageIds', JSON.stringify(merged.slice(-200)))
-      } catch {}
+      } catch (error) {
+        console.warn('既読メッセージ情報を保存できませんでした', error)
+      }
     }
     window.dispatchEvent(new Event('friendsPageVisited'))
     const { data: accepted } = await supabase

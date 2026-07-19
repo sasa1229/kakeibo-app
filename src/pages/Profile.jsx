@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { getTheme } from '../lib/theme'
+import app from '../../package.json'
 
 const MONO = { fontFamily: 'monospace' }
 const CROP_SIZE = 240
@@ -406,7 +407,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       {showCropEditor && cropImageSrc && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div style={{ color: '#fff', fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>アイコン画像を編集</div>
-          <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整　スクロールでズーム</div>
+          <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整・スクロールでズーム</div>
           <div
             style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: '50%', overflow: 'hidden', position: 'relative', cursor: cropDragStart ? 'grabbing' : 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
             onMouseDown={handleCropPointerDown}
@@ -733,7 +734,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={sectionHeaderStyle}><SectionIcon type="info" />アプリ情報</div>
               <div style={rowStyle}>
                 <div style={{ fontSize: '14px', color: ink }}>バージョン</div>
-                <div style={{ fontSize: '12px', ...MONO, color: muted }}>v1.0.0</div>
+                <div style={{ fontSize: '12px', ...MONO, color: muted }}>v{app.version}</div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
                 <div style={{ fontSize: '14px', color: ink }}>制作</div>

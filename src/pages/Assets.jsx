@@ -6,6 +6,9 @@ import { format } from 'date-fns'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
+import ActionNotice from '../components/ActionNotice'
+import { getUserErrorMessage } from '../lib/userError'
+import { calculateAssetMonthlyFlow, getAssetBalanceDelta } from '../lib/assetCalculations'
 
 const CURRENCIES = [
   { code: 'JPY', symbol: '¥',   label: '円 (JPY)' },
@@ -26,8 +29,7 @@ function buildMonthlyHistory(asset, allTransactions) {
     const m = t.date?.slice(0, 7)
     if (!m) continue
     if (!monthChanges[m]) monthChanges[m] = 0
-    if (['income', 'transfer_in'].includes(t.type)) monthChanges[m] += t.amount
-    else monthChanges[m] -= t.amount
+    monthChanges[m] += getAssetBalanceDelta(t)
   }
   const currentMonth = format(new Date(), 'yyyy-MM')
   const allMonths = [...new Set([...Object.keys(monthChanges), currentMonth])].sort().reverse()
@@ -45,7 +47,6 @@ const ASSET_TYPES = [
   { key: 'bank',    label: '銀行口座' },
   { key: 'ewallet', label: '電子マネー' },
   { key: 'savings', label: '貯蓄口座' },
-  { key: 'credit',  label: 'クレカ' },
   { key: 'debit',   label: 'デビット' },
   { key: 'other',   label: 'その他' },
 ]
@@ -74,6 +75,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     try { return JSON.parse(localStorage.getItem('assetCurrencies') || '{}') } catch { return {} }
   })
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
+  const [notice, setNotice] = useState(null)
+  const [actionSaving, setActionSaving] = useState(false)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const card = dm ? '#1a1f2e' : '#ffffff'
@@ -88,12 +91,21 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   async function fetchAssets() {
     setLoading(true)
     setFetchError(false)
-    const [{ data: aData, error: aErr }, { data: txData }, { data: ccData }] = await Promise.all([
+    const [{ data: aData, error: aErr }, { data: txData, error: txErr }, { data: ccData, error: ccErr }] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200),
+      supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
-    if (aErr) { setFetchError(true); setLoading(false); return }
+    if (aErr || txErr || ccErr) {
+      setFetchError(true)
+      setNotice({
+        type: 'error', title: '資産情報を読み込めませんでした',
+        message: getUserErrorMessage(aErr || txErr || ccErr, '資産情報の取得に失敗しました'),
+        onRetry: fetchAssets,
+      })
+      setLoading(false)
+      return
+    }
     if (aData) setAssets(aData)
     if (txData) setTransactions(txData)
     if (ccData) setCreditCards(ccData)
@@ -101,76 +113,131 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function handleAdd() {
+    if (actionSaving) return
     if (!form.name) return alert('名前を入力してください')
-    const { data: inserted } = await supabase.from('assets').insert({
+    setActionSaving(true)
+    const { data: inserted, error } = await supabase.from('assets').insert({
       user_id: session.user.id, name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
       icon: form.type,
       include_in_balance: form.include_in_balance !== false,
     }).select().single()
+    if (error) {
+      setActionSaving(false)
+      setNotice({ type: 'error', title: '資産を追加できませんでした', message: getUserErrorMessage(error, '資産の追加に失敗しました'), onRetry: handleAdd })
+      return
+    }
     if (inserted && form.currency !== 'JPY') {
       const nc = { ...assetCurrencies, [inserted.id]: form.currency }
       setAssetCurrencies(nc)
       localStorage.setItem('assetCurrencies', JSON.stringify(nc))
     }
     setShowAdd(false)
+    setActionSaving(false)
     setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' })
     fetchAssets()
   }
 
   async function handleEdit() {
+    if (actionSaving) return
     if (!form.name) return alert('名前を入力してください')
-    await supabase.from('assets').update({
+    setActionSaving(true)
+    const { error } = await supabase.from('assets').update({
       name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
       icon: form.type,
       include_in_balance: form.include_in_balance !== false,
     }).eq('id', showEdit.id)
+    if (error) {
+      setActionSaving(false)
+      setNotice({ type: 'error', title: '資産を変更できませんでした', message: getUserErrorMessage(error, '資産の更新に失敗しました'), onRetry: handleEdit })
+      return
+    }
     const nc = { ...assetCurrencies }
     if (form.currency && form.currency !== 'JPY') nc[showEdit.id] = form.currency
     else delete nc[showEdit.id]
     setAssetCurrencies(nc)
     localStorage.setItem('assetCurrencies', JSON.stringify(nc))
     setShowEdit(null)
+    setActionSaving(false)
     fetchAssets()
   }
 
   async function handleDelete(id) {
-    if (!confirm('この資産を削除しますか？')) return
-    await supabase.from('assets').delete().eq('id', id)
+    const asset = assets.find(a => a.id === id)
+    const { count, error: countError } = await supabase.from('transactions')
+      .select('id', { count: 'exact', head: true }).eq('user_id', session.user.id).eq('asset_id', id)
+    if (countError) {
+      setNotice({ type: 'error', title: '削除前の確認ができませんでした', message: getUserErrorMessage(countError, '関連明細の確認に失敗しました'), onRetry: () => handleDelete(id) })
+      return
+    }
+    const detail = count > 0 ? `\n\nこの資産に紐づく明細が${count}件あります。削除すると明細は残りますが、資産名との紐づきが外れます。` : ''
+    if (!confirm(`「${asset?.name || 'この資産'}」を削除しますか？${detail}`)) return
+    const { error } = await supabase.from('assets').delete().eq('id', id)
+    if (error) {
+      setNotice({ type: 'error', title: '資産を削除できませんでした', message: getUserErrorMessage(error, '資産の削除に失敗しました'), onRetry: () => handleDelete(id) })
+      return
+    }
     fetchAssets()
   }
 
   async function handleAddCard() {
+    if (actionSaving) return
     if (!cardForm.name) return alert('カード名を入力してください')
-    await supabase.from('credit_cards').insert({
+    const billingDay = Number(cardForm.billing_day)
+    if (billingDay < 1 || billingDay > 31) return alert('引き落とし日は1〜31で入力してください')
+    setActionSaving(true)
+    const { error } = await supabase.from('credit_cards').insert({
       user_id: session.user.id, name: cardForm.name, color: cardForm.color,
       billing_day: parseInt(cardForm.billing_day) || 26,
       billing_asset_id: cardForm.billing_asset_id || null,
     })
+    if (error) {
+      setActionSaving(false)
+      setNotice({ type: 'error', title: 'カードを追加できませんでした', message: getUserErrorMessage(error, 'カードの追加に失敗しました'), onRetry: handleAddCard })
+      return
+    }
     setShowAddCard(false)
+    setActionSaving(false)
     setCardForm({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' })
     fetchAssets()
   }
 
   async function handleEditCard() {
+    if (actionSaving) return
     if (!cardForm.name) return alert('カード名を入力してください')
-    await supabase.from('credit_cards').update({
+    const billingDay = Number(cardForm.billing_day)
+    if (billingDay < 1 || billingDay > 31) return alert('引き落とし日は1〜31で入力してください')
+    setActionSaving(true)
+    const { error } = await supabase.from('credit_cards').update({
       name: cardForm.name, color: cardForm.color,
       billing_day: parseInt(cardForm.billing_day) || 26,
       billing_asset_id: cardForm.billing_asset_id || null,
     }).eq('id', showEditCard.id)
+    if (error) {
+      setActionSaving(false)
+      setNotice({ type: 'error', title: 'カードを変更できませんでした', message: getUserErrorMessage(error, 'カードの更新に失敗しました'), onRetry: handleEditCard })
+      return
+    }
     setShowEditCard(null)
+    setActionSaving(false)
     fetchAssets()
   }
 
   async function handleDeleteCard(id) {
     if (!confirm('このクレカを削除しますか？')) return
-    await supabase.from('credit_cards').delete().eq('id', id)
+    const { error } = await supabase.from('credit_cards').delete().eq('id', id)
+    if (error) {
+      setNotice({ type: 'error', title: 'カードを削除できませんでした', message: getUserErrorMessage(error, 'カードの削除に失敗しました'), onRetry: () => handleDeleteCard(id) })
+      return
+    }
     fetchAssets()
   }
 
-  const totalBalance = assets.reduce((s, a) => s + (a.balance || 0), 0)
+  const totalBalance = assets
+    .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY')
+    .reduce((s, a) => s + (a.balance || 0), 0)
+  const foreignAssetCount = assets.filter(a => (assetCurrencies[a.id] || 'JPY') !== 'JPY').length
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
@@ -224,9 +291,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>残高</label>
+              <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>
+                {showEdit ? '現在残高（直接修正）' : '開始残高'}
+              </label>
               <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
                 placeholder="0" style={inputStyle} />
+              {showEdit && <div style={{ fontSize: '11px', color: muted, marginTop: '5px' }}>実際の残高とずれた場合の修正用です。通常の増減は収支追加・振替から記録してください。</div>}
             </div>
             <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -270,10 +340,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
                 borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '14px',
               }}>キャンセル</button>
-              <button onClick={showAdd ? handleAdd : handleEdit} style={{
+              <button onClick={showAdd ? handleAdd : handleEdit} disabled={actionSaving} style={{
                 flex: 2, padding: '12px', background: form.color, border: 'none',
-                borderRadius: '10px', color: '#fff', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold',
-              }}>保存</button>
+                borderRadius: '10px', color: '#fff', cursor: actionSaving ? 'not-allowed' : 'pointer',
+                fontSize: '14px', fontWeight: 'bold', opacity: actionSaving ? 0.65 : 1,
+              }}>{actionSaving ? '保存中...' : '保存'}</button>
             </div>
           </div>
         </div>
@@ -335,10 +406,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
                 borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '14px',
               }}>キャンセル</button>
-              <button onClick={showAddCard ? handleAddCard : handleEditCard} style={{
+              <button onClick={showAddCard ? handleAddCard : handleEditCard} disabled={actionSaving} style={{
                 flex: 2, padding: '12px', background: cardForm.color, border: 'none',
-                borderRadius: '10px', color: '#fff', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold',
-              }}>保存</button>
+                borderRadius: '10px', color: '#fff', cursor: actionSaving ? 'not-allowed' : 'pointer',
+                fontSize: '14px', fontWeight: 'bold', opacity: actionSaving ? 0.65 : 1,
+              }}>{actionSaving ? '保存中...' : '保存'}</button>
             </div>
           </div>
         </div>
@@ -383,7 +455,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産管理</div>
           </div>
-          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
+          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' }); setShowAdd(true) }} style={{
             background: accent, border: 'none', color: '#fff', cursor: 'pointer',
             fontSize: '12px', fontWeight: '700', padding: '8px 16px', borderRadius: '20px',
           }}>＋ 追加</button>
@@ -408,19 +480,20 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         <div>
           {/* 総資産カード */}
           <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '18px', marginBottom: '12px' }}>
-            <div style={{ fontSize: '12px', color: muted, marginBottom: '6px' }}>総資産</div>
+            <div style={{ fontSize: '12px', color: muted, marginBottom: '6px' }}>円資産合計</div>
             <div style={{ fontSize: '30px', fontWeight: 'bold', color: accent, marginBottom: '4px' }}>
               ¥{totalBalance.toLocaleString()}
             </div>
-            <div style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>{assets.length}件の資産</div>
+            <div style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>
+              {assets.length}件の資産
+              {foreignAssetCount > 0 && <span> · 外貨{foreignAssetCount}件は合計から除外</span>}
+            </div>
             <div style={{ borderTop: `1px solid ${border}`, paddingTop: '14px' }}>
               <div style={{ fontSize: '12px', color: muted, marginBottom: '8px' }}>今月の収支</div>
               {(() => {
                 const now = new Date()
                 const mk = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`
-                const monthTx = transactions.filter(t => t.asset_id && t.date?.startsWith(mk) && !isTransfer(t.type))
-                const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-                const exp = monthTx.filter(t => ['expense','credit','deferred','saving','payment'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+                const { income: inc, expense: exp } = calculateAssetMonthlyFlow(transactions, mk)
                 return (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -472,7 +545,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '14px', fontWeight: 'bold', color: ink }}>{asset.name}</div>
                     <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                      {ASSET_TYPES.find(t => t.key === asset.type)?.label}
+                      {ASSET_TYPES.find(t => t.key === asset.type)?.label || (asset.type === 'credit' ? 'クレカ（旧形式）' : 'その他')}
                       {currency !== 'JPY' && (
                         <span style={{ background: asset.color + '22', color: asset.color, padding: '1px 6px', borderRadius: '4px', fontSize: '10px', fontWeight: '600' }}>
                           {currencyInfo.symbol} {currency}
@@ -524,7 +597,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             )
           })}
 
-          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true }); setShowAdd(true) }} style={{
+          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' }); setShowAdd(true) }} style={{
             width: '100%', padding: '13px', background: 'none', color: accent,
             border: `1px dashed ${accent}`, borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer', marginTop: '4px',
           }}>
@@ -600,6 +673,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
       </div>
+      <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
     </div>
   )
 }

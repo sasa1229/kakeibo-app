@@ -1,12 +1,20 @@
 {
   "name": "kakeibo-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "displayName": "家計簿",
+  "shortName": "家計簿",
+  "description": "かんたん家計簿アプリ",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:offline": "node --test tests/offlinePolicy.test.js",
+    "test:budget": "node --test tests/budgetPeriods.test.js",
+    "test:errors": "node --test tests/userError.test.js",
+    "test:assets": "node --test tests/assetCalculations.test.js",
+    "test:db": "npx supabase test db --local supabase/tests/atomic_money_operations.test.sql",
     "preview": "vite preview"
   },
   "dependencies": {

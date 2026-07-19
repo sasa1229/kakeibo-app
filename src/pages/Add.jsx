@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths, subDays } from 'date-fns'
@@ -6,6 +6,8 @@ import CategoryManager from '../components/CategoryManager'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
+import ActionNotice from '../components/ActionNotice'
+import { getUserErrorMessage } from '../lib/userError'
 
 const TABS = [
   { key: 'normal',    label: '通常',   icn: 'wallet' },
@@ -38,6 +40,7 @@ function AddIcn({ type, size = 16, color = 'currentColor' }) {
 
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
+  const amountInputRef = useRef(null)
   const baseDate = (() => {
     if (!initialDate) return new Date()
     if (initialDate.length === 10) return new Date(initialDate)
@@ -45,7 +48,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   })()
 
   const [tab, setTab] = useState('normal')
-  const [type, setType] = useState('income')
+  const [type, setType] = useState(() => {
+    const quickType = sessionStorage.getItem('quickAddType')
+    if (quickType) sessionStorage.removeItem('quickAddType')
+    return quickType || localStorage.getItem('addLastType') || 'expense'
+  })
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
@@ -62,7 +69,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [recurringDay, setRecurringDay] = useState(1)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
-  const [afterSave, setAfterSave] = useState('home') // 'home' or 'list'
+  const [afterSave, setAfterSave] = useState(() => localStorage.getItem('addAfterSave') || 'home')
   const [showNumpad, setShowNumpad] = useState(false)
   const [dateMode, setDateMode] = useState('today')
   const [receiptLoading, setReceiptLoading] = useState(false)
@@ -80,6 +87,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [creditCards, setCreditCards] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
+  const [notice, setNotice] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
 
@@ -101,7 +109,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       const { data: data2 } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
       if (data2) {
         setCategories(data2)
-        const first = data2.find(c => c.type === 'income')
+        const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
+        const first = data2.find(c => c.type === type && c.name === savedCategory) || data2.find(c => c.type === type)
         if (first) setCategory(first.name)
         const expFirst = data2.find(c => c.type === 'expense')
         if (expFirst) setRecurringCategory(expFirst.name)
@@ -109,7 +118,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       return
     }
     setCategories(data)
-    const first = data.find(c => c.type === 'income')
+    const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
+    const first = data.find(c => c.type === type && c.name === savedCategory) || data.find(c => c.type === type)
     if (first) setCategory(first.name)
     const expFirst = data.find(c => c.type === 'expense')
     if (expFirst) setRecurringCategory(expFirst.name)
@@ -121,7 +131,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
     ])
-    if (aData) setAssets(aData)
+    if (aData) {
+      setAssets(aData)
+      const savedAssetId = localStorage.getItem('addLastAssetId')
+      if (savedAssetId && aData.some(a => a.id === savedAssetId)) setSelectedAssetId(savedAssetId)
+    }
     if (ccData) setCreditCards(ccData)
     // payment_servicesからcredit_cardのみ抽出してcreditCardsとしても使う
     if (psData) {
@@ -140,15 +154,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   function handleTypeChange(t) {
     setType(t)
-    const first = getCats(t)[0]
+    const savedCategory = localStorage.getItem(`addLastCategory:${t}`)
+    const first = getCats(t).find(c => c.name === savedCategory) || getCats(t)[0]
     if (first) setCategory(first.name)
   }
 
   function handleTabChange(t) {
     setTab(t)
     if (t === 'normal') {
-      setType('income')
-      const first = getCats('income')[0]
+      const savedType = localStorage.getItem('addLastType') || 'expense'
+      setType(savedType)
+      const savedCategory = localStorage.getItem(`addLastCategory:${savedType}`)
+      const first = getCats(savedType).find(c => c.name === savedCategory) || getCats(savedType)[0]
       if (first) setCategory(first.name)
     } else if (t === 'deferred') {
       setCardName(''); setDeferredBillingAssetId(''); setSelectedAssetId('')
@@ -183,33 +200,21 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     reader.onload = async (e) => {
       try {
         const base64 = e.target.result.split(',')[1]
-        const res = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'claude-sonnet-4-20250514',
-            max_tokens: 1000,
-            messages: [{
-              role: 'user',
-              content: [
-                { type: 'image', source: { type: 'base64', media_type: file.type, data: base64 } },
-                { type: 'text', text: 'このレシートから情報を読み取ってください。JSONのみで返してください。{"amount": 金額(数値), "memo": "店名やメモ", "category": "食費/交通費/日用品/娯楽・趣味/美容・コスメ/医療・薬/交際費/その他支出 のどれか", "date": "YYYY-MM-DD"}' }
-              ]
-            }]
-          })
+        const { data: parsed, error } = await supabase.functions.invoke('scan-receipt', {
+          body: { imageBase64: base64, mediaType: file.type },
         })
-        if (!res.ok) throw new Error(`API error: ${res.status}`)
-        const data = await res.json()
-        const text = data.content?.[0]?.text || ''
-        const clean = text.replace(/```json|```/g, '').trim()
-        const parsed = JSON.parse(clean)
+        if (error) throw error
         if (parsed.amount) setAmount(String(parsed.amount))
         if (parsed.memo) setMemo(parsed.memo)
         if (parsed.category) setCategory(parsed.category)
         if (parsed.date) setDate(parsed.date)
       } catch (e) {
         console.error(e)
-        alert('読み取りに失敗しました')
+        setNotice({
+          type: 'error', title: 'レシートを読み取れませんでした',
+          message: getUserErrorMessage(e, 'レシートの読み取りに失敗しました'),
+          onRetry: () => handleReceiptScan(file),
+        })
       } finally {
         setReceiptLoading(false)
       }
@@ -242,34 +247,66 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.is_paid = false
       payload.asset_id = deferredBillingAssetId
     }
-    const { error } = await supabase.from('transactions').insert(payload)
-    if (error) { alert('エラーが発生しました'); setLoading(false); return }
-    // 後払いタブでは残高を即時更新しない（クレカ支払い時に引き落とされる）
-    if (tab === 'normal' && selectedAssetId && payload.type !== 'saving') {
-      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', selectedAssetId).single()
-      if (latestAsset) {
-        const amt = parseInt(amount)
-        let newBalance = latestAsset.balance
-        if (payload.type === 'income') newBalance += amt
-        else if (payload.type === 'expense') newBalance -= amt
-        await supabase.from('assets').update({ balance: newBalance }).eq('id', selectedAssetId)
-      }
+    let saveError
+    if (tab === 'normal' && selectedAssetId && (payload.type === 'income' || payload.type === 'expense')) {
+      const { error } = await supabase.rpc('create_transaction_with_balance', {
+        p_type: payload.type, p_amount: parseInt(amount), p_date: date,
+        p_category: category, p_memo: memo, p_asset_id: selectedAssetId,
+      })
+      saveError = error
+    } else {
+      const { error } = await supabase.from('transactions').insert(payload)
+      saveError = error
+    }
+    if (saveError) {
+      setNotice({
+        type: 'error', title: '保存できませんでした',
+        message: getUserErrorMessage(saveError, '収支の保存に失敗しました'),
+        onRetry: handleSubmit,
+      })
+      setLoading(false)
+      return
+    }
+    localStorage.setItem('addAfterSave', afterSave)
+    if (tab === 'normal') {
+      localStorage.setItem('addLastType', type)
+      if (category) localStorage.setItem(`addLastCategory:${type}`, category)
+      if (selectedAssetId) localStorage.setItem('addLastAssetId', selectedAssetId)
+      else localStorage.removeItem('addLastAssetId')
     }
     setDone(true)
-    setTimeout(() => { setDone(false); setAmount(''); setMemo(''); navigate(afterSave === 'list' ? '/list' : '/') }, 900)
+    setTimeout(() => {
+      setDone(false)
+      setAmount('')
+      setMemo('')
+      if (afterSave === 'continue') {
+        amountInputRef.current?.focus()
+        return
+      }
+      navigate(afterSave === 'list' ? '/list' : '/')
+    }, 900)
     setLoading(false)
   }
 
   async function handleRecurring() {
     if (!recurringName || !recurringAmount) return alert('名前と金額を入力してください')
     setLoading(true)
-    await supabase.from('recurring_schedules').insert({
+    const { error } = await supabase.from('recurring_schedules').insert({
       user_id: session.user.id, name: recurringName, amount: parseInt(recurringAmount),
       category: recurringCategory, payment_day: parseInt(recurringDay),
       payment_months: actualRecurringMonths,
       asset_id: recurringAssetId || null, credit_card: recurringCardName || null,
       is_credit: !!recurringCardName, is_active: true,
     })
+    if (error) {
+      setNotice({
+        type: 'error', title: '定期払いを保存できませんでした',
+        message: getUserErrorMessage(error, '定期払いの保存に失敗しました'),
+        onRetry: handleRecurring,
+      })
+      setLoading(false)
+      return
+    }
     setDone(true)
     setTimeout(() => { setDone(false); navigate('/') }, 900)
     setLoading(false)
@@ -282,14 +319,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでください')
     setLoading(true)
     const amt = parseInt(transferAmount)
-    const fromAsset = assets.find(a => a.id === transferFrom)
-    const toAsset = assets.find(a => a.id === transferTo)
-    await supabase.from('assets').update({ balance: (fromAsset.balance || 0) - amt }).eq('id', transferFrom)
-    await supabase.from('assets').update({ balance: (toAsset.balance || 0) + amt }).eq('id', transferTo)
-    await supabase.from('transactions').insert([
-      { user_id: session.user.id, type: 'transfer_out', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferFrom },
-      { user_id: session.user.id, type: 'transfer_in', amount: amt, date: format(new Date(), 'yyyy-MM-dd'), category: '振替', memo: transferMemo || `${fromAsset.name}→${toAsset.name}`, asset_id: transferTo },
-    ])
+    const { error } = await supabase.rpc('transfer_between_assets', {
+      p_from_asset_id: transferFrom,
+      p_to_asset_id: transferTo,
+      p_amount: amt,
+      p_date: format(new Date(), 'yyyy-MM-dd'),
+      p_memo: transferMemo || null,
+    })
+    if (error) {
+      console.error(error)
+      setNotice({
+        type: 'error', title: '振替できませんでした',
+        message: getUserErrorMessage(error, '振替に失敗しました'),
+        onRetry: handleTransfer,
+      })
+      setLoading(false)
+      return
+    }
     setDone(true)
     setTimeout(() => { setDone(false); setTransferAmount(''); setTransferMemo(''); setTransferFrom(''); setTransferTo(''); navigate('/') }, 900)
     setLoading(false)
@@ -452,7 +498,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   {showNumpad ? 'キーボード' : 'テンキー'}
                 </button>
               </label>
-              <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+              <input ref={amountInputRef} type="number" value={amount} onChange={e => setAmount(e.target.value)}
                 readOnly={showNumpad}
                 placeholder="0" style={{ ...inputStyle, fontSize: '24px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
             </div>
@@ -519,7 +565,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* 遷移先選択 */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', alignItems: 'center' }}>
               <span style={{ fontSize: '12px', color: muted }}>追加後：</span>
-              {[{ key: 'home', label: 'ホーム', icn: 'home' }, { key: 'list', label: '明細', icn: 'list' }].map(opt => (
+              {[
+                { key: 'home', label: 'ホーム', icn: 'home' },
+                { key: 'list', label: '明細', icn: 'list' },
+                { key: 'continue', label: '続けて入力', icn: 'repeat' },
+              ].map(opt => (
                 <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
                   padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                   border: `1px solid ${afterSave === opt.key ? accent : border}`,
@@ -545,6 +595,17 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               {receiptLoading ? '読み取り中...' : 'レシートを撮影・選択して自動入力'}
               <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
             </label>
+
+            {amount && parseInt(amount) > 0 && (
+              <div style={{
+                marginTop: '14px', padding: '10px 12px', borderRadius: '10px',
+                background: accentLight, color: ink, fontSize: '13px',
+                display: 'flex', justifyContent: 'space-between', gap: '12px',
+              }}>
+                <span>{type === 'income' ? '収入' : type === 'saving' ? '貯金' : '支出'} · {category || 'カテゴリ未選択'}</span>
+                <strong style={{ color: accent, whiteSpace: 'nowrap' }}>¥{parseInt(amount).toLocaleString()}</strong>
+              </div>
+            )}
 
             <button onClick={handleSubmit} disabled={loading} style={{
               width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
@@ -908,7 +969,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         )}
 
       </div>
-    </div>
+      </div>
+      <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
     </div>
   )
 }

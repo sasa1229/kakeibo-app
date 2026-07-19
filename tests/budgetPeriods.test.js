@@ -1,0 +1,37 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { calculateCashBudgetSpending, makeBudgetPeriodKey, resolveBudgetPeriod } from '../src/lib/budgetPeriods.js'
+
+test('月別予算が従来値より優先される', () => {
+  const key = makeBudgetPeriodKey('食費', 'calendar', '2026-07')
+  const resolved = resolveBudgetPeriod({ 食費: 10000, [key]: 12000 }, 'calendar', '2026-07')
+  assert.equal(resolved.食費, 12000)
+})
+
+test('別の月にはその月の予算を混ぜない', () => {
+  const july = makeBudgetPeriodKey('食費', 'calendar', '2026-07')
+  const august = makeBudgetPeriodKey('食費', 'calendar', '2026-08')
+  const all = { 食費: 10000, [july]: 12000, [august]: 8000 }
+  assert.equal(resolveBudgetPeriod(all, 'calendar', '2026-07').食費, 12000)
+  assert.equal(resolveBudgetPeriod(all, 'calendar', '2026-08').食費, 8000)
+  assert.equal(resolveBudgetPeriod(all, 'calendar', '2026-09').食費, 10000)
+})
+
+test('カレンダー月と給料日サイクルを分離する', () => {
+  const calendar = makeBudgetPeriodKey('食費', 'calendar', '2026-07')
+  const cycle = makeBudgetPeriodKey('__cyc:食費', 'cycle', '2026-07-25')
+  const all = { [calendar]: 11000, [cycle]: 9000 }
+  assert.equal(resolveBudgetPeriod(all, 'calendar', '2026-07').食費, 11000)
+  assert.equal(resolveBudgetPeriod(all, 'cycle', '2026-07-25')['__cyc:食費'], 9000)
+})
+
+test('後払いを除外し、手動実績を合計へ反映する', () => {
+  const transactions = [
+    { type: 'expense', category: '食費', amount: 1000 },
+    { type: 'expense', category: '交通費', amount: 500 },
+    { type: 'credit', category: '食費', amount: 3000 },
+  ]
+  const result = calculateCashBudgetSpending(transactions, [{ name: '食費' }, { name: '交通費' }], { 食費: 800 })
+  assert.deepEqual(result.categorySpending, { 食費: 1000, 交通費: 500 })
+  assert.equal(result.totalSpent, 1300)
+})

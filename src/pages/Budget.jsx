@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
-import { format, startOfMonth, endOfMonth, getDaysInMonth, addMonths, subMonths, addDays } from 'date-fns'
+import { format, startOfMonth, endOfMonth, getDaysInMonth, addMonths, subMonths, addDays, differenceInCalendarDays } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
+import { calculateCashBudgetSpending, makeBudgetPeriodKey, resolveBudgetPeriod } from '../lib/budgetPeriods'
 
 function ProgressBar({ pct, color, bg: bgColor }) {
   return (
@@ -101,9 +102,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const [editingPayday, setEditingPayday] = useState(false)
   const [paydayInput, setPaydayInput] = useState('25')
   const [assets, setAssets] = useState([])
+  const [creditMethods, setCreditMethods] = useState([])
   const [transactions, setTransactions] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
-  const [budgets, setBudgets] = useState({})
+  const [allBudgets, setAllBudgets] = useState({})
   const [categories, setCategories] = useState([])
   const [editLimit, setEditLimit] = useState(null)
   const [limitInput, setLimitInput] = useState('')
@@ -124,6 +126,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     try { return JSON.parse(localStorage.getItem('paymentTabAssets') || '[]') } catch { return [] }
   })
   const [showAssetPicker, setShowAssetPicker] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -142,12 +145,20 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     periodEnd = endOfMonth(currentDate)
   }
 
-  const daysInPeriod = Math.round((periodEnd - periodStart) / 86400000) + 1
-  const isCurrentPeriod = today >= periodStart && today <= periodEnd
-  const dayOfPeriod = isCurrentPeriod ? Math.round((today - periodStart) / 86400000) + 1 : daysInPeriod
-  const daysLeft = isCurrentPeriod ? Math.max(1, daysInPeriod - dayOfPeriod + 1) : 1
   const periodStartKey = format(periodStart, 'yyyy-MM-dd')
   const periodEndKey = format(periodEnd, 'yyyy-MM-dd')
+  const todayKey = format(today, 'yyyy-MM-dd')
+  const daysInPeriod = differenceInCalendarDays(periodEnd, periodStart) + 1
+  const isCurrentPeriod = todayKey >= periodStartKey && todayKey <= periodEndKey
+  const isPastPeriod = periodEndKey < todayKey
+  const dayOfPeriod = isCurrentPeriod ? differenceInCalendarDays(today, periodStart) + 1 : (isPastPeriod ? daysInPeriod : 0)
+  const daysLeft = isCurrentPeriod ? Math.max(1, daysInPeriod - dayOfPeriod + 1) : (isPastPeriod ? 0 : daysInPeriod)
+  const budgetMode = useCycle ? 'cycle' : 'calendar'
+  const budgetPeriodId = useCycle ? periodStartKey : format(currentDate, 'yyyy-MM')
+  const budgets = useMemo(
+    () => resolveBudgetPeriod(allBudgets, budgetMode, budgetPeriodId),
+    [allBudgets, budgetMode, budgetPeriodId],
+  )
   const periodLabel = useCycle
     ? `${format(periodStart, 'M/d')}〜${format(periodEnd, 'M/d')}`
     : format(currentDate, 'yyyy年M月', { locale: ja })
@@ -188,6 +199,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     const [
       { data: assetData }, { data: txData }, { data: rsData },
       { data: budgetData }, { data: catData }, { data: profileData },
+      { data: cardData }, { data: serviceData },
     ] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
@@ -195,6 +207,8 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
       supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order'),
       supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
+      supabase.from('credit_cards').select('*').eq('user_id', session.user.id),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id),
     ])
     if (assetData) setAssets(assetData)
     if (txData) setTransactions(txData)
@@ -202,13 +216,19 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     if (budgetData) {
       const map = {}
       budgetData.forEach(b => { map[b.category] = b.amount })
-      setBudgets(map)
+      setAllBudgets(map)
     }
     if (catData) setCategories(catData)
     if (profileData?.payday) {
       setPayday(profileData.payday)
       setPaydayInput(String(profileData.payday))
     }
+    const methodMap = new Map()
+    ;[...(cardData || []), ...(serviceData || []).filter(service => ['credit_card', 'deferred'].includes(service.kind))]
+      .forEach(method => {
+        if (method.name && !methodMap.has(method.name)) methodMap.set(method.name, method)
+      })
+    setCreditMethods([...methodMap.values()])
     setLoading(false)
   }
 
@@ -228,37 +248,44 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setUseCycle(next)
   }
 
-  async function saveLimit(key, amount) {
-    await supabase.from('budgets').upsert(
-      { user_id: session.user.id, category: key, amount: parseInt(amount) || 0 },
+  async function persistBudget(key, amount) {
+    const value = parseInt(amount) || 0
+    const storageKey = key.startsWith('__earmark:')
+      ? key
+      : makeBudgetPeriodKey(key, budgetMode, budgetPeriodId)
+    const { error } = await supabase.from('budgets').upsert(
+      { user_id: session.user.id, category: storageKey, amount: value },
       { onConflict: 'user_id,category' }
     )
-    setBudgets(p => ({ ...p, [key]: parseInt(amount) || 0 }))
+    if (error) {
+      setSaveError(error.message || '予算を保存できませんでした')
+      return false
+    }
+    setAllBudgets(p => ({ ...p, [storageKey]: value }))
+    setSaveError('')
+    return true
+  }
+
+  async function saveLimit(key, amount) {
+    if (!await persistBudget(key, amount)) return
     setEditLimit(null)
   }
 
   async function saveBudgetKey(key, amount) {
-    const val = parseInt(amount) || 0
-    await supabase.from('budgets').upsert(
-      { user_id: session.user.id, category: key, amount: val },
-      { onConflict: 'user_id,category' }
-    )
-    setBudgets(p => ({ ...p, [key]: val }))
+    return persistBudget(key, amount)
   }
 
   async function saveCategoryBudget(cat, amount) {
     const key = catKey(cat, useCycle)
-    await supabase.from('budgets').upsert(
-      { user_id: session.user.id, category: key, amount: parseInt(amount) || 0 },
-      { onConflict: 'user_id,category' }
-    )
-    setBudgets(p => ({ ...p, [key]: parseInt(amount) || 0 }))
+    if (!await persistBudget(key, amount)) return
     setEditBudget(null)
   }
 
   async function savePayday(day) {
     const d = Math.min(28, Math.max(1, parseInt(day) || 25))
-    await supabase.from('profiles').update({ payday: d }).eq('id', session.user.id)
+    const { error } = await supabase.from('profiles').update({ payday: d }).eq('id', session.user.id)
+    if (error) { setSaveError(error.message || '給料日を保存できませんでした'); return }
+    setSaveError('')
     setPayday(d)
     setPaydayInput(String(d))
     setEditingPayday(false)
@@ -274,7 +301,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   async function saveEarmark(name, amount) {
     if (!name.trim() || !amount) return
-    await saveBudgetKey(`__earmark:${name.trim()}`, amount)
+    if (!await saveBudgetKey(`__earmark:${name.trim()}`, amount)) return
     setAddingEarmark(false)
     setEarmarkNameInput('')
     setEarmarkAmountInput('')
@@ -282,8 +309,10 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   async function deleteEarmark(name) {
     const key = `__earmark:${name}`
-    await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
-    setBudgets(p => { const n = { ...p }; delete n[key]; return n })
+    const { error } = await supabase.from('budgets').delete().eq('user_id', session.user.id).eq('category', key)
+    if (error) { setSaveError(error.message || '先取り項目を削除できませんでした'); return }
+    setAllBudgets(p => { const n = { ...p }; delete n[key]; return n })
+    setSaveError('')
   }
 
   function saveManualSpent(catName, value) {
@@ -313,13 +342,8 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
   const deferredSpent = periodTx.filter(t => ['deferred', 'credit'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-  const cashSpent = periodTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
-  const totalSpent = cashSpent + deferredSpent
-
-  const catMap = {}
-  periodTx.filter(t => ['expense', 'deferred', 'credit'].includes(t.type)).forEach(t => {
-    if (t.category) catMap[t.category] = (catMap[t.category] || 0) + t.amount
-  })
+  const { categorySpending: catMap, totalSpent } = calculateCashBudgetSpending(periodTx, categories, manualSpents)
+  const cashSpent = totalSpent
 
   const totalBudget = categories.reduce((s, c) => s + (budgets[catKey(c.name, useCycle)] || 0), 0)
   const effectiveSpent = (catName) => catName in manualSpents ? manualSpents[catName] : (catMap[catName] || 0)
@@ -329,12 +353,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     .map(c => ({ cat: c.name, limit: budgets[catKey(c.name, useCycle)], spent: effectiveSpent(c.name), over: effectiveSpent(c.name) - budgets[catKey(c.name, useCycle)] }))
 
   const remaining = totalBudget - totalSpent
-  const dailyRemaining = Math.round(remaining / daysLeft)
+  const dailyRemaining = daysLeft > 0 ? Math.round(remaining / daysLeft) : 0
   const projectedTotal = (dayOfPeriod > 0 ? totalSpent / dayOfPeriod : 0) * daysInPeriod
   const totalPct = totalBudget > 0 ? Math.min(100, Math.round(totalSpent / totalBudget * 100)) : 0
 
-  let paceLabel = '-', paceColor = muted
-  if (totalBudget > 0) {
+  let paceLabel = isCurrentPeriod ? '-' : (isPastPeriod ? '期間終了' : '開始前'), paceColor = muted
+  if (totalBudget > 0 && isCurrentPeriod) {
     const r = projectedTotal / totalBudget
     if (r > 1.15) { paceLabel = '多め ⚠️'; paceColor = '#dc2626' }
     else if (r > 1.0) { paceLabel = 'やや多め'; paceColor = '#f97316' }
@@ -379,12 +403,29 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     assetSpendMap[t.asset_id] = (assetSpendMap[t.asset_id] || 0) + t.amount
   })
   const creditSpendMap = {}
-  periodTx.filter(t => t.type === 'credit' && t.asset_id).forEach(t => {
-    creditSpendMap[t.asset_id] = (creditSpendMap[t.asset_id] || 0) + t.amount
+  periodTx.filter(t => ['credit', 'deferred'].includes(t.type) && t.credit_card).forEach(t => {
+    creditSpendMap[t.credit_card] = (creditSpendMap[t.credit_card] || 0) + t.amount
   })
 
-  const creditAssets = assets.filter(a => a.type === 'credit')
-  const liquidAssets = assets.filter(a => ['cash', 'bank', 'ewallet', 'debit'].includes(a.type))
+  const paymentOptions = useMemo(() => [
+    ...creditMethods.map(method => ({ ...method, trackingId: `card:${method.name}`, trackingType: 'card', type: 'credit' })),
+    ...assets.map(asset => ({ ...asset, trackingId: `asset:${asset.id}`, trackingType: 'asset' })),
+  ], [assets, creditMethods])
+  const selectedPaymentOptions = paymentOptions.filter(option =>
+    selectedPaymentAssets.includes(option.trackingId) || selectedPaymentAssets.includes(option.id),
+  )
+
+  useEffect(() => {
+    if (!paymentOptions.length || !selectedPaymentAssets.length) return
+    const normalized = [...new Set(selectedPaymentAssets.map(selected => {
+      const option = paymentOptions.find(item => item.trackingId === selected || item.id === selected)
+      return option?.trackingId
+    }).filter(Boolean))]
+    if (JSON.stringify(normalized) !== JSON.stringify(selectedPaymentAssets)) {
+      setSelectedPaymentAssets(normalized)
+      localStorage.setItem('paymentTabAssets', JSON.stringify(normalized))
+    }
+  }, [paymentOptions, selectedPaymentAssets])
   const isSideNav = navStyle === 'side'
 
   const tabStyle = (key) => ({
@@ -471,6 +512,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
       {/* Header */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 12px' }}>
         <div style={{ fontSize: '18px', fontWeight: '700', color: ink, marginBottom: '12px' }}>予算管理</div>
+        {saveError && (
+          <div role="alert" style={{ background: '#fee2e2', border: '1px solid #fca5a5', color: '#b42318', borderRadius: '8px', padding: '8px 10px', marginBottom: '10px', fontSize: '12px' }}>
+            {saveError}
+          </div>
+        )}
 
         {/* Mode toggle */}
         <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
@@ -711,7 +757,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <input type="number" value={limitInput} onChange={e => setLimitInput(e.target.value)}
                           placeholder="例: 100000" autoFocus
                           style={{ width: '100px', padding: '4px 6px', border: `1px solid ${accent}`, borderRadius: '6px', fontSize: '13px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }} />
-                        <button onClick={async () => { await saveBudgetKey(incomeKey, limitInput); setEditLimit(null) }}
+                        <button onClick={async () => { if (await saveBudgetKey(incomeKey, limitInput)) setEditLimit(null) }}
                           style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
                         <button onClick={() => setEditLimit(null)}
                           style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
@@ -848,13 +894,13 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                             autoFocus />
                           <button onClick={async () => {
                               if (limitInput.trim() === '') { setEditLimit(null); return }
-                              await saveBudgetKey(deferredTotalKey, limitInput); setEditLimit(null)
+                              if (await saveBudgetKey(deferredTotalKey, limitInput)) setEditLimit(null)
                             }}
                             style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
                           <button onClick={() => setEditLimit(null)}
                             style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
                         </div>
-                        <button onClick={async () => { await saveBudgetKey(deferredTotalKey, '0'); setEditLimit(null) }}
+                        <button onClick={async () => { if (await saveBudgetKey(deferredTotalKey, '0')) setEditLimit(null) }}
                           style={{ padding: '4px 12px', background: '#fee2e2', color: warnColor, border: 'none', borderRadius: '6px', fontSize: '11px', cursor: 'pointer', fontWeight: '700' }}>¥0で封印する</button>
                       </div>
                     ) : (
@@ -941,7 +987,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <input type="number" value={limitInput} onChange={e => setLimitInput(e.target.value)}
                           style={{ width: '80px', padding: '4px 6px', border: `1px solid ${accent}`, borderRadius: '6px', fontSize: '12px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }}
                           autoFocus />
-                        <button onClick={async () => { await saveBudgetKey(cashTotalKey, limitInput); setEditLimit(null) }}
+                        <button onClick={async () => { if (await saveBudgetKey(cashTotalKey, limitInput)) setEditLimit(null) }}
                           style={{ padding: '4px 10px', background: accent, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontWeight: '600' }}>保存</button>
                         <button onClick={() => setEditLimit(null)}
                           style={{ padding: '4px 8px', background: surface2, color: muted, border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>×</button>
@@ -1142,13 +1188,13 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                   <button onClick={() => setShowAssetPicker(false)}
                     style={{ background: 'none', border: 'none', color: muted, fontSize: '18px', cursor: 'pointer', lineHeight: 1 }}>×</button>
                 </div>
-                {assets.length === 0 ? (
-                  <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '12px 0' }}>資産ページで資産を登録してください</div>
+                {paymentOptions.length === 0 ? (
+                  <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '12px 0' }}>資産またはカードを登録してください</div>
                 ) : (
-                  assets.map(a => {
-                    const checked = selectedPaymentAssets.includes(a.id)
+                  paymentOptions.map(a => {
+                    const checked = selectedPaymentAssets.includes(a.trackingId) || selectedPaymentAssets.includes(a.id)
                     return (
-                      <button key={a.id} onClick={() => togglePaymentAsset(a.id)} style={{
+                      <button key={a.trackingId} onClick={() => togglePaymentAsset(a.trackingId)} style={{
                         width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '10px',
                         background: checked ? accent + '12' : 'transparent',
                         border: `1px solid ${checked ? accent + '44' : border}`,
@@ -1157,9 +1203,9 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                         <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: `2px solid ${checked ? accent : (dm ? '#3a4050' : '#d0ccc8')}`, background: checked ? accent : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           {checked && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
                         </div>
-                        <AssetIcon type={a.type} size={18} color={a.color || accent} />
+                        <AssetIcon type={a.trackingType === 'card' ? 'credit' : a.type} size={18} color={a.color || accent} />
                         <span style={{ flex: 1, fontSize: '13px', color: ink, textAlign: 'left' }}>{a.name}</span>
-                        <span style={{ fontSize: '10px', color: muted }}>{a.type === 'credit' ? 'クレカ' : a.type === 'bank' ? '口座' : a.type === 'cash' ? '現金' : a.type}</span>
+                        <span style={{ fontSize: '10px', color: muted }}>{a.trackingType === 'card' ? 'クレカ・後払い' : a.type === 'bank' ? '口座' : a.type === 'cash' ? '現金' : a.type}</span>
                       </button>
                     )
                   })
@@ -1180,17 +1226,17 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
             </div>
 
             {/* 選択済み資産のカード */}
-            {selectedPaymentAssets.length === 0 ? (
+            {selectedPaymentOptions.length === 0 ? (
               <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '40px 20px', background: surface, border: `1px solid ${border}`, borderRadius: '14px' }}>
                 「資産を追加」から管理したい資産を選んでください
               </div>
             ) : (
               <>
-                {assets.filter(a => selectedPaymentAssets.includes(a.id) && a.type === 'credit').map(a => (
-                  <PaymentCard key={a.id} a={a} spent={creditSpendMap[a.id] || 0} limitKey={ccKey(a.id, useCycle)} isCredit={true} />
+                {selectedPaymentOptions.filter(option => option.trackingType === 'card').map(a => (
+                  <PaymentCard key={a.trackingId} a={a} spent={creditSpendMap[a.name] || 0} limitKey={ccKey(a.trackingId, useCycle)} isCredit={true} />
                 ))}
-                {assets.filter(a => selectedPaymentAssets.includes(a.id) && ['cash', 'bank', 'ewallet', 'debit'].includes(a.type)).map(a => (
-                  <PaymentCard key={a.id} a={a} spent={assetSpendMap[a.id] || 0} limitKey={cashKey(a.id, useCycle)} isCredit={false} />
+                {selectedPaymentOptions.filter(option => option.trackingType === 'asset').map(a => (
+                  <PaymentCard key={a.trackingId} a={a} spent={assetSpendMap[a.id] || 0} limitKey={cashKey(a.id, useCycle)} isCredit={false} />
                 ))}
               </>
             )}

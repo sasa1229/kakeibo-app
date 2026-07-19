@@ -7,6 +7,8 @@ import { ja } from 'date-fns/locale'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
+import ActionNotice from '../components/ActionNotice'
+import { getUserErrorMessage } from '../lib/userError'
 
 function SwipeRow({ children, onDelete, id }) {
   const rowRef = useRef(null)
@@ -118,6 +120,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [receiptFile, setReceiptFile] = useState(null)
   const [receiptDeleted, setReceiptDeleted] = useState(false)
   const [showHighlight, setShowHighlight] = useState(!!highlightId)
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [editSaving, setEditSaving] = useState(false)
+  const pendingDeleteRef = useRef(null)
   const scrolledRef = useRef(false)
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
@@ -162,91 +168,69 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     setLoading(false)
   }
 
-  async function handleDelete(id) {
-    if (!confirm('この取引を削除しますか？')) return
-    const tx = transactions.find(t => t.id === id)
-    if (tx && tx.asset_id) {
-      const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
-      if (!isPaymentType(tx.type) && tx.type !== 'saving') {
-        const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', tx.asset_id).single()
-        if (latestAsset) {
-          const sign = tx.type === 'income' ? -1 : 1
-          await supabase.from('assets').update({ balance: latestAsset.balance + sign * tx.amount }).eq('id', tx.asset_id)
-        }
-      }
-      if (tx.type === 'transfer_out') {
-        const { data: pairedTx } = await supabase.from('transactions')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .eq('type', 'transfer_in')
-          .eq('date', tx.date)
-          .eq('amount', tx.amount)
-          .eq('memo', tx.memo)
-          .limit(1)
-          .single()
-        if (pairedTx?.asset_id) {
-          const { data: toAsset } = await supabase.from('assets').select('balance').eq('id', pairedTx.asset_id).single()
-          if (toAsset) {
-            await supabase.from('assets').update({ balance: toAsset.balance - pairedTx.amount }).eq('id', pairedTx.asset_id)
-          }
-          await supabase.from('transactions').delete().eq('id', pairedTx.id)
-        }
-      }
-      if (tx.type === 'payment') {
-        const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', tx.asset_id).single()
-        if (latestAsset) await supabase.from('assets').update({ balance: latestAsset.balance + tx.amount }).eq('id', tx.asset_id)
-        if (tx.payment_ref_ids && tx.payment_ref_ids.length > 0) {
-          await supabase.from('transactions').update({ is_paid: false }).in('id', tx.payment_ref_ids)
-        }
-      }
+  async function commitDelete(item) {
+    if (!item) return
+    clearTimeout(item.timer)
+    pendingDeleteRef.current = null
+    setPendingDelete(null)
+    const { error } = await supabase.rpc('delete_transaction_with_balance', { p_transaction_id: item.tx.id })
+    if (error) {
+      setTransactions(prev => [...prev, item.tx].sort((a, b) =>
+        b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || '')
+      ))
+      setNotice({
+        type: 'error', title: '削除できませんでした',
+        message: getUserErrorMessage(error, '明細の削除に失敗しました'),
+        onRetry: () => handleDelete(item.tx.id),
+      })
+      return
     }
-    await supabase.from('transactions').delete().eq('id', id).eq('user_id', session.user.id)
-    fetchData()
+    await fetchData()
+  }
+
+  async function handleDelete(id) {
+    const tx = transactions.find(t => t.id === id)
+    if (!tx) return
+    if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
+    setTransactions(prev => prev.filter(t => t.id !== id))
+    const item = { tx, timer: null }
+    item.timer = setTimeout(() => commitDelete(item), 5000)
+    pendingDeleteRef.current = item
+    setPendingDelete(item)
+  }
+
+  function undoDelete() {
+    const item = pendingDeleteRef.current
+    if (!item) return
+    clearTimeout(item.timer)
+    pendingDeleteRef.current = null
+    setPendingDelete(null)
+    setTransactions(prev => [...prev, item.tx].sort((a, b) =>
+      b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || '')
+    ))
   }
 
   async function handleTogglePaid(t) {
+    let error
     if (!t.is_paid) {
       const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
-      const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
-      const todayStr = new Date().toISOString().slice(0, 10)
       const card = (cards || []).find(c => c.name === t.credit_card)
       const billingAssetId = t.asset_id || card?.billing_asset_id || null
-      const billingAsset = billingAssetId ? allAssets?.find(a => a.id === billingAssetId) : null
-      if (!billingAsset) {
-        setPaymentAlertModal({ memo: t.memo || t.category, date: t.date })
-        return
-      }
-      const assetBalance = billingAsset.balance || 0
-      await supabase.from('assets').update({ balance: assetBalance - t.amount }).eq('id', billingAsset.id)
-      await supabase.from('transactions').insert({
-        user_id: session.user.id, type: 'payment', amount: t.amount, date: todayStr,
-        category: 'クレカ支払い', memo: `${billingAsset.name}から¥${t.amount.toLocaleString()}引き落とし`,
-        asset_id: billingAsset.id, payment_ref_ids: [t.id], is_paid: true,
-      })
-      await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
+      if (!billingAssetId) { setPaymentAlertModal({ memo: t.memo || t.category, date: t.date }); return }
+      ;({ error } = await supabase.rpc('process_card_payment', {
+        p_asset_id: billingAssetId, p_transaction_ids: [t.id],
+        p_date: new Date().toISOString().slice(0, 10),
+      }))
     } else {
-      const { data: payTxs } = await supabase.from('transactions')
-        .select('*').eq('user_id', session.user.id).eq('type', 'payment')
-        .contains('payment_ref_ids', [t.id])
-      if (payTxs && payTxs.length > 0) {
-        for (const payTx of payTxs) {
-          if (!payTx.asset_id) continue
-          const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
-          if ((payTx.payment_ref_ids || []).length <= 1) {
-            if (asset) await supabase.from('assets').update({ balance: asset.balance + payTx.amount }).eq('id', payTx.asset_id)
-            await supabase.from('transactions').delete().eq('id', payTx.id)
-          } else {
-            if (asset) await supabase.from('assets').update({ balance: asset.balance + t.amount }).eq('id', payTx.asset_id)
-            const newRefs = payTx.payment_ref_ids.filter(id => id !== t.id)
-            await supabase.from('transactions').update({
-              payment_ref_ids: newRefs,
-              amount: payTx.amount - t.amount,
-              memo: payTx.memo.replace(/（\d+件）/, `（${newRefs.length}件）`),
-            }).eq('id', payTx.id)
-          }
-        }
-      }
-      await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
+      ;({ error } = await supabase.rpc('undo_card_payment', { p_transaction_id: t.id }))
+    }
+    if (error) {
+      setNotice({
+        type: 'error', title: '支払い状態を変更できませんでした',
+        message: getUserErrorMessage(error, '支払い状態の変更に失敗しました'),
+        onRetry: () => handleTogglePaid(t),
+      })
+      return
     }
     fetchData()
   }
@@ -293,9 +277,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function handleEditSave() {
+    if (editSaving) return
     if (!editForm.amount || parseInt(editForm.amount) <= 0) return alert('金額を入力してください')
+    setEditSaving(true)
     const newAmount = parseInt(editForm.amount)
-    const oldAmount = editTx.amount
 
     let receiptUrl = editTx.receipt_url || null
     if (receiptFile) {
@@ -312,32 +297,21 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       receiptUrl = null
     }
 
-    await supabase.from('transactions').update({
-      type: editForm.type, amount: newAmount, date: editForm.date,
-      memo: editForm.memo, category: editForm.category,
-      asset_id: editForm.asset_id || null, updated_at: new Date().toISOString(),
-      receipt_url: receiptUrl,
-    }).eq('id', editTx.id)
-    const oldAssetId = editTx.asset_id
-    const newAssetId = editForm.asset_id || null
-    const isPaymentType = (type) => type === 'credit' || type === 'deferred' || type === 'payment'
-    const isSavingType = (type) => type === 'saving'
-    if (!isPaymentType(editTx.type) && !isPaymentType(editForm.type) && !isSavingType(editTx.type) && !isSavingType(editForm.type)) {
-      const oldSign = editTx.type === 'income' ? 1 : -1
-      const newSign = editForm.type === 'income' ? 1 : -1
-      if (oldAssetId && oldAssetId !== newAssetId) {
-        const oldAsset = assets.find(a => a.id === oldAssetId)
-        if (oldAsset) await supabase.from('assets').update({ balance: oldAsset.balance - oldSign * oldAmount }).eq('id', oldAssetId)
-      }
-      if (newAssetId && newAssetId !== oldAssetId) {
-        const newAsset = assets.find(a => a.id === newAssetId)
-        if (newAsset) await supabase.from('assets').update({ balance: newAsset.balance + newSign * newAmount }).eq('id', newAssetId)
-      }
-      if (oldAssetId && oldAssetId === newAssetId) {
-        const asset = assets.find(a => a.id === oldAssetId)
-        if (asset) await supabase.from('assets').update({ balance: asset.balance - oldSign * oldAmount + newSign * newAmount }).eq('id', oldAssetId)
-      }
+    const { error } = await supabase.rpc('update_transaction_with_balance', {
+      p_transaction_id: editTx.id, p_type: editForm.type, p_amount: newAmount,
+      p_date: editForm.date, p_memo: editForm.memo, p_category: editForm.category,
+      p_asset_id: editForm.asset_id || null, p_receipt_url: receiptUrl,
+    })
+    if (error) {
+      setNotice({
+        type: 'error', title: '変更を保存できませんでした',
+        message: getUserErrorMessage(error, '明細の更新に失敗しました'),
+        onRetry: handleEditSave,
+      })
+      setEditSaving(false)
+      return
     }
+    setEditSaving(false)
     setEditTx(null)
     fetchData()
   }
@@ -356,8 +330,20 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   const filtered = transactions.filter(t => {
     if (t.type === 'transfer_in') return false
-    const matchSearch = search === '' || (t.memo || '').includes(search) || (t.category || '').includes(search)
-    const matchType = filterType === 'all' ? true : filterType === 'payment' ? t.type === 'payment' : t.type === filterType
+    const query = search.trim().toLocaleLowerCase('ja')
+    const assetName = assets.find(a => a.id === t.asset_id)?.name || ''
+    const searchable = [t.memo, t.category, assetName, t.credit_card, t.amount]
+      .filter(value => value !== null && value !== undefined)
+      .join(' ')
+      .toLocaleLowerCase('ja')
+    const matchSearch = query === '' || searchable.includes(query)
+    const typeGroups = {
+      expense_group: ['expense', 'credit', 'deferred'],
+      card_group: ['credit', 'deferred', 'payment'],
+      transfer: ['transfer_out', 'transfer_in'],
+    }
+    const matchType = filterType === 'all'
+      || (typeGroups[filterType]?.includes(t.type) ?? t.type === filterType)
     const matchDateFrom = !dateFrom || t.date >= dateFrom
     const matchDateTo = !dateTo || t.date <= dateTo
     return matchSearch && matchType && matchDateFrom && matchDateTo
@@ -383,6 +369,15 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   function getCatIcon(name) {
     return categories.find(c => c.name === name)?.icon || null
+  }
+
+  function getBalanceImpact(t) {
+    if (!t.asset_id) return '残高への反映なし'
+    if (t.type === 'income') return `残高 ＋¥${t.amount.toLocaleString()}`
+    if (t.type === 'expense' || t.type === 'payment') return `残高 −¥${t.amount.toLocaleString()}`
+    if (t.type === 'credit' || t.type === 'deferred') return t.is_paid ? '支払い済み' : '支払い時に残高へ反映'
+    if (isTransfer(t.type)) return '振替元・振替先に反映'
+    return '残高への反映なし'
   }
 
   const isSideNav = navStyle === 'side'
@@ -517,10 +512,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
                 borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '14px',
               }}>キャンセル</button>
-              <button onClick={handleEditSave} style={{
+              <button onClick={handleEditSave} disabled={editSaving} style={{
                 flex: 2, padding: '12px', background: accent, border: 'none',
-                borderRadius: '10px', color: '#fff', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold',
-              }}>保存する</button>
+                borderRadius: '10px', color: '#fff', cursor: editSaving ? 'not-allowed' : 'pointer',
+                fontSize: '14px', fontWeight: 'bold', opacity: editSaving ? 0.65 : 1,
+              }}>{editSaving ? '保存中...' : '保存する'}</button>
             </div>
           </div>
         </div>
@@ -612,17 +608,17 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       {/* 検索・フィルター */}
       <div style={{ background: surface, padding: '10px 16px', borderBottom: `1px solid ${border}` }}>
         <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="メモ・カテゴリで検索..."
+          placeholder="店名・メモ・カテゴリ・口座・金額で検索..."
           style={{ width: '100%', padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '20px', fontSize: '13px', background: inputBg, outline: 'none', color: ink, marginBottom: '8px', boxSizing: 'border-box' }}
         />
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'すべて' },
             { key: 'income', label: '収入' },
-            { key: 'expense', label: '支出' },
+            { key: 'expense_group', label: '支出' },
             { key: 'saving', label: '貯金' },
-            { key: 'credit', label: 'クレカ' },
-            { key: 'deferred', label: '後払い' },
+            { key: 'card_group', label: 'カード・後払い' },
+            { key: 'transfer', label: '振替' },
           ].map(f => (
             <button key={f.key} onClick={() => setFilterType(f.key)} style={{
               padding: '5px 13px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
@@ -730,6 +726,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         const a = assets.find(x => x.id === t.asset_id)
                         return a ? <span style={{ color: a.color, background: a.color + '22', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={a.type} size={11} color={a.color} />{a.name}</span> : null
                       })()}
+                      <span style={{
+                        color: muted, background: dm ? '#252a3a' : '#f5f2ee',
+                        padding: '1px 6px', borderRadius: '4px',
+                      }}>{getBalanceImpact(t)}</span>
                       {t.is_credit && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>クレカ · {t.billing_month?.replace('-', '年')}月請求</span>}
                       {t.type === 'deferred' && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>{t.credit_card} · {t.billing_month?.replace('-', '年')}月請求</span>}
                       {t.is_recurring && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>定期</span>}
@@ -761,6 +761,29 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         ))}
       </div>
+
+      {pendingDelete && (
+        <div style={{
+          position: 'fixed', left: '50%', bottom: navStyle === 'bottom' ? '78px' : '20px',
+          transform: 'translateX(-50%)', zIndex: 1000,
+          width: 'calc(100% - 32px)', maxWidth: '440px',
+          background: '#292524', color: '#fff',
+          borderRadius: '12px', padding: '11px 14px',
+          boxShadow: '0 8px 28px rgba(0,0,0,0.25)',
+          display: 'flex', alignItems: 'center', gap: '12px',
+          boxSizing: 'border-box',
+        }}>
+          <span style={{ flex: 1, fontSize: '13px', lineHeight: 1.4 }}>
+            「{pendingDelete.tx.memo || pendingDelete.tx.category || '取引'}」を削除します
+          </span>
+          <button onClick={undoDelete} style={{
+            border: 'none', background: 'transparent', color: '#fbbf24',
+            fontSize: '13px', fontWeight: '700', cursor: 'pointer',
+            padding: '5px 2px', whiteSpace: 'nowrap',
+          }}>元に戻す</button>
+        </div>
+      )}
+      <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
     </div>
   )
 }

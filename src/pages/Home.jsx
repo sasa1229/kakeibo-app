@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths, subMonths, differenceInDays } from 'date-fns'
@@ -8,6 +8,9 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
+import { resolveBudgetPeriod } from '../lib/budgetPeriods'
+import ActionNotice from '../components/ActionNotice'
+import { getUserErrorMessage } from '../lib/userError'
 
 function HmIcn({ type, size = 14, color = 'currentColor' }) {
   const p = { width: size, height: size, fill: 'none', stroke: color, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24', display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }
@@ -20,6 +23,7 @@ function HmIcn({ type, size = 14, color = 'currentColor' }) {
     case 'check':   return <svg {...p}><polyline points="20 6 9 17 4 12"/></svg>
     case 'grip':    return <svg {...p} fill={color} stroke="none"><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="6" r="1.5"/><circle cx="8" cy="12" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg>
     case 'gear':    return <svg {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    case 'list':    return <svg {...p}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill={color} stroke="none"/><circle cx="3" cy="12" r="1" fill={color} stroke="none"/><circle cx="3" cy="18" r="1" fill={color} stroke="none"/></svg>
     case 'person':  return <svg {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
     default:        return <svg {...p}><circle cx="12" cy="12" r="4"/></svg>
   }
@@ -34,7 +38,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
-  const [budgets, setBudgets] = useState({})
+  const [allBudgets, setAllBudgets] = useState({})
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
@@ -52,16 +56,28 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     try {
       const saved = JSON.parse(localStorage.getItem('homeWidgetOrder') || 'null')
       if (saved && DEFAULT_WIDGET_ORDER.every(w => saved.includes(w))) return saved
-    } catch(e) {}
+    } catch (error) {
+      console.warn('ホーム画面の並び順を復元できませんでした', error)
+    }
     return DEFAULT_WIDGET_ORDER
   })
   const [editLayout, setEditLayout] = useState(false)
+  const [notice, setNotice] = useState(null)
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
 
   const monthKey = format(currentDate, 'yyyy-MM')
   const nextMonthKey = format(addMonths(currentDate, 1), 'yyyy-MM')
+  const currentPayday = Math.min(28, Math.max(1, Number(profile.payday) || 25))
+  const cycleAnchor = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentPayday)
+  const cycleStart = currentDate < cycleAnchor ? subMonths(cycleAnchor, 1) : cycleAnchor
+  const budgetMode = homeBudgetMode === 'cycle' ? 'cycle' : 'calendar'
+  const budgetPeriodId = budgetMode === 'cycle' ? format(cycleStart, 'yyyy-MM-dd') : monthKey
+  const budgets = useMemo(
+    () => resolveBudgetPeriod(allBudgets, budgetMode, budgetPeriodId),
+    [allBudgets, budgetMode, budgetPeriodId],
+  )
 
   useEffect(() => { fetchData() }, [currentDate])
   useEffect(() => {
@@ -104,7 +120,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     if (budgetData) {
       const map = {}
       budgetData.forEach(b => { map[b.category] = b.amount })
-      setBudgets(map)
+      setAllBudgets(map)
     }
     if (profileData) {
       setProfile(profileData)
@@ -156,8 +172,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
 
     for (const t of txList) {
-      const totalAmount = t.amount
-
       // 引き落とし先を決定：取引に直接設定されたasset_idを優先
       const card = (cards || []).find(c => c.name === t.credit_card)
       const billingAssetId = t.asset_id || card?.billing_asset_id || null
@@ -174,51 +188,27 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         return
       }
 
-      // 口座残高を減らす
-      const assetBalance = billingAsset.balance || 0
-      await supabase.from('assets').update({ balance: assetBalance - totalAmount }).eq('id', billingAsset.id)
-      const memo = `${billingAsset.name}から¥${totalAmount.toLocaleString()}引き落とし`
-
-      // 支払い履歴をtransactionsに追加
-      await supabase.from('transactions').insert({
-        user_id: session.user.id,
-        type: 'payment',
-        amount: totalAmount,
-        date: todayStr,
-        category: 'クレカ支払い',
-        memo,
-        asset_id: billingAsset.id,
-        payment_ref_ids: [t.id],
-        is_paid: true,
+      const { error } = await supabase.rpc('process_card_payment', {
+        p_asset_id: billingAsset.id,
+        p_transaction_ids: [t.id],
+        p_date: todayStr,
       })
-
-      // 元取引を支払い済みに更新
-      await supabase.from('transactions').update({ is_paid: true }).eq('id', t.id)
+      if (error) throw error
     }
   }
 
   async function handleUndoPayment(t) {
     if (!confirm('支払い済みを取り消しますか？')) return
-    const { data: payTxs } = await supabase.from('transactions')
-      .select('*').eq('user_id', session.user.id).eq('type', 'payment')
-      .contains('payment_ref_ids', [t.id])
-    for (const payTx of (payTxs || [])) {
-      if (!payTx.asset_id) continue
-      const { data: asset } = await supabase.from('assets').select('balance').eq('id', payTx.asset_id).single()
-      if ((payTx.payment_ref_ids || []).length <= 1) {
-        if (asset) await supabase.from('assets').update({ balance: asset.balance + payTx.amount }).eq('id', payTx.asset_id)
-        await supabase.from('transactions').delete().eq('id', payTx.id)
-      } else {
-        if (asset) await supabase.from('assets').update({ balance: asset.balance + t.amount }).eq('id', payTx.asset_id)
-        const newRefs = payTx.payment_ref_ids.filter(id => id !== t.id)
-        await supabase.from('transactions').update({
-          payment_ref_ids: newRefs,
-          amount: payTx.amount - t.amount,
-          memo: payTx.memo.replace(/（\d+件）/, `（${newRefs.length}件）`),
-        }).eq('id', payTx.id)
-      }
+    const { error } = await supabase.rpc('undo_card_payment', { p_transaction_id: t.id })
+    if (error) {
+      console.error(error)
+      setNotice({
+        type: 'error', title: '支払いを取り消せませんでした',
+        message: getUserErrorMessage(error, '支払い取消に失敗しました'),
+        onRetry: () => handleUndoPayment(t),
+      })
+      return
     }
-    await supabase.from('transactions').update({ is_paid: false }).eq('id', t.id)
     fetchData()
   }
 
@@ -252,17 +242,21 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       return
     }
 
-    for (const { asset, txs, total: groupTotal } of Object.values(groups)) {
-      const { data: latestAsset } = await supabase.from('assets').select('balance').eq('id', asset.id).single()
-      const currentBalance = latestAsset?.balance || 0
-      await supabase.from('assets').update({ balance: currentBalance - groupTotal }).eq('id', asset.id)
-      await supabase.from('transactions').insert({
-        user_id: session.user.id, type: 'payment', amount: groupTotal, date: todayStr,
-        category: 'クレカ支払い',
-        memo: `${asset.name}から¥${groupTotal.toLocaleString()}引き落とし（${txs.length}件）`,
-        asset_id: asset.id, payment_ref_ids: txs.map(t => t.id), is_paid: true,
+    for (const { asset, txs } of Object.values(groups)) {
+      const { error } = await supabase.rpc('process_card_payment', {
+        p_asset_id: asset.id,
+        p_transaction_ids: txs.map(t => t.id),
+        p_date: todayStr,
       })
-      await supabase.from('transactions').update({ is_paid: true }).in('id', txs.map(t => t.id))
+      if (error) {
+        console.error(error)
+        setNotice({
+          type: 'error', title: `${asset.name}から引き落とせませんでした`,
+          message: getUserErrorMessage(error, 'カードの引き落としに失敗しました'),
+          onRetry: () => handleBulkPay(payType),
+        })
+        return
+      }
     }
 
     if (skipped.length > 0) alert(`${skipped.length}件は引き落とし先が未設定のためスキップされました`)
@@ -650,6 +644,34 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             .recurring-right { display: none !important; }
           }
         `}</style>
+
+        {/* よく使う操作 */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+          {[
+            { label: '支出を追加', color: dm ? '#f87171' : '#dc2626', type: 'expense', icon: '－' },
+            { label: '収入を追加', color: dm ? '#4ade80' : '#16a34a', type: 'income', icon: '＋' },
+          ].map(action => (
+            <button key={action.type} onClick={() => {
+              sessionStorage.setItem('quickAddType', action.type)
+              navigate('/add')
+            }} style={{
+              padding: '10px 6px', borderRadius: '10px', cursor: 'pointer',
+              background: surface, border: `1px solid ${border}`, color: action.color,
+              fontSize: '12px', fontWeight: '600', display: 'flex',
+              alignItems: 'center', justifyContent: 'center', gap: '5px',
+            }}>
+              <span style={{ fontSize: '17px', lineHeight: 1 }}>{action.icon}</span>{action.label}
+            </button>
+          ))}
+          <button onClick={() => navigate('/list')} style={{
+            padding: '10px 6px', borderRadius: '10px', cursor: 'pointer',
+            background: surface, border: `1px solid ${border}`, color: accent,
+            fontSize: '12px', fontWeight: '600', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', gap: '5px',
+          }}>
+            <HmIcn type="list" size={14} color={accent} />明細を見る
+          </button>
+        </div>
 
         {/* レイアウト編集トグル */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
@@ -1092,6 +1114,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
         </div>
       </div>
+      <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
     </div>
   )
 }

@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
+import { resolveBudgetPeriod } from '../lib/budgetPeriods'
 
 export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [allTransactions, setAllTransactions] = useState([])
   const [categories, setCategories] = useState([])
-  const [budgets, setBudgets] = useState({})
+  const [allBudgets, setAllBudgets] = useState({})
   const [loading, setLoading] = useState(true)
   const [aiResult, setAiResult] = useState('')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -20,6 +21,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
 
   const monthKey = format(currentDate, 'yyyy-MM')
+  const budgets = useMemo(
+    () => resolveBudgetPeriod(allBudgets, 'calendar', monthKey),
+    [allBudgets, monthKey],
+  )
   const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
 
   useEffect(() => { fetchData() }, [currentDate])
@@ -41,7 +46,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     }
     if (catData) setCategories(catData)
-    if (budgetData) { const m = {}; budgetData.forEach(b => { m[b.category] = b.amount }); setBudgets(m) }
+    if (budgetData) { const m = {}; budgetData.forEach(b => { m[b.category] = b.amount }); setAllBudgets(m) }
     setLoading(false)
   }
 
