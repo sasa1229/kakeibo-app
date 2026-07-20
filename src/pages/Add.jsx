@@ -10,8 +10,8 @@ import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
 
 const TABS = [
-  { key: 'normal',    label: '通常',   icn: 'wallet' },
-  { key: 'deferred',  label: '後払い', icn: 'card'   },
+  { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
+  { key: 'deferred',  label: 'クレカ',     icn: 'card'   },
   { key: 'recurring', label: '定期',   icn: 'repeat' },
   { key: 'transfer',  label: '振替',   icn: 'swap'   },
 ]
@@ -170,7 +170,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const { data } = await supabase.from('goals')
       .select('id,label,target_amount,is_event,priority')
       .eq('user_id', session.user.id)
-      .eq('is_event', false)
       .order('priority')
     if (data) {
       setGoals(data)
@@ -579,29 +578,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               </div>
             )}
 
-            {/* 日付 */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>日付</label>
-              <div style={{ display: 'flex', gap: '6px', marginBottom: dateMode === 'custom' ? '8px' : 0 }}>
-                {[
-                  { mode: 'today', label: '今日' },
-                  { mode: 'yesterday', label: '昨日' },
-                  { mode: 'custom', label: '指定' },
-                ].map(opt => (
-                  <button key={opt.mode} onClick={() => handleDateMode(opt.mode)} style={{
-                    flex: 1, padding: '11px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
-                    border: `1.5px solid ${dateMode === opt.mode ? accent : border}`,
-                    background: dateMode === opt.mode ? accent : surface,
-                    color: dateMode === opt.mode ? '#fff' : muted,
-                    fontWeight: dateMode === opt.mode ? '700' : '400',
-                  }}>{opt.label}</button>
-                ))}
-              </div>
-              {dateMode === 'custom' && (
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
-              )}
-            </div>
-
             {type === 'saving' ? (
               <>
                 <div style={sectionGap}>
@@ -664,13 +640,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               </div>
             )}
 
-            {/* メモ */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
-                placeholder="例：ランチ、ユニクロ..." style={inputStyle} />
-            </div>
-
             {type === 'saving' ? (
               <>
                 {savingMode === 'transfer' && (
@@ -691,29 +660,63 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               </div>
             )}
 
-            {/* 遷移先選択 */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', color: muted }}>追加後：</span>
-              {[
-                { key: 'home', label: 'ホーム', icn: 'home' },
-                { key: 'list', label: '明細', icn: 'list' },
-                { key: 'continue', label: '続けて入力', icn: 'repeat' },
-              ].map(opt => (
-                <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
-                  padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                  border: `1px solid ${afterSave === opt.key ? accent : border}`,
-                  background: afterSave === opt.key ? accent : surface,
-                  color: afterSave === opt.key ? '#fff' : muted,
-                  display: 'flex', alignItems: 'center', gap: '5px',
-                }}>
-                  <AddIcn type={opt.icn} size={12} color={afterSave === opt.key ? '#fff' : muted} />
-                  {opt.label}
-                </button>
-              ))}
+            {/* 日付 */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>日付</label>
+              <div style={{ display: 'flex', gap: '6px', marginBottom: dateMode === 'custom' ? '8px' : 0 }}>
+                {[
+                  { mode: 'today', label: '今日' },
+                  { mode: 'yesterday', label: '昨日' },
+                  { mode: 'custom', label: '指定' },
+                ].map(opt => (
+                  <button key={opt.mode} onClick={() => handleDateMode(opt.mode)} style={{
+                    flex: 1, padding: '11px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
+                    border: `1.5px solid ${dateMode === opt.mode ? accent : border}`,
+                    background: dateMode === opt.mode ? accent : surface,
+                    color: dateMode === opt.mode ? '#fff' : muted,
+                    fontWeight: dateMode === opt.mode ? '700' : '400',
+                  }}>{opt.label}</button>
+                ))}
+              </div>
+              {dateMode === 'custom' && (
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
+              )}
             </div>
 
+            {/* メモ */}
+            <div style={sectionGap}>
+              <label style={labelStyle}>メモ（任意）</label>
+              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
+                placeholder={type === 'saving' ? '例：今月の先取り貯金' : '例：ランチ、ユニクロ...'} style={inputStyle} />
+            </div>
+
+            {/* 遷移先選択 */}
+            <details style={{ marginBottom: '12px', background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '9px 11px' }}>
+              <summary style={{ fontSize: '12px', color: muted, cursor: 'pointer' }}>
+                保存後：{afterSave === 'home' ? 'ホームへ移動' : afterSave === 'list' ? '明細へ移動' : '続けて入力'}
+              </summary>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                {[
+                  { key: 'home', label: 'ホーム', icn: 'home' },
+                  { key: 'list', label: '明細', icn: 'list' },
+                  { key: 'continue', label: '続けて入力', icn: 'repeat' },
+                ].map(opt => (
+                  <button key={opt.key} onClick={() => setAfterSave(opt.key)} style={{
+                    padding: '6px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    border: `1px solid ${afterSave === opt.key ? accent : border}`,
+                    background: afterSave === opt.key ? accent : surface,
+                    color: afterSave === opt.key ? '#fff' : muted,
+                    display: 'flex', alignItems: 'center', gap: '5px',
+                  }}>
+                    <AddIcn type={opt.icn} size={12} color={afterSave === opt.key ? '#fff' : muted} />
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </details>
+
             {/* レシート撮影ボタン */}
-            <label style={{
+            {type !== 'saving' && <label style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
               width: '100%', padding: '12px', marginBottom: '12px',
               background: surface, border: `1.5px dashed ${border}`,
@@ -723,7 +726,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <AddIcn type="camera" size={14} color={muted} />
               {receiptLoading ? '読み取り中...' : 'レシートを撮影・選択して自動入力'}
               <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
-            </label>
+            </label>}
 
             {amount && parseInt(amount) > 0 && (
               <div style={{

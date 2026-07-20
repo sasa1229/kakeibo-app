@@ -172,15 +172,13 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
           <button onClick={onDelete} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '2px 6px' }}>削除</button>
         </div>
       </div>
-      {!goal.is_event && (
-        <button onClick={onAddSaving} style={{
-          width: '100%', marginTop: '10px', padding: '10px',
-          border: 'none', borderRadius: '9px', background: goal.color || accent,
-          color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer',
-        }}>
-          この目標に貯金する
-        </button>
-      )}
+      <button onClick={onAddSaving} style={{
+        width: '100%', marginTop: '10px', padding: '10px',
+        border: 'none', borderRadius: '9px', background: goal.color || accent,
+        color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer',
+      }}>
+        {goal.is_event ? 'このイベントに貯金する' : 'この目標に貯金する'}
+      </button>
     </div>
   )
 }
@@ -305,14 +303,6 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       if (m.includes(k.slice(i, i + 2))) return true
     }
     return false
-  }
-
-  function getGoalSavings(keyword, isEvent) {
-    if (!keyword) return 0
-    return savings.filter(t => {
-      if (isEvent) return fuzzyMatch(t.memo || '', keyword)
-      else return t.category === keyword
-    }).reduce((s, t) => s + t.amount, 0)
   }
 
   function getSavingsForGoal(goal) {
@@ -465,7 +455,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
           <>
             <div style={{ background: dm ? '#1c1f2a' : '#f5f2ee', borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: muted, lineHeight: '1.7', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-              貯金時のメモにキーワードの一部を含めると自動で積み立てに反映されます
+              「このイベントに貯金する」から登録すると、自動で進捗に反映されます
             </div>
             {loading ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -474,7 +464,12 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             ) : (
               <>
                 {eventList.map(goal => {
-                  const current = getGoalSavings(goal.keyword, true)
+                  const linkedSavings = savings
+                    .filter(transaction => transaction.goal_id === goal.id)
+                    .reduce((sum, transaction) => sum + transaction.amount, 0)
+                  const current = linkedSavings + savings
+                    .filter(transaction => !transaction.goal_id && fuzzyMatch(transaction.memo || '', goal.keyword))
+                    .reduce((sum, transaction) => sum + transaction.amount, 0)
                   const pct = goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
                   const days = getDaysUntil(goal.due_date)
                   return (
@@ -485,6 +480,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onEditCancel={() => { setEditGoalId(null); setEditGoalData(null) }}
                       onDelete={() => handleDeleteGoal(goal.id)}
                       onAchieved={() => triggerConfetti(goal.id)}
+                      onAddSaving={() => navigate(`/add?savingGoal=${goal.id}`)}
                       dm={dm} />
                   )
                 })}
