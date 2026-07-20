@@ -5,7 +5,13 @@ import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
-import { calculateCashBudgetSpending, deferredBudgetKey, makeBudgetPeriodKey, resolveBudgetPeriod } from '../lib/budgetPeriods'
+import {
+  calculateCashBudgetSpending,
+  DEFERRED_BUDGET_KEY,
+  makeBudgetPeriodKey,
+  resolveBudgetPeriod,
+  resolveDeferredBudgetMode,
+} from '../lib/budgetPeriods'
 
 function ProgressBar({ pct, color, bg: bgColor }) {
   return (
@@ -281,8 +287,8 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
     setEditBudget(null)
   }
 
-  async function setCategoryDeferredMode(cat, include) {
-    await persistBudget(deferredBudgetKey(cat), include ? 1 : 0)
+  async function setDeferredMode(include) {
+    await persistBudget(DEFERRED_BUDGET_KEY, include ? 1 : 0)
   }
 
   async function savePayday(day) {
@@ -346,14 +352,12 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   const deferredTotalKey = useCycle ? '__cyc_deferredtotal' : '__deferredtotal'
   const cashTotalKey = useCycle ? '__cyc_cashtotal' : '__cashtotal'
   const deferredSpent = periodTx.filter(t => ['deferred', 'credit'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-  const includeDeferredByCategory = Object.fromEntries(
-    categories.map(c => [c.name, budgets[deferredBudgetKey(c.name)] === 1])
-  )
+  const includeDeferred = resolveDeferredBudgetMode(budgets)
   const { categorySpending: catMap, totalSpent } = calculateCashBudgetSpending(
     periodTx,
     categories,
     manualSpents,
-    includeDeferredByCategory,
+    includeDeferred,
   )
   const cashSpent = totalSpent
 
@@ -1287,12 +1291,45 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                 {useCycle ? '給料日サイクルの予算' : 'カレンダー月の予算'}
               </span>
               <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>後払いはカテゴリごとに設定</span>
+                <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>
+                  後払いを{includeDeferred ? '含む' : '除く'}
+                </span>
                 {useCycle !== (homeBudgetMode === 'cycle') && (
                   <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>
                     ホームには{homeBudgetMode === 'cycle' ? '給料日サイクル' : 'カレンダー月'}を反映中
                   </span>
                 )}
+              </div>
+            </div>
+            <div style={{
+              background: surface, border: `1px solid ${border}`, borderRadius: '12px',
+              padding: '12px 14px', marginBottom: '12px',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+            }}>
+              <div>
+                <div style={{ fontSize: '12px', color: ink, fontWeight: '700', marginBottom: '3px' }}>予算に入れる支出</div>
+                <div style={{ fontSize: '10px', color: muted }}>
+                  「含む」にすると、すべてのカテゴリでクレカ・後払いも使用額に加算します
+                </div>
+              </div>
+              <div style={{ display: 'flex', padding: '3px', borderRadius: '8px', background: surface2, border: `1px solid ${border}`, flexShrink: 0 }}>
+                {[
+                  { label: '後払いを除く', value: false },
+                  { label: '後払いを含む', value: true },
+                ].map(option => {
+                  const selected = includeDeferred === option.value
+                  return (
+                    <button key={option.label} onClick={() => setDeferredMode(option.value)}
+                      style={{
+                        padding: '6px 10px', border: 'none', borderRadius: '6px', cursor: 'pointer',
+                        fontSize: '10px', fontWeight: selected ? '700' : '500',
+                        background: selected ? accent : 'transparent',
+                        color: selected ? '#fff' : muted,
+                      }}>
+                      {option.label}
+                    </button>
+                  )
+                })}
               </div>
             </div>
             {overBudgets.length > 0 && (
@@ -1318,7 +1355,6 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               const isManual = cat in manualSpents
               const spent = isManual ? manualSpents[cat] : (catMap[cat] || 0)
               const limit = budgets[catKey(cat, useCycle)] || 0
-              const includeDeferred = includeDeferredByCategory[cat]
               const isOver = limit > 0 && spent > limit
               const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0
               const barColor = isOver ? '#c8553d' : (c.color || accent)
@@ -1357,28 +1393,6 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
                           style={{ background: 'none', border: 'none', color: muted, fontSize: '11px', cursor: 'pointer' }}>編集</button>
                       </div>
                     )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '9px' }}>
-                    <span style={{ fontSize: '10px', color: muted }}>クレカ・後払いの支出</span>
-                    <div style={{ display: 'flex', padding: '2px', borderRadius: '7px', background: surface2, border: `1px solid ${border}` }}>
-                      {[
-                        { label: '除く', value: false },
-                        { label: '含む', value: true },
-                      ].map(option => {
-                        const selected = includeDeferred === option.value
-                        return (
-                          <button key={option.label} onClick={() => setCategoryDeferredMode(cat, option.value)}
-                            style={{
-                              padding: '3px 9px', border: 'none', borderRadius: '5px', cursor: 'pointer',
-                              fontSize: '10px', fontWeight: selected ? '700' : '500',
-                              background: selected ? (c.color || accent) : 'transparent',
-                              color: selected ? '#fff' : muted,
-                            }}>
-                            {option.label}
-                          </button>
-                        )
-                      })}
-                    </div>
                   </div>
                   {editBudget !== cat && (
                     <>
