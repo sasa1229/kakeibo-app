@@ -125,9 +125,6 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const creditSpent = periodTransactions
     .filter(item => ['credit', 'deferred'].includes(item.type))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-  const savedActual = periodTransactions
-    .filter(item => item.type === 'saving')
-    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   const { totalSpent, usableMoney, dailyLifeMoney, remainingMoney, cashRate } = calculateSimpleBudgetPlan({
     income,
     savingTarget,
@@ -406,16 +403,8 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
 
             <div style={card}>
               <div style={{ fontSize: '13px', fontWeight: '800', marginBottom: '10px' }}>貯金</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end' }}>
-                <div>
-                  <div style={{ fontSize: '10px', color: muted }}>先取り予定</div>
-                  <div style={{ fontSize: '20px', fontWeight: '800', color: ink }}>¥{savingTarget.toLocaleString()}</div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '10px', color: muted }}>貯金として記録済み</div>
-                  <div style={{ fontSize: '16px', fontWeight: '700', color: dm ? '#4ade80' : '#16a34a' }}>¥{savedActual.toLocaleString()}</div>
-                </div>
-              </div>
+              <div style={{ fontSize: '10px', color: muted }}>先取り予定</div>
+              <div style={{ fontSize: '20px', fontWeight: '800', color: ink }}>¥{savingTarget.toLocaleString()}</div>
             </div>
 
             <div style={card}>

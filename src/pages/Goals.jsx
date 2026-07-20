@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
 import { CatIcon } from '../lib/catIcons'
@@ -89,14 +89,16 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
           <input type="number" value={data.priority} onChange={e => onChange('priority', e.target.value)} placeholder="1" style={inputStyle} />
         </div>
       </div>
-      <div style={{ marginBottom: '10px' }}>
-        <label style={labelStyle}>{isEvent ? 'キーワード（メモの一部と一致すれば反映）' : '貯金カテゴリ名'}</label>
-        <input value={data.keyword} onChange={e => onChange('keyword', e.target.value)}
-          placeholder={isEvent ? '例：東京旅行' : '例：生活防衛費'} style={inputStyle} />
-        <div style={{ fontSize: '10px', color: muted, marginTop: '4px' }}>
-          {isEvent ? 'メモに一部含まれていれば自動で反映されます' : '追加画面の貯金カテゴリと一致させてください'}
+      {isEvent && (
+        <div style={{ marginBottom: '10px' }}>
+          <label style={labelStyle}>キーワード（メモの一部と一致すれば反映）</label>
+          <input value={data.keyword} onChange={e => onChange('keyword', e.target.value)}
+            placeholder="例：東京旅行" style={inputStyle} />
+          <div style={{ fontSize: '10px', color: muted, marginTop: '4px' }}>
+            メモに一部含まれていれば自動で反映されます
+          </div>
         </div>
-      </div>
+      )}
       <div style={{ marginBottom: '12px' }}>
         <label style={labelStyle}>{isEvent ? '日程・期限' : '目標期限（任意）'}</label>
         <input value={data.due_date} onChange={e => onChange('due_date', e.target.value)}
@@ -121,7 +123,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
   )
 }
 
-function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, onAchieved, dm, accent = '#c47880' }) {
+function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, onAchieved, onAddSaving, dm, accent = '#c47880' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const ink = dm ? '#e8eaf0' : '#1c1816'
   const muted = dm ? '#8892a4' : '#9a918a'
@@ -170,12 +172,22 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
           <button onClick={onDelete} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '2px 6px' }}>削除</button>
         </div>
       </div>
+      {!goal.is_event && (
+        <button onClick={onAddSaving} style={{
+          width: '100%', marginTop: '10px', padding: '10px',
+          border: 'none', borderRadius: '9px', background: goal.color || accent,
+          color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer',
+        }}>
+          この目標に貯金する
+        </button>
+      )}
     </div>
   )
 }
 
 export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
   const ink2 = dm ? '#c8d0e0' : '#4a4540'
@@ -303,6 +315,13 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     }).reduce((s, t) => s + t.amount, 0)
   }
 
+  function getSavingsForGoal(goal) {
+    return savings.filter(transaction => {
+      if (transaction.goal_id) return transaction.goal_id === goal.id
+      return transaction.category === (goal.keyword || goal.label)
+    }).reduce((sum, transaction) => sum + transaction.amount, 0)
+  }
+
   function getDaysUntil(dateStr) {
     if (!dateStr) return null
     let target = null
@@ -404,7 +423,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
           <>
             <div style={{ background: dm ? '#1a2540' : '#f2f6fd', border: `1px solid ${dm ? '#2a3a60' : '#b0c8f0'}`, borderRadius: '6px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: dm ? '#7098d8' : '#1d4e8f', lineHeight: '1.7', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-              貯金カテゴリ名をキーワードと一致させると進捗に反映されます
+              「この目標に貯金する」から登録すると、自動で進捗に反映されます
             </div>
             {loading ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -413,7 +432,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             ) : (
               <>
                 {goalList.map(goal => {
-                  const current = getGoalSavings(goal.keyword, false)
+                  const current = getSavingsForGoal(goal)
                   const pct = goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
                   const days = getDaysUntil(goal.due_date)
                   return (
@@ -424,6 +443,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onEditCancel={() => { setEditGoalId(null); setEditGoalData(null) }}
                       onDelete={() => handleDeleteGoal(goal.id)}
                       onAchieved={() => triggerConfetti(goal.id)}
+                      onAddSaving={() => navigate(`/add?savingGoal=${goal.id}`)}
                       dm={dm} />
                   )
                 })}

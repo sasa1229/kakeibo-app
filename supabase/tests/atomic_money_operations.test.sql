@@ -2,12 +2,13 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(32);
+select plan(45);
 
 create temporary table test_money_context (
   user_id uuid not null,
   asset_a uuid not null,
   asset_b uuid not null,
+  goal_id uuid,
   normal_tx uuid,
   card_tx_a uuid,
   card_tx_b uuid
@@ -43,6 +44,14 @@ insert into public.assets (id, user_id, name, type, balance)
 select asset_a, user_id, '自動テスト財布', 'cash', 1000 from test_money_context
 union all
 select asset_b, user_id, '自動テスト銀行', 'bank', 500 from test_money_context;
+
+with inserted as (
+  insert into public.goals (user_id, label, target_amount, keyword, is_event)
+  select user_id, '自動テスト貯金', 10000, '自動テスト貯金', false
+  from test_money_context
+  returning id
+)
+update test_money_context set goal_id = inserted.id from inserted;
 
 select set_config('request.jwt.claim.sub', user_id::text, true)
 from test_money_context;
@@ -163,6 +172,59 @@ select throws_ok(
   'P0001', '金額は1以上にしてください', '不正な金額は拒否される'
 );
 select is((select balance from public.assets where id = (select asset_a from test_money_context)), 1000::numeric, '失敗時に残高は変わらない');
+
+select lives_ok(
+  format(
+    'select public.create_goal_saving(%L, %s, %L, %L, %L, %L, %L)',
+    (select goal_id from test_money_context), 250, current_date,
+    (select asset_b from test_money_context), 'transfer',
+    (select asset_a from test_money_context), '目標貯金テスト'
+  ),
+  '口座から目標へ貯金できる'
+);
+select is((select balance from public.assets where id = (select asset_a from test_money_context)), 750::numeric, '貯金元口座が減る');
+select is((select balance from public.assets where id = (select asset_b from test_money_context)), 750::numeric, '貯金先口座が増える');
+select ok(exists(
+  select 1 from public.transactions
+  where goal_id = (select goal_id from test_money_context)
+    and saving_mode = 'transfer'
+    and source_asset_id = (select asset_a from test_money_context)
+    and asset_id = (select asset_b from test_money_context)
+), '貯金明細が目標と両口座に結び付く');
+
+select lives_ok(
+  format(
+    'select public.delete_transaction_with_balance(%L)',
+    (select id from public.transactions where memo = '目標貯金テスト' limit 1)
+  ),
+  '口座間貯金を削除できる'
+);
+select is((select balance from public.assets where id = (select asset_a from test_money_context)), 1000::numeric, '貯金削除で元口座が戻る');
+select is((select balance from public.assets where id = (select asset_b from test_money_context)), 500::numeric, '貯金削除で貯金先口座が戻る');
+
+select lives_ok(
+  format(
+    'select public.create_goal_saving(%L, %s, %L, %L, %L, null, %L)',
+    (select goal_id from test_money_context), 300, current_date,
+    (select asset_b from test_money_context), 'direct', '直接貯金テスト'
+  ),
+  '登録外のお金を目標へ直接入れられる'
+);
+select is((select balance from public.assets where id = (select asset_a from test_money_context)), 1000::numeric, '直接入れる場合は他口座が変わらない');
+select is((select balance from public.assets where id = (select asset_b from test_money_context)), 800::numeric, '直接入れる場合は貯金先だけ増える');
+select ok(exists(
+  select 1 from public.transactions
+  where memo = '直接貯金テスト' and saving_mode = 'direct' and source_asset_id is null
+), '直接貯金明細は元口座を持たない');
+
+select lives_ok(
+  format(
+    'select public.delete_transaction_with_balance(%L)',
+    (select id from public.transactions where memo = '直接貯金テスト' limit 1)
+  ),
+  '直接貯金を削除できる'
+);
+select is((select balance from public.assets where id = (select asset_b from test_money_context)), 500::numeric, '直接貯金削除で貯金先口座が戻る');
 
 select * from finish();
 rollback;

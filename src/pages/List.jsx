@@ -236,6 +236,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function openEdit(t) {
+    if (t.type === 'saving' && t.saving_mode) {
+      alert('口座残高と目標を正しく保つため、この貯金は編集できません。変更する場合は削除して、もう一度貯金してください。')
+      return
+    }
     setEditTx(t)
     setEditForm({ type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '' })
     setReceiptPreview(t.receipt_url || null)

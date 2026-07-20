@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, addMonths, subDays } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
@@ -40,6 +40,8 @@ function AddIcn({ type, size = 16, color = 'currentColor' }) {
 
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedSavingGoalId = searchParams.get('savingGoal') || ''
   const amountInputRef = useRef(null)
   const baseDate = (() => {
     if (!initialDate) return new Date()
@@ -87,11 +89,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [creditCards, setCreditCards] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
   const [selectedAssetId, setSelectedAssetId] = useState('')
+  const [goals, setGoals] = useState([])
+  const [savingGoalId, setSavingGoalId] = useState(requestedSavingGoalId)
+  const [savingMode, setSavingMode] = useState('transfer')
+  const [savingSourceAssetId, setSavingSourceAssetId] = useState('')
+  const [savingDestinationAssetId, setSavingDestinationAssetId] = useState('')
   const [notice, setNotice] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
 
-  useEffect(() => { fetchCategories(); fetchAssets() }, [])
+  useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals() }, [])
+  useEffect(() => {
+    if (requestedSavingGoalId) {
+      setTab('normal')
+      setType('saving')
+      setSavingGoalId(requestedSavingGoalId)
+    }
+  }, [requestedSavingGoalId])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -135,6 +149,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setAssets(aData)
       const savedAssetId = localStorage.getItem('addLastAssetId')
       if (savedAssetId && aData.some(a => a.id === savedAssetId)) setSelectedAssetId(savedAssetId)
+      const savedSourceId = localStorage.getItem('addLastSavingSourceAssetId')
+      const savedDestinationId = localStorage.getItem('addLastSavingDestinationAssetId')
+      if (savedSourceId && aData.some(a => a.id === savedSourceId)) setSavingSourceAssetId(savedSourceId)
+      if (savedDestinationId && aData.some(a => a.id === savedDestinationId)) setSavingDestinationAssetId(savedDestinationId)
+      setSavingMode(localStorage.getItem('addLastSavingMode') === 'direct' ? 'direct' : 'transfer')
     }
     if (ccData) setCreditCards(ccData)
     // payment_servicesからcredit_cardのみ抽出してcreditCardsとしても使う
@@ -143,6 +162,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       // credit_cardsテーブルが空の場合はpayment_servicesのcredit_cardを使う
       if (!ccData || ccData.length === 0) {
         setCreditCards(psData.filter(p => p.kind === 'credit_card'))
+      }
+    }
+  }
+
+  async function fetchGoals() {
+    const { data } = await supabase.from('goals')
+      .select('id,label,target_amount,is_event,priority')
+      .eq('user_id', session.user.id)
+      .eq('is_event', false)
+      .order('priority')
+    if (data) {
+      setGoals(data)
+      const savedGoalId = localStorage.getItem('addLastSavingGoalId')
+      if (!requestedSavingGoalId && savedGoalId && data.some(goal => goal.id === savedGoalId)) {
+        setSavingGoalId(savedGoalId)
+      } else if (!requestedSavingGoalId && data.length === 1) {
+        setSavingGoalId(data[0].id)
       }
     }
   }
@@ -224,6 +260,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   async function handleSubmit() {
     if (!amount || parseInt(amount) <= 0) return alert('金額を入力してください')
+    if (tab === 'normal' && type === 'saving') {
+      if (!savingGoalId) return alert('貯金目標を選んでください')
+      if (!savingDestinationAssetId) return alert('貯金先口座を選んでください')
+      if (savingMode === 'transfer' && !savingSourceAssetId) return alert('お金を出す口座を選んでください')
+      if (savingMode === 'transfer' && savingSourceAssetId === savingDestinationAssetId) {
+        return alert('出す口座と貯金先口座は別にしてください')
+      }
+    }
     setLoading(true)
     let payload = { user_id: session.user.id, amount: parseInt(amount), date, category, memo }
     if (tab === 'normal') {
@@ -248,7 +292,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.asset_id = deferredBillingAssetId
     }
     let saveError
-    if (tab === 'normal' && selectedAssetId && (payload.type === 'income' || payload.type === 'expense')) {
+    if (tab === 'normal' && type === 'saving') {
+      const { error } = await supabase.rpc('create_goal_saving', {
+        p_goal_id: savingGoalId,
+        p_amount: parseInt(amount),
+        p_date: date,
+        p_destination_asset_id: savingDestinationAssetId,
+        p_mode: savingMode,
+        p_source_asset_id: savingMode === 'transfer' ? savingSourceAssetId : null,
+        p_memo: memo || null,
+      })
+      saveError = error
+    } else if (tab === 'normal' && selectedAssetId && (payload.type === 'income' || payload.type === 'expense')) {
       const { error } = await supabase.rpc('create_transaction_with_balance', {
         p_type: payload.type, p_amount: parseInt(amount), p_date: date,
         p_category: category, p_memo: memo, p_asset_id: selectedAssetId,
@@ -270,9 +325,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     localStorage.setItem('addAfterSave', afterSave)
     if (tab === 'normal') {
       localStorage.setItem('addLastType', type)
-      if (category) localStorage.setItem(`addLastCategory:${type}`, category)
-      if (selectedAssetId) localStorage.setItem('addLastAssetId', selectedAssetId)
-      else localStorage.removeItem('addLastAssetId')
+      if (type === 'saving') {
+        localStorage.setItem('addLastSavingMode', savingMode)
+        localStorage.setItem('addLastSavingGoalId', savingGoalId)
+        localStorage.setItem('addLastSavingDestinationAssetId', savingDestinationAssetId)
+        if (savingSourceAssetId) localStorage.setItem('addLastSavingSourceAssetId', savingSourceAssetId)
+      } else {
+        if (category) localStorage.setItem(`addLastCategory:${type}`, category)
+        if (selectedAssetId) localStorage.setItem('addLastAssetId', selectedAssetId)
+        else localStorage.removeItem('addLastAssetId')
+      }
     }
     setDone(true)
     setTimeout(() => {
@@ -540,14 +602,67 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               )}
             </div>
 
-            {/* カテゴリ */}
-            <div style={sectionGap}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
-                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
+            {type === 'saving' ? (
+              <>
+                <div style={sectionGap}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <label style={{ ...labelStyle, marginBottom: 0 }}>貯金目標 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+                    <button onClick={() => navigate('/goals')} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>目標を管理</button>
+                  </div>
+                  {goals.length === 0 ? (
+                    <button onClick={() => navigate('/goals')} style={{ width: '100%', padding: '12px', border: `1px dashed ${accent}`, borderRadius: '12px', background: surface, color: accent, cursor: 'pointer' }}>
+                      先に貯金目標を作る
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {goals.map(goal => (
+                        <button key={goal.id} onClick={() => setSavingGoalId(goal.id)} style={{
+                          padding: '9px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                          border: `2px solid ${savingGoalId === goal.id ? accent : border}`,
+                          background: savingGoalId === goal.id ? accent : surface,
+                          color: savingGoalId === goal.id ? '#fff' : ink,
+                          fontWeight: savingGoalId === goal.id ? '700' : '400',
+                        }}>{goal.label}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={sectionGap}>
+                  <label style={labelStyle}>貯金方法</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    {[
+                      { key: 'transfer', label: '口座から移す', description: '元の口座も残高更新' },
+                      { key: 'direct', label: '直接入れる', description: '貯金先だけを増やす' },
+                    ].map(option => (
+                      <button key={option.key} onClick={() => setSavingMode(option.key)} style={{
+                        padding: '11px 8px', borderRadius: '12px', cursor: 'pointer',
+                        border: `2px solid ${savingMode === option.key ? accent : border}`,
+                        background: savingMode === option.key ? accentLight : surface,
+                        color: savingMode === option.key ? accent : ink,
+                        textAlign: 'left',
+                      }}>
+                        <div style={{ fontSize: '13px', fontWeight: '700' }}>{option.label}</div>
+                        <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>{option.description}</div>
+                      </button>
+                    ))}
+                  </div>
+                  {savingMode === 'direct' && (
+                    <div style={{ marginTop: '7px', fontSize: '11px', color: muted }}>
+                      アプリに登録していない現金・口座などから入れる場合に使います。
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div style={sectionGap}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
+                  <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
+                </div>
+                <CatButtons catType={type} />
               </div>
-              <CatButtons catType={type} />
-            </div>
+            )}
 
             {/* メモ */}
             <div style={sectionGap}>
@@ -556,11 +671,25 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 placeholder="例：ランチ、ユニクロ..." style={inputStyle} />
             </div>
 
-            {/* 資産 */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>口座・資産（任意）</label>
-              <AssetButtons value={selectedAssetId} onChange={setSelectedAssetId} />
-            </div>
+            {type === 'saving' ? (
+              <>
+                {savingMode === 'transfer' && (
+                  <div style={sectionGap}>
+                    <label style={labelStyle}>お金を出す口座 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+                    <AssetButtons value={savingSourceAssetId} onChange={setSavingSourceAssetId} excludeCredit />
+                  </div>
+                )}
+                <div style={sectionGap}>
+                  <label style={labelStyle}>お金を入れる口座 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+                  <AssetButtons value={savingDestinationAssetId} onChange={setSavingDestinationAssetId} excludeCredit />
+                </div>
+              </>
+            ) : (
+              <div style={sectionGap}>
+                <label style={labelStyle}>口座・資産（任意）</label>
+                <AssetButtons value={selectedAssetId} onChange={setSelectedAssetId} />
+              </div>
+            )}
 
             {/* 遷移先選択 */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', alignItems: 'center' }}>
@@ -602,7 +731,13 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 background: accentLight, color: ink, fontSize: '13px',
                 display: 'flex', justifyContent: 'space-between', gap: '12px',
               }}>
-                <span>{type === 'income' ? '収入' : type === 'saving' ? '貯金' : '支出'} · {category || 'カテゴリ未選択'}</span>
+                <span>
+                  {type === 'income' ? '収入' : type === 'saving' ? '貯金' : '支出'} · {
+                    type === 'saving'
+                      ? (goals.find(goal => goal.id === savingGoalId)?.label || '目標未選択')
+                      : (category || 'カテゴリ未選択')
+                  }
+                </span>
                 <strong style={{ color: accent, whiteSpace: 'nowrap' }}>¥{parseInt(amount).toLocaleString()}</strong>
               </div>
             )}
@@ -617,7 +752,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               {done
                 ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
                 : loading ? '処理中...'
-                : '追加する'}
+                : type === 'saving' ? '貯金する' : '追加する'}
             </button>
           </>
         )}
