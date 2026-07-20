@@ -482,7 +482,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
             </div>
 
             <div style={card}>
-              <div style={{ fontSize: '14px', fontWeight: '800' }}>最初に決める3つ</div>
+              <div style={{ fontSize: '14px', fontWeight: '800' }}>最初に決める4つ</div>
               <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>手元のお金から貯金と今期のクレカ支払いを確保し、残りを現金・デビット生活費にします</div>
               <MoneySetting label="今期の手元のお金" description="この期間の生活に使う元のお金" value={income} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(incomeKey, value)} />
               <MoneySetting label="先取り貯金" description="使う前に確保しておく金額" value={savingTarget} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(savingKey, value)} />
