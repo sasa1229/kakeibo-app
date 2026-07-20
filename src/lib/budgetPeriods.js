@@ -54,11 +54,13 @@ export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSp
   const safeCash = Math.max(0, Number(cashSpent) || 0)
   const safeCredit = Math.max(0, Number(creditSpent) || 0)
   const usableMoney = Math.max(0, safeIncome - safeSaving)
+  const dailyLifeMoney = usableMoney - safeCredit
   const totalSpent = safeCash + safeCredit
   return {
     usableMoney,
+    dailyLifeMoney,
     totalSpent,
-    remainingMoney: usableMoney - totalSpent,
+    remainingMoney: dailyLifeMoney - safeCash,
     cashRate: totalSpent > 0 ? Math.round(safeCash / totalSpent * 100) : 0,
   }
 }

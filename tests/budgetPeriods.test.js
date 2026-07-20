@@ -74,6 +74,7 @@ test('収入から先取り貯金と全支出を引いて残額を計算する',
   })
   assert.deepEqual(plan, {
     usableMoney: 170000,
+    dailyLifeMoney: 150000,
     totalSpent: 70000,
     remainingMoney: 100000,
     cashRate: 71,
