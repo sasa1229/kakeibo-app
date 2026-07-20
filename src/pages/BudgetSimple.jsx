@@ -116,11 +116,12 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const savedActual = periodTransactions
     .filter(item => item.type === 'saving')
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-  const { totalSpent, usableMoney, dailyLifeMoney, remainingMoney, cashRate } = calculateSimpleBudgetPlan({
+  const { totalSpent, usableMoney, dailyLifeMoney, remainingMoney, cashRate, reservedCredit } = calculateSimpleBudgetPlan({
     income,
     savingTarget,
     cashSpent,
     creditSpent,
+    creditLimit,
   })
   const categoryBudgetTotal = expenseCategories.reduce((sum, category) => sum + (budgets[categoryKey(category.name)] || 0), 0)
   const { categorySpending } = calculateCashBudgetSpending(
@@ -311,7 +312,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
                   <span style={{ color: ink, fontWeight: '700' }}>¥{dailyLifeMoney.toLocaleString()}</span>
                 </div>
                 <div style={{ fontSize: '9px', color: muted, marginBottom: '7px' }}>
-                  手元 ¥{income.toLocaleString()} − 貯金 ¥{savingTarget.toLocaleString()} − クレカ・後払い ¥{creditSpent.toLocaleString()}
+                  手元 ¥{income.toLocaleString()} − 貯金 ¥{savingTarget.toLocaleString()} − クレカ確保分 ¥{reservedCredit.toLocaleString()}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', paddingTop: '7px', borderTop: `1px solid ${border}` }}>
                   <span style={{ color: muted }}>すでに使った現金・デビット</span>
@@ -399,10 +400,10 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
           <>
             <div style={card}>
               <div style={{ fontSize: '14px', fontWeight: '800' }}>最初に決める3つ</div>
-              <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>手元のお金から貯金とクレカ分を確保し、残りを普段の生活費にします</div>
+              <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>手元のお金から貯金とクレカ上限を先に確保し、残りを普段の生活費にします</div>
               <MoneySetting label="今期の手元のお金" description="この期間の生活に使う元のお金" value={income} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(incomeKey, value)} />
               <MoneySetting label="先取り貯金" description="使う前に確保しておく金額" value={savingTarget} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(savingKey, value)} />
-              <MoneySetting label="クレカで使ってよい上限" description="クレカ・後払いを減らすための上限" value={creditLimit} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(creditKey, value)} />
+              <MoneySetting label="クレカで使ってよい上限" description="予定額ではなく、これ以上使わないための上限" value={creditLimit} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(creditKey, value)} />
               <div style={{ paddingTop: '12px', display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                 <span style={{ color: muted }}>貯金後の生活費上限</span>
                 <span style={{ fontWeight: '800', color: accent }}>¥{usableMoney.toLocaleString()}</span>

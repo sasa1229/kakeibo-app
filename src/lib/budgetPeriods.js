@@ -48,17 +48,20 @@ export function calculateCashBudgetSpending(transactions, categories, manualSpen
   return { categorySpending, totalSpent: actualTotal + manualAdjustment }
 }
 
-export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSpent = 0, creditSpent = 0 }) {
+export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSpent = 0, creditSpent = 0, creditLimit = 0 }) {
   const safeIncome = Math.max(0, Number(income) || 0)
   const safeSaving = Math.max(0, Number(savingTarget) || 0)
   const safeCash = Math.max(0, Number(cashSpent) || 0)
   const safeCredit = Math.max(0, Number(creditSpent) || 0)
+  const safeCreditLimit = Math.max(0, Number(creditLimit) || 0)
+  const reservedCredit = Math.max(safeCredit, safeCreditLimit)
   const usableMoney = Math.max(0, safeIncome - safeSaving)
-  const dailyLifeMoney = usableMoney - safeCredit
+  const dailyLifeMoney = usableMoney - reservedCredit
   const totalSpent = safeCash + safeCredit
   return {
     usableMoney,
     dailyLifeMoney,
+    reservedCredit,
     totalSpent,
     remainingMoney: dailyLifeMoney - safeCash,
     cashRate: totalSpent > 0 ? Math.round(safeCash / totalSpent * 100) : 0,

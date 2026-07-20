@@ -71,12 +71,27 @@ test('収入から先取り貯金と全支出を引いて残額を計算する',
     savingTarget: 30000,
     cashSpent: 50000,
     creditSpent: 20000,
+    creditLimit: 40000,
   })
   assert.deepEqual(plan, {
     usableMoney: 170000,
-    dailyLifeMoney: 150000,
+    dailyLifeMoney: 130000,
+    reservedCredit: 40000,
     totalSpent: 70000,
-    remainingMoney: 100000,
+    remainingMoney: 80000,
     cashRate: 71,
   })
+})
+
+test('クレカ上限を超えた場合は実際の利用額を確保する', () => {
+  const plan = calculateSimpleBudgetPlan({
+    income: 100000,
+    savingTarget: 10000,
+    cashSpent: 20000,
+    creditSpent: 35000,
+    creditLimit: 30000,
+  })
+  assert.equal(plan.reservedCredit, 35000)
+  assert.equal(plan.dailyLifeMoney, 55000)
+  assert.equal(plan.remainingMoney, 35000)
 })
