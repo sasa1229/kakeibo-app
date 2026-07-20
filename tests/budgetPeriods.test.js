@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateCashBudgetSpending, makeBudgetPeriodKey, resolveBudgetPeriod } from '../src/lib/budgetPeriods.js'
+import { calculateCashBudgetSpending, deferredBudgetKey, makeBudgetPeriodKey, resolveBudgetPeriod } from '../src/lib/budgetPeriods.js'
 
 test('月別予算が従来値より優先される', () => {
   const key = makeBudgetPeriodKey('食費', 'calendar', '2026-07')
@@ -34,4 +34,21 @@ test('後払いを除外し、手動実績を合計へ反映する', () => {
   const result = calculateCashBudgetSpending(transactions, [{ name: '食費' }, { name: '交通費' }], { 食費: 800 })
   assert.deepEqual(result.categorySpending, { 食費: 1000, 交通費: 500 })
   assert.equal(result.totalSpent, 1300)
+})
+
+test('カテゴリごとに後払いを含めるか選べる', () => {
+  const transactions = [
+    { type: 'expense', category: '食費', amount: 1000 },
+    { type: 'credit', category: '食費', amount: 3000 },
+    { type: 'deferred', category: '交通費', amount: 2000 },
+  ]
+  const result = calculateCashBudgetSpending(
+    transactions,
+    [{ name: '食費' }, { name: '交通費' }],
+    {},
+    { 食費: true, 交通費: false },
+  )
+  assert.deepEqual(result.categorySpending, { 食費: 4000 })
+  assert.equal(result.totalSpent, 4000)
+  assert.equal(deferredBudgetKey('食費'), '__include_deferred:食費')
 })

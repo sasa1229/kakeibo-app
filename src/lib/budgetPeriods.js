@@ -1,4 +1,5 @@
 const PREFIX = '__period:'
+const DEFERRED_PREFIX = '__include_deferred:'
 
 export function makeBudgetPeriodKey(baseKey, mode, periodId) {
   return `${PREFIX}${mode}:${periodId}:${encodeURIComponent(baseKey)}`
@@ -16,11 +17,18 @@ export function resolveBudgetPeriod(allBudgets, mode, periodId) {
   return resolved
 }
 
-export function calculateCashBudgetSpending(transactions, categories, manualSpents = {}) {
+export function deferredBudgetKey(categoryName) {
+  return `${DEFERRED_PREFIX}${categoryName}`
+}
+
+export function calculateCashBudgetSpending(transactions, categories, manualSpents = {}, includeDeferredByCategory = {}) {
   const categorySpending = {}
   let actualTotal = 0
   for (const transaction of transactions || []) {
-    if (transaction.type !== 'expense') continue
+    const isCashExpense = transaction.type === 'expense'
+    const isIncludedDeferred = ['credit', 'deferred'].includes(transaction.type)
+      && includeDeferredByCategory[transaction.category] === true
+    if (!isCashExpense && !isIncludedDeferred) continue
     actualTotal += Number(transaction.amount) || 0
     if (transaction.category) {
       categorySpending[transaction.category] = (categorySpending[transaction.category] || 0) + (Number(transaction.amount) || 0)

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
-import { format, addMonths, subMonths, differenceInDays } from 'date-fns'
+import { format, addDays, addMonths, subMonths, differenceInDays, endOfMonth } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
-import { resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, deferredBudgetKey, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
 
@@ -34,6 +34,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
+  const [allTransactions, setAllTransactions] = useState([])
   const [assets, setAssets] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
@@ -105,6 +106,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) {
+      setAllTransactions(txData)
       setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
       setNextMonthCredits(txData.filter(t =>
         (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
@@ -306,14 +308,34 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const thisMonthCreditTotal = thisMonthCredits.reduce((s, t) => s + t.amount, 0)
   const savingRateGoal = profile.saving_rate_goal || 30
 
-  const catMap = {}
-  transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amount })
+  const budgetPeriodStart = budgetMode === 'cycle'
+    ? cycleStart
+    : new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
+  const budgetPeriodEnd = budgetMode === 'cycle'
+    ? addDays(addMonths(cycleStart, 1), -1)
+    : endOfMonth(currentDate)
+  const budgetPeriodStartKey = format(budgetPeriodStart, 'yyyy-MM-dd')
+  const budgetPeriodEndKey = format(budgetPeriodEnd, 'yyyy-MM-dd')
+  const budgetTransactions = allTransactions.filter(t =>
+    t.date && t.date >= budgetPeriodStartKey && t.date <= budgetPeriodEndKey
+  )
+  const includeDeferredByCategory = Object.fromEntries(
+    categories.map(c => [c.name, budgets[deferredBudgetKey(c.name)] === 1])
+  )
+  const manualSpents = Object.fromEntries(
+    categories.flatMap(c => {
+      const saved = localStorage.getItem(`mspent:${budgetPeriodStartKey}:${c.name}`)
+      return saved === null ? [] : [[c.name, Number(saved) || 0]]
+    })
+  )
+  const { categorySpending: catMap, totalSpent: budgetSpent } = calculateCashBudgetSpending(
+    budgetTransactions,
+    categories,
+    manualSpents,
+    includeDeferredByCategory,
+  )
   // 登録済みカテゴリのみ表示（削除済みカテゴリは除外）
   const validCatNames = new Set(categories.filter(c => c.type === 'expense').map(c => c.name))
-  const cats = Object.entries(catMap)
-    .filter(([cat]) => validCatNames.size === 0 || validCatNames.has(cat))
-    .sort((a, b) => b[1] - a[1]).slice(0, 5)
   // カテゴリの予算情報（選択中のモードに対応したキーで解決）
   const catBudgetMap = Object.fromEntries(
     Object.entries(budgets).flatMap(([k, v]) => {
@@ -323,6 +345,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       return !k.startsWith('__') ? [[k, v]] : []
     })
   )
+  const displayedCatNames = new Set([...Object.keys(catMap), ...Object.keys(catBudgetMap)])
+  const cats = [...displayedCatNames]
+    .filter(cat => validCatNames.size === 0 || validCatNames.has(cat))
+    .map(cat => [cat, catMap[cat] || 0])
+    .sort((a, b) => b[1] - a[1] || (catBudgetMap[b[0]] || 0) - (catBudgetMap[a[0]] || 0))
+    .slice(0, 5)
   // 予算超過チェック
   const overBudgetCats = cats.filter(([cat, amt]) => catBudgetMap[cat] && amt > catBudgetMap[cat])
   const maxCat = cats[0]?.[1] || 1
@@ -908,7 +936,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
               if (wid === 'categories') {
                 if (cats.length === 0) return null
-                const donutData = cats.map(([cat, amt]) => ({ name: cat, value: amt, color: getCatColor(cat) }))
+                const donutData = cats.filter(([, amt]) => amt > 0).map(([cat, amt]) => ({ name: cat, value: amt, color: getCatColor(cat) }))
                 return (
                   <div key="categories" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
                     <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
@@ -922,7 +950,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           <button onClick={() => navigate('/budget')}
                             style={{ fontSize: '10px', color: accent, background: accentLight, border: `1px solid ${accent}40`, borderRadius: '6px', padding: '3px 8px', cursor: 'pointer', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><HmIcn type="gear" size={10} color={accent} /> 予算設定 →</button>
-                          <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{expense.toLocaleString()}</span>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>¥{budgetSpent.toLocaleString()}</span>
                         </div>
                       </div>
                       {/* ドーナツチャート */}
@@ -945,7 +973,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                                 {getCatIcon(d.name) && <CatIcon id={getCatIcon(d.name)} size={11} color={d.color} />}
                                 {d.name}
                               </span>
-                              <span style={{ fontSize: '10px', color: muted }}>{expense > 0 ? Math.round(d.value / expense * 100) : 0}%</span>
+                              <span style={{ fontSize: '10px', color: muted }}>{budgetSpent > 0 ? Math.round(d.value / budgetSpent * 100) : 0}%</span>
                             </div>
                           ))}
                         </div>
