@@ -8,7 +8,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
-import { calculateCashBudgetSpending, resolveBudgetPeriod, resolveDeferredBudgetMode } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
 
@@ -319,7 +319,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const budgetTransactions = allTransactions.filter(t =>
     t.date && t.date >= budgetPeriodStartKey && t.date <= budgetPeriodEndKey
   )
-  const includeDeferred = resolveDeferredBudgetMode(budgets)
   const manualSpents = Object.fromEntries(
     categories.flatMap(c => {
       const saved = localStorage.getItem(`mspent:${budgetPeriodStartKey}:${c.name}`)
@@ -330,7 +329,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     budgetTransactions,
     categories,
     manualSpents,
-    includeDeferred,
+    true,
   )
   // 登録済みカテゴリのみ表示（削除済みカテゴリは除外）
   const validCatNames = new Set(categories.filter(c => c.type === 'expense').map(c => c.name))
