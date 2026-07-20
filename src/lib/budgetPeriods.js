@@ -66,3 +66,10 @@ export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSp
     cashRate: totalSpent > 0 ? Math.round(safeCash / totalSpent * 100) : 0,
   }
 }
+
+export function calculateSafeToSpend(accountBalance, budgetRemaining) {
+  return Math.max(0, Math.min(
+    Number(accountBalance) || 0,
+    Number(budgetRemaining) || 0,
+  ))
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   calculateCashBudgetSpending,
   calculateSimpleBudgetPlan,
+  calculateSafeToSpend,
   DEFERRED_BUDGET_KEY,
   makeBudgetPeriodKey,
   resolveBudgetPeriod,
@@ -94,4 +95,10 @@ test('新しいクレカ利用額は今期の現金生活費から二重に引�
   assert.equal(plan.cardPaymentDue, 30000)
   assert.equal(plan.dailyLifeMoney, 60000)
   assert.equal(plan.remainingMoney, 40000)
+})
+
+test('実残高と予算残りの少ないほうを今使える金額にする', () => {
+  assert.equal(calculateSafeToSpend(80000, 60000), 60000)
+  assert.equal(calculateSafeToSpend(30000, 60000), 30000)
+  assert.equal(calculateSafeToSpend(30000, -1000), 0)
 })

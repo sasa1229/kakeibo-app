@@ -6,6 +6,7 @@ import { getTheme } from '../lib/theme'
 import {
   calculateCashBudgetSpending,
   calculateSimpleBudgetPlan,
+  calculateSafeToSpend,
   makeBudgetPeriodKey,
   resolveBudgetPeriod,
 } from '../lib/budgetPeriods'
@@ -66,6 +67,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const [tab, setTab] = useState('status')
   const [transactions, setTransactions] = useState([])
   const [categories, setCategories] = useState([])
+  const [assets, setAssets] = useState([])
   const [allBudgets, setAllBudgets] = useState({})
   const [payday, setPayday] = useState(25)
   const [paydayInput, setPaydayInput] = useState('25')
@@ -105,6 +107,17 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const savingTarget = budgets[savingKey] || 0
   const cardPaymentDue = budgets[cardPaymentKey] || 0
   const creditLimit = budgets[creditKey] || 0
+  const livingAssetsConfigured = allBudgets.__living_assets_configured === 1
+  const selectedLivingAssetIds = new Set(
+    assets
+      .filter(asset => livingAssetsConfigured
+        ? allBudgets[`__living_asset:${asset.id}`] === 1
+        : asset.include_in_balance !== false)
+      .map(asset => asset.id)
+  )
+  const livingAccountBalance = assets
+    .filter(asset => selectedLivingAssetIds.has(asset.id))
+    .reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0)
 
   const cashSpent = periodTransactions
     .filter(item => item.type === 'expense')
@@ -130,18 +143,21 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     true,
   )
   const configuredCount = expenseCategories.filter(category => (budgets[categoryKey(category.name)] || 0) > 0).length
+  const safeToSpend = calculateSafeToSpend(livingAccountBalance, remainingMoney)
 
   useEffect(() => {
     async function load() {
       setLoading(true)
-      const [{ data: tx }, { data: cats }, { data: storedBudgets }, { data: profile }] = await Promise.all([
+      const [{ data: tx }, { data: cats }, { data: storedBudgets }, { data: profile }, { data: storedAssets }] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', session.user.id),
         supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
         supabase.from('budgets').select('*').eq('user_id', session.user.id),
         supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
+        supabase.from('assets').select('id,name,type,balance,include_in_balance').eq('user_id', session.user.id).order('sort_order'),
       ])
       setTransactions(tx || [])
       setCategories(cats || [])
+      setAssets(storedAssets || [])
       const budgetMap = {}
       ;(storedBudgets || []).forEach(item => { budgetMap[item.category] = item.amount })
       setAllBudgets(budgetMap)
@@ -190,6 +206,24 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     setPayday(value)
     setPaydayInput(String(value))
     setEditingPayday(false)
+  }
+
+  async function toggleLivingAsset(assetId) {
+    const nextSelected = !selectedLivingAssetIds.has(assetId)
+    const rows = [
+      { user_id: session.user.id, category: '__living_assets_configured', amount: 1 },
+      { user_id: session.user.id, category: `__living_asset:${assetId}`, amount: nextSelected ? 1 : 0 },
+    ]
+    const { error } = await supabase.from('budgets').upsert(rows, { onConflict: 'user_id,category' })
+    if (error) {
+      setMessage('口座の選択を保存できませんでした')
+      return
+    }
+    setAllBudgets(previous => ({
+      ...previous,
+      __living_assets_configured: 1,
+      [`__living_asset:${assetId}`]: nextSelected ? 1 : 0,
+    }))
   }
 
   async function copyPreviousBudgets() {
@@ -300,6 +334,25 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
 
         {tab === 'status' && (
           <>
+            <div style={{ ...card, background: safeToSpend <= 0 ? (dm ? '#301818' : '#fff5f5') : accentLight, borderColor: safeToSpend <= 0 ? '#fca5a5' : `${accent}44` }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '5px' }}>今使ってよい金額</div>
+              <div style={{ fontSize: '32px', fontWeight: '900', color: safeToSpend <= 0 ? '#dc2626' : accent }}>¥{safeToSpend.toLocaleString()}</div>
+              <div style={{ fontSize: '10px', color: muted, marginTop: '6px' }}>選択した口座の実残高と、予算上の残りの少ないほうです</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '7px', marginTop: '10px' }}>
+                <div style={{ background: surface, borderRadius: '8px', padding: '8px 9px' }}>
+                  <div style={{ fontSize: '9px', color: muted }}>選択口座の実残高</div>
+                  <div style={{ fontSize: '14px', fontWeight: '800', color: ink, marginTop: '2px' }}>¥{livingAccountBalance.toLocaleString()}</div>
+                </div>
+                <div style={{ background: surface, borderRadius: '8px', padding: '8px 9px' }}>
+                  <div style={{ fontSize: '9px', color: muted }}>予算上の生活費残り</div>
+                  <div style={{ fontSize: '14px', fontWeight: '800', color: remainingMoney < 0 ? '#dc2626' : ink, marginTop: '2px' }}>
+                    {remainingMoney < 0 ? '-' : ''}¥{Math.abs(remainingMoney).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+              <button onClick={() => setTab('settings')} style={{ marginTop: '9px', border: 'none', background: 'transparent', color: accent, padding: 0, cursor: 'pointer', fontSize: '10px', fontWeight: '700' }}>計算に使う口座を選ぶ →</button>
+            </div>
+
             <div style={{ ...card, background: remainingMoney < 0 ? (dm ? '#301818' : '#fff5f5') : surface }}>
               <div style={{ fontSize: '11px', color: muted, marginBottom: '5px' }}>今残っている生活費</div>
               <div style={{ fontSize: '30px', fontWeight: '900', color: remainingMoney < 0 ? '#dc2626' : accent }}>
@@ -397,6 +450,37 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
 
         {tab === 'settings' && (
           <>
+            <div style={card}>
+              <div style={{ fontSize: '14px', fontWeight: '800' }}>生活費として数える口座</div>
+              <div style={{ fontSize: '10px', color: muted, marginTop: '3px', marginBottom: '10px' }}>財布・デビット用口座など、普段の生活に使う口座だけ選びます</div>
+              {assets.length === 0 ? (
+                <div style={{ color: muted, fontSize: '11px', padding: '8px 0' }}>資産ページで口座を登録してください</div>
+              ) : assets.map(asset => {
+                const selected = selectedLivingAssetIds.has(asset.id)
+                return (
+                  <button key={asset.id} onClick={() => toggleLivingAsset(asset.id)} style={{
+                    width: '100%', display: 'flex', alignItems: 'center', gap: '9px', padding: '9px 0',
+                    border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left',
+                  }}>
+                    <span style={{
+                      width: '20px', height: '20px', borderRadius: '6px', flexShrink: 0,
+                      border: `2px solid ${selected ? accent : border}`, background: selected ? accent : 'transparent',
+                      color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: '800',
+                    }}>{selected ? '✓' : ''}</span>
+                    <span style={{ flex: 1 }}>
+                      <span style={{ display: 'block', fontSize: '12px', fontWeight: '700' }}>{asset.name}</span>
+                      <span style={{ display: 'block', fontSize: '9px', color: muted, marginTop: '1px' }}>{asset.type === 'cash' ? '現金' : asset.type === 'bank' ? '銀行口座' : '口座'}</span>
+                    </span>
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: selected ? accent : muted }}>¥{(Number(asset.balance) || 0).toLocaleString()}</span>
+                  </button>
+                )
+              })}
+              <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '10px', borderTop: `1px solid ${border}`, fontSize: '12px' }}>
+                <span style={{ color: muted }}>選択口座の合計</span>
+                <span style={{ fontWeight: '900', color: accent }}>¥{livingAccountBalance.toLocaleString()}</span>
+              </div>
+            </div>
+
             <div style={card}>
               <div style={{ fontSize: '14px', fontWeight: '800' }}>最初に決める3つ</div>
               <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>手元のお金から貯金と今期のクレカ支払いを確保し、残りを現金・デビット生活費にします</div>
