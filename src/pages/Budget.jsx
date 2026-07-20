@@ -103,6 +103,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   const [currentDate, setCurrentDate] = useState(new Date())
   const [activeTab, setActiveTab] = useState('overview')
+  const [showOnlyUnset, setShowOnlyUnset] = useState(false)
   const [useCycle, setUseCycle] = useState(() => localStorage.getItem('budgetUseCycle') === 'true')
   const [payday, setPayday] = useState(25)
   const [editingPayday, setEditingPayday] = useState(false)
@@ -289,6 +290,44 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
   async function setDeferredMode(include) {
     await persistBudget(DEFERRED_BUDGET_KEY, include ? 1 : 0)
+  }
+
+  async function copyPreviousCategoryBudgets() {
+    const previousPeriodId = useCycle
+      ? format(subMonths(periodStart, 1), 'yyyy-MM-dd')
+      : format(subMonths(currentDate, 1), 'yyyy-MM')
+    const previousBudgets = resolveBudgetPeriod(allBudgets, budgetMode, previousPeriodId)
+    const copied = categories
+      .map(category => {
+        const baseKey = catKey(category.name, useCycle)
+        const amount = previousBudgets[baseKey] || 0
+        if (amount <= 0) return null
+        return {
+          user_id: session.user.id,
+          category: makeBudgetPeriodKey(baseKey, budgetMode, budgetPeriodId),
+          amount,
+        }
+      })
+      .filter(Boolean)
+
+    if (copied.length === 0) {
+      alert('前の期間にはコピーできるカテゴリ予算がありません')
+      return
+    }
+    const hasCurrentBudgets = categories.some(category => (budgets[catKey(category.name, useCycle)] || 0) > 0)
+    if (hasCurrentBudgets && !confirm('現在のカテゴリ予算を、前の期間の内容で上書きしますか？')) return
+
+    const { error } = await supabase.from('budgets').upsert(copied, { onConflict: 'user_id,category' })
+    if (error) {
+      setSaveError(error.message || '前の期間の予算をコピーできませんでした')
+      return
+    }
+    setAllBudgets(previous => {
+      const next = { ...previous }
+      copied.forEach(item => { next[item.category] = item.amount })
+      return next
+    })
+    setSaveError('')
   }
 
   async function savePayday(day) {
@@ -630,9 +669,9 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
       <div style={{ padding: '12px 16px 0' }}>
         <div style={{ display: 'flex', background: surface, borderRadius: '10px', padding: '3px', border: `1px solid ${border}` }}>
           {[
-            { key: 'overview',  icon: 'chart',    label: '概要' },
-            { key: 'category',  icon: 'tag',      label: 'カテゴリ' },
-            { key: 'payment',   icon: 'card',     label: '支払い' },
+            { key: 'overview',  icon: 'chart',    label: '今月の状況' },
+            { key: 'category',  icon: 'tag',      label: '予算設定' },
+            { key: 'payment',   icon: 'card',     label: '支払い上限' },
           ].map(t => (
             <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ ...tabStyle(t.key), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
               <BdIcon type={t.icon} size={13} color={activeTab === t.key ? '#fff' : muted} />
@@ -1044,30 +1083,6 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
 
             {totalBudget > 0 && (
               <>
-                {/* Summary card (Goals style) */}
-                <div style={{ background: surface, border: `1px solid ${remaining < 0 ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>
-                    {useCycle ? `${periodLabel} の予算サマリー` : '今月の予算サマリー'}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                    <div>
-                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
-                      <div style={{ fontSize: '20px', fontWeight: '700', color: remaining < 0 ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
-                      <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>¥{totalBudget.toLocaleString()}</div>
-                    </div>
-                  </div>
-                  <ProgressBar pct={totalPct} color={remaining < 0 ? '#c8553d' : accent} bg={pbBg} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '11px' }}>
-                    <span style={{ color: remaining < 0 ? '#c8553d' : muted }}>
-                      {remaining < 0 ? `¥${Math.abs(remaining).toLocaleString()} オーバー` : `残り ¥${remaining.toLocaleString()}`}
-                    </span>
-                    <span style={{ color: remaining < 0 ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
-                  </div>
-                </div>
-
                 {/* Daily card */}
                 <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '16px', marginBottom: '12px' }}>
                   <div style={{ fontSize: '11px', fontWeight: '700', color: muted, marginBottom: '12px', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -1262,35 +1277,35 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
         {/* ===== TAB: カテゴリ ===== */}
         {activeTab === 'category' && (
           <>
-            {totalBudget > 0 && (
-              <div style={{ background: surface, border: `1px solid ${remaining < 0 ? '#f5c4b3' : border}`, borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', color: muted, marginBottom: '8px' }}>
-                  {useCycle ? `${periodLabel} の予算サマリー` : '今月の予算サマリー'}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                  <div>
-                    <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>使った合計</div>
-                    <div style={{ fontSize: '20px', fontWeight: '700', color: remaining < 0 ? '#c8553d' : ink }}>¥{totalSpent.toLocaleString()}</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '10px', color: muted, marginBottom: '2px' }}>予算合計</div>
-                    <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>¥{totalBudget.toLocaleString()}</div>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '13px', color: ink, fontWeight: '700' }}>カテゴリ予算</div>
+                  <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>
+                    {categories.filter(c => (budgets[catKey(c.name, useCycle)] || 0) > 0).length}/{categories.length}カテゴリ設定済み
                   </div>
                 </div>
-                <ProgressBar pct={totalPct} color={remaining < 0 ? '#c8553d' : accent} bg={pbBg} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '11px' }}>
-                  <span style={{ color: remaining < 0 ? '#c8553d' : muted }}>
-                    {remaining < 0 ? `¥${Math.abs(remaining).toLocaleString()} オーバー` : `残り ¥${remaining.toLocaleString()}`}
-                  </span>
-                  <span style={{ color: remaining < 0 ? '#c8553d' : muted, fontWeight: '600' }}>{totalPct}%使用</span>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button onClick={() => setShowOnlyUnset(value => !value)} style={{
+                    padding: '6px 9px', borderRadius: '7px', cursor: 'pointer', fontSize: '10px', fontWeight: '600',
+                    border: `1px solid ${showOnlyUnset ? accent : border}`,
+                    background: showOnlyUnset ? accentLight : surface2,
+                    color: showOnlyUnset ? accent : muted,
+                  }}>
+                    {showOnlyUnset ? 'すべて表示' : '未設定だけ表示'}
+                  </button>
+                  <button onClick={copyPreviousCategoryBudgets} style={{
+                    padding: '6px 9px', borderRadius: '7px', cursor: 'pointer', fontSize: '10px', fontWeight: '600',
+                    border: `1px solid ${accent}55`, background: accentLight, color: accent,
+                  }}>
+                    前の期間からコピー
+                  </button>
                 </div>
               </div>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-              <span style={{ fontSize: '11px', color: muted }}>
-                {useCycle ? '給料日サイクルの予算' : 'カレンダー月の予算'}
-              </span>
-              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '5px', alignItems: 'center', marginTop: '9px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '10px', color: muted }}>
+                  {useCycle ? '給料日サイクル' : 'カレンダー月'}
+                </span>
                 <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '2px 7px', borderRadius: '4px' }}>
                   後払いを{includeDeferred ? '含む' : '除く'}
                 </span>
@@ -1350,7 +1365,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
               </div>
             )}
 
-            {categories.map(c => {
+            {categories.filter(c => !showOnlyUnset || !(budgets[catKey(c.name, useCycle)] > 0)).map(c => {
               const cat = c.name
               const isManual = cat in manualSpents
               const spent = isManual ? manualSpents[cat] : (catMap[cat] || 0)
@@ -1435,6 +1450,11 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
             {categories.length === 0 && (
               <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '32px 20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
                 支出カテゴリがありません
+              </div>
+            )}
+            {categories.length > 0 && showOnlyUnset && categories.every(c => (budgets[catKey(c.name, useCycle)] || 0) > 0) && (
+              <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '24px 20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+                すべてのカテゴリに予算が設定されています
               </div>
             )}
           </>
