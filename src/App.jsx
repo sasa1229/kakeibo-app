@@ -16,7 +16,7 @@ const Profile = lazy(() => import('./pages/Profile'))
 const Friends = lazy(() => import('./pages/Friends'))
 const Assets = lazy(() => import('./pages/Assets'))
 const InviteAccept = lazy(() => import('./pages/InviteAccept'))
-const Budget = lazy(() => import('./pages/Budget'))
+const Budget = lazy(() => import('./pages/BudgetSimple'))
 
 const PALETTE = {
   rose:   { a: '#c47880', al: '#fdf0f2' },

@@ -47,3 +47,18 @@ export function calculateCashBudgetSpending(transactions, categories, manualSpen
   }, 0)
   return { categorySpending, totalSpent: actualTotal + manualAdjustment }
 }
+
+export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSpent = 0, creditSpent = 0 }) {
+  const safeIncome = Math.max(0, Number(income) || 0)
+  const safeSaving = Math.max(0, Number(savingTarget) || 0)
+  const safeCash = Math.max(0, Number(cashSpent) || 0)
+  const safeCredit = Math.max(0, Number(creditSpent) || 0)
+  const usableMoney = Math.max(0, safeIncome - safeSaving)
+  const totalSpent = safeCash + safeCredit
+  return {
+    usableMoney,
+    totalSpent,
+    remainingMoney: usableMoney - totalSpent,
+    cashRate: totalSpent > 0 ? Math.round(safeCash / totalSpent * 100) : 0,
+  }
+}

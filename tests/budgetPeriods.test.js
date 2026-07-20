@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   calculateCashBudgetSpending,
+  calculateSimpleBudgetPlan,
   DEFERRED_BUDGET_KEY,
   makeBudgetPeriodKey,
   resolveBudgetPeriod,
@@ -62,4 +63,19 @@ test('全カテゴリの後払いをまとめて含められる', () => {
 test('全体設定を優先し、以前のカテゴリ別設定も初回だけ引き継ぐ', () => {
   assert.equal(resolveDeferredBudgetMode({ '__include_deferred:食費': 1 }), true)
   assert.equal(resolveDeferredBudgetMode({ '__include_deferred:食費': 1, [DEFERRED_BUDGET_KEY]: 0 }), false)
+})
+
+test('収入から先取り貯金と全支出を引いて残額を計算する', () => {
+  const plan = calculateSimpleBudgetPlan({
+    income: 200000,
+    savingTarget: 30000,
+    cashSpent: 50000,
+    creditSpent: 20000,
+  })
+  assert.deepEqual(plan, {
+    usableMoney: 170000,
+    totalSpent: 70000,
+    remainingMoney: 100000,
+    cashRate: 71,
+  })
 })
