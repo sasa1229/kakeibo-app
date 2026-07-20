@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
-import { format, subMonths, addMonths } from 'date-fns'
+import { addDays, endOfMonth, format, startOfMonth, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
-import { resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, resolveBudgetPeriod } from '../lib/budgetPeriods'
 
 export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -13,6 +13,8 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [allTransactions, setAllTransactions] = useState([])
   const [categories, setCategories] = useState([])
   const [allBudgets, setAllBudgets] = useState({})
+  const [payday, setPayday] = useState(25)
+  const [budgetMode, setBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
   const [loading, setLoading] = useState(true)
   const [aiResult, setAiResult] = useState('')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -21,9 +23,17 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
 
   const monthKey = format(currentDate, 'yyyy-MM')
+  const safePayday = Math.min(28, Math.max(1, Number(payday) || 25))
+  const cycleAnchor = new Date(currentDate.getFullYear(), currentDate.getMonth(), safePayday)
+  const cycleStart = currentDate < cycleAnchor ? subMonths(cycleAnchor, 1) : cycleAnchor
+  const budgetPeriodStart = budgetMode === 'cycle' ? cycleStart : startOfMonth(currentDate)
+  const budgetPeriodEnd = budgetMode === 'cycle' ? addDays(addMonths(cycleStart, 1), -1) : endOfMonth(currentDate)
+  const budgetPeriodStartKey = format(budgetPeriodStart, 'yyyy-MM-dd')
+  const budgetPeriodEndKey = format(budgetPeriodEnd, 'yyyy-MM-dd')
+  const budgetPeriodId = budgetMode === 'cycle' ? budgetPeriodStartKey : monthKey
   const budgets = useMemo(
-    () => resolveBudgetPeriod(allBudgets, 'calendar', monthKey),
-    [allBudgets, monthKey],
+    () => resolveBudgetPeriod(allBudgets, budgetMode, budgetPeriodId),
+    [allBudgets, budgetMode, budgetPeriodId],
   )
   const lastMonthKey = format(subMonths(currentDate, 1), 'yyyy-MM')
 
@@ -33,13 +43,19 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('navStyleChange', handler)
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
+  useEffect(() => {
+    const handler = () => setBudgetMode(localStorage.getItem('homeBudgetMode') || 'calendar')
+    window.addEventListener('homeBudgetModeChange', handler)
+    return () => window.removeEventListener('homeBudgetModeChange', handler)
+  }, [])
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: budgetData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: budgetData }, { data: profileData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
+      supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
     ])
     if (txData) {
       setAllTransactions(txData)
@@ -47,6 +63,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
     }
     if (catData) setCategories(catData)
     if (budgetData) { const m = {}; budgetData.forEach(b => { m[b.category] = b.amount }); setAllBudgets(m) }
+    if (profileData?.payday) setPayday(profileData.payday)
     setLoading(false)
   }
 
@@ -63,6 +80,15 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const catData = Object.entries(catMap).sort((a, b) => b[1] - a[1])
     .map(([name, value]) => ({ name, value, color: getCatColor(name) }))
   const totalExpense = catData.reduce((s, c) => s + c.value, 0)
+  const budgetTransactions = allTransactions.filter(t =>
+    t.date && t.date >= budgetPeriodStartKey && t.date <= budgetPeriodEndKey
+  )
+  const { categorySpending: budgetCategorySpending, totalSpent: budgetTotalExpense } = calculateCashBudgetSpending(
+    budgetTransactions,
+    categories.filter(category => category.type === 'expense'),
+    {},
+    true,
+  )
 
   const monthlyData = Array.from({ length: 6 }, (_, i) => {
     const d = subMonths(currentDate, 5 - i)
@@ -315,19 +341,30 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         {/* 予算タブ */}
         {activeTab === 'budget' && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '16px' }}>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '12px' }}>カテゴリ別 今月の使用状況</div>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: ink, marginBottom: '3px' }}>カテゴリ別 予算の使用状況</div>
+            <div style={{ fontSize: '10px', color: muted, marginBottom: '12px' }}>
+              {budgetMode === 'cycle'
+                ? `${format(budgetPeriodStart, 'M/d')}〜${format(budgetPeriodEnd, 'M/d')}（給料日サイクル）`
+                : `${format(currentDate, 'M月')}（カレンダー月）`}
+            </div>
             {(() => {
-              const catBudgets = Object.entries(budgets).filter(([k]) => !k.startsWith('__'))
+              const catBudgets = categories
+                .filter(category => category.type === 'expense')
+                .map(category => {
+                  const key = budgetMode === 'cycle' ? `__cyc:${category.name}` : category.name
+                  return [category.name, budgets[key] || 0]
+                })
+                .filter(([, limit]) => limit > 0)
               const catBudgetTotal = catBudgets.reduce((s, [, v]) => s + v, 0)
               if (catBudgets.length === 0) return (
                 <div style={{ textAlign: 'center', color: muted, fontSize: '13px', padding: '24px' }}>
-                  予算ページの「カテゴリ」タブで予算を設定してください
+                  予算ページの「予算を決める」でカテゴリ予算を設定してください
                 </div>
               )
               return (
                 <>
                   {catBudgets.map(([cat, limit]) => {
-                    const spent = catMap[cat] || 0
+                    const spent = budgetCategorySpending[cat] || 0
                     const pct = Math.min(100, Math.round(spent / limit * 100))
                     const isOver = spent > limit
                     const catColor = getCatColor(cat)
@@ -358,8 +395,8 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>今月の予算合計 vs 実際の支出</div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '13px', color: ink }}>¥{catBudgetTotal.toLocaleString()}</span>
-                      <span style={{ fontSize: '13px', color: totalExpense > catBudgetTotal ? expColor : incColor }}>
-                        実績 ¥{totalExpense.toLocaleString()}
+                      <span style={{ fontSize: '13px', color: budgetTotalExpense > catBudgetTotal ? expColor : incColor }}>
+                        実績 ¥{budgetTotalExpense.toLocaleString()}
                       </span>
                     </div>
                   </div>
