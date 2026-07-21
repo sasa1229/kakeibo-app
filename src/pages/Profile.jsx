@@ -53,11 +53,8 @@ function MoonIcon({ size = 14, color = 'currentColor' }) {
 
 export default function Profile({ session, darkMode, toggleDarkMode, setAppAccentColor }) {
   const navigate = useNavigate()
-  const [stats, setStats] = useState({ totalTx: 0, totalSaving: 0, totalIncome: 0, totalExpense: 0 })
-  const [loading, setLoading] = useState(true)
   const [avatar, setAvatar] = useState('🐱')
   const [displayName, setDisplayName] = useState('')
-  const [friends, setFriends] = useState([])
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -71,19 +68,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [nameSaving, setNameSaving] = useState(false)
   const [payday, setPayday] = useState(25)
   const [creditPayday, setCreditPayday] = useState(25)
-  const [salaryAmount, setSalaryAmount] = useState(0)
-  const [savingsGoal, setSavingsGoal] = useState(50000)
   const [jobTitle, setJobTitle] = useState('')
   const [company, setCompany] = useState('')
   const [scheduleSaving, setScheduleSaving] = useState(false)
   const [scheduleMessage, setScheduleMessage] = useState('')
   const [accentSaving, setAccentSaving] = useState(false)
   const [accentMessage, setAccentMessage] = useState('')
-  const [goalsSaving, setGoalsSaving] = useState(false)
-  const [goalsMessage, setGoalsMessage] = useState('')
-  const [savingRateGoal, setSavingRateGoal] = useState(30)
   const [showCreditInfo, setShowCreditInfo] = useState(true)
-  const [carryoverEnabled, setCarryoverEnabled] = useState(false)
   const [accentColor, setAccentColor] = useState('rose')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [showCropEditor, setShowCropEditor] = useState(false)
@@ -112,49 +103,20 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const ink2 = dm ? '#a0a8b8' : '#4a4540'
   const muted = dm ? '#5a6070' : '#9a918a'
 
-  useEffect(() => { fetchAll(); fetchFriends() }, [])
-
-  async function fetchFriends() {
-    const userId = user.id
-    const { data: accepted } = await supabase.from('friendships').select('*').eq('status', 'accepted').or(`requester_id.eq.${userId},receiver_id.eq.${userId}`)
-    if (!accepted) return
-    const friendIds = accepted.map(f => f.requester_id === userId ? f.receiver_id : f.requester_id)
-    if (friendIds.length === 0) return
-    const { data: profiles } = await supabase.from('profiles').select('id, display_name, avatar_emoji').in('id', friendIds)
-    setFriends(accepted.map(f => {
-      const fid = f.requester_id === userId ? f.receiver_id : f.requester_id
-      const p = profiles?.find(p => p.id === fid) || {}
-      return { ...f, friendId: fid, displayName: p.display_name || 'ユーザー', avatar: p.avatar_emoji || '🐱' }
-    }))
-  }
+  useEffect(() => { fetchAll() }, [])
 
   async function fetchAll() {
-    setLoading(true)
-    const [{ data: txData }, { data: profileData }] = await Promise.all([
-      supabase.from('transactions').select('*').eq('user_id', user.id),
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-    ])
-    if (txData) {
-      const totalIncome = txData.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const totalExpense = txData.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
-      const totalSaving = txData.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      setStats({ totalTx: txData.length, totalIncome, totalExpense, totalSaving })
-    }
+    const { data: profileData } = await supabase.from('profiles').select('*').eq('id', user.id).single()
     if (profileData) {
       if (profileData.avatar_emoji) setAvatar(profileData.avatar_emoji)
       if (profileData.display_name) setDisplayName(profileData.display_name)
       if (profileData.payday) setPayday(profileData.payday)
       if (profileData.credit_payday) setCreditPayday(profileData.credit_payday)
-      if (profileData.salary_amount) setSalaryAmount(profileData.salary_amount)
-      if (profileData.savings_goal) setSavingsGoal(profileData.savings_goal)
       if (profileData.job_title) setJobTitle(profileData.job_title)
       if (profileData.company) setCompany(profileData.company)
-      if (profileData.saving_rate_goal) setSavingRateGoal(profileData.saving_rate_goal)
       if (profileData.show_credit_info !== undefined) setShowCreditInfo(profileData.show_credit_info !== false)
-      if (profileData.carryover_enabled !== undefined) setCarryoverEnabled(!!profileData.carryover_enabled)
       if (profileData.accent_color) setAccentColor(profileData.accent_color)
     }
-    setLoading(false)
   }
 
   async function saveSchedule() {
@@ -164,7 +126,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       payday: parseInt(payday) || 25,
       credit_payday: parseInt(creditPayday) || 25,
       show_credit_info: showCreditInfo,
-      carryover_enabled: carryoverEnabled,
     }, { onConflict: 'id' })
     setScheduleMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
     setTimeout(() => setScheduleMessage(''), 2000)
@@ -178,19 +139,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     setAccentMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
     setTimeout(() => setAccentMessage(''), 2000)
     setAccentSaving(false)
-  }
-
-  async function saveGoals() {
-    setGoalsSaving(true)
-    const { error } = await supabase.from('profiles').upsert({
-      id: user.id,
-      salary_amount: parseInt(salaryAmount) || 0,
-      savings_goal: parseInt(savingsGoal) || 0,
-      saving_rate_goal: parseInt(savingRateGoal) || 30,
-    }, { onConflict: 'id' })
-    setGoalsMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
-    setTimeout(() => setGoalsMessage(''), 2000)
-    setGoalsSaving(false)
   }
 
   async function handleAvatarSelect(emoji) {
@@ -496,10 +444,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       <div style={{ padding: '14px 16px 6px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
           {[
-            { path: '/list',     label: '明細',     sub: '収支の一覧',     iconType: 'list' },
-            { path: '/goals',    label: '目標',     sub: '予算・目標設定', iconType: 'target' },
-            { path: '/friends',  label: 'フレンド', sub: '家計を共有',     iconType: 'friends' },
-            { path: '/analysis', label: '分析',     sub: '支出を分析',     iconType: 'chart' },
+            { path: '/budget',    label: '予算',     sub: '使えるお金を設定', iconType: 'chart' },
+            { path: '/assets',    label: '資産',     sub: '口座・カード管理', iconType: 'list' },
+            { path: '/goals',     label: '貯金目標', sub: '目標とイベント',   iconType: 'target' },
+            { path: '/recurring', label: '固定費',   sub: '定期支出を管理',   iconType: 'repeat' },
           ].map(card => {
             const qiProps = { width: 22, height: 22, fill: 'none', stroke: accent, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24' }
             const cardIcon = (() => {
@@ -508,6 +456,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 case 'target': return <svg {...qiProps}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill={accent} stroke="none"/></svg>
                 case 'friends': return <svg {...qiProps}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 case 'chart': return <svg {...qiProps}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+                case 'repeat': return <svg {...qiProps}><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
                 default: return null
               }
             })()
@@ -533,7 +482,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
           <div>
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="coin" />お金の日程</div>
+              <div style={sectionHeaderStyle}><SectionIcon type="coin" />給料日・カード</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                   <div style={fieldStyle}>
@@ -558,13 +507,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   </div>
                   <Toggle value={showCreditInfo} onChange={() => setShowCreditInfo(v => !v)} />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '13px', color: ink }}>前月残高を繰り越す</div>
-                    <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>ONにすると前月の残高をホームに表示</div>
-                  </div>
-                  <Toggle value={carryoverEnabled} onChange={() => setCarryoverEnabled(v => !v)} />
-                </div>
               </div>
               <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
             </div>
@@ -588,99 +530,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveAccent} saving={accentSaving} message={accentMessage} />
             </div>
 
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="coin" />定期支出・固定費</div>
-              <button onClick={() => navigate('/recurring')} style={{
-                width: '100%', padding: '15px 16px', border: 'none', background: surface,
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                color: ink, cursor: 'pointer', textAlign: 'left',
-              }}>
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: '600' }}>定期支出を管理</div>
-                  <div style={{ fontSize: '11px', color: muted, marginTop: '3px' }}>固定費の追加・編集・一時停止・削除</div>
-                </div>
-                <span style={{ color: accent, fontSize: '18px' }}>›</span>
-              </button>
-            </div>
-
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="target" />月の目標</div>
-              <div style={{ padding: '18px 16px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div style={fieldStyle}>
-                    <label style={{ fontSize: '12px', color: muted }}>月収（手取り）</label>
-                    <div style={unitInputWrapStyle}>
-                      <span style={unitStyle}>¥</span>
-                      <input type="text" inputMode="numeric" value={salaryAmount || ''} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); setSalaryAmount(parseInt(val) || 0) }} placeholder="180000" style={numInputStyle} />
-                    </div>
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={{ fontSize: '12px', color: muted }}>月の貯金目標</label>
-                    <div style={unitInputWrapStyle}>
-                      <span style={unitStyle}>¥</span>
-                      <input type="text" inputMode="numeric" value={savingsGoal || ''} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); setSavingsGoal(parseInt(val) || 0) }} placeholder="50000" style={numInputStyle} />
-                    </div>
-                  </div>
-                </div>
-                <div style={fieldStyle}>
-                  <label style={{ fontSize: '12px', color: muted }}>貯金率目標</label>
-                  <div style={{ ...unitInputWrapStyle, maxWidth: '160px' }}>
-                    <input type="text" inputMode="numeric" value={savingRateGoal} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setSavingRateGoal(''); return } const num = parseInt(val); if (num >= 1 && num <= 100) setSavingRateGoal(num) }} style={numInputStyle} />
-                    <span style={unitStyle}>%</span>
-                  </div>
-                </div>
-              </div>
-              <SaveBtn onSave={saveGoals} saving={goalsSaving} message={goalsMessage} />
-            </div>
           </div>
 
           <div>
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="chart" />TOTAL STATS</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
-                {[
-                  { label: '総取引件数', val: `${stats.totalTx}件`, color: ink },
-                  { label: '累計収入', val: `¥${stats.totalIncome.toLocaleString()}`, color: dm ? '#4ade80' : '#16a34a' },
-                  { label: '累計支出', val: `¥${stats.totalExpense.toLocaleString()}`, color: dm ? '#f87171' : '#dc2626' },
-                  { label: '累計貯金', val: `¥${stats.totalSaving.toLocaleString()}`, color: accent },
-                ].map((item, i) => (
-                  <div key={item.label} style={{ padding: '14px 16px', borderBottom: i < 2 ? `1px solid ${border}` : 'none', borderRight: i % 2 === 0 ? `1px solid ${border}` : 'none' }}>
-                    <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>{item.label}</div>
-                    <div style={{ fontSize: '16px', fontWeight: '700', color: item.color }}>{loading ? '...' : item.val}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="friends" />フレンド</div>
-              {friends.length === 0 ? (
-                <div style={{ padding: '20px', textAlign: 'center' }}>
-                  <div style={{ marginBottom: '6px', display: 'flex', justifyContent: 'center' }}><SectionIcon type="friends" /></div>
-                  <div style={{ fontSize: '12px', color: muted }}>フレンドがいないよ</div>
-                  <button onClick={() => navigate('/friends')} style={{ marginTop: '10px', padding: '6px 16px', background: accent, border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>招待する</button>
-                </div>
-              ) : (
-                <>
-                  <div style={{ display: 'flex', gap: '12px', padding: '14px 16px', flexWrap: 'wrap' }}>
-                    {friends.map(f => (
-                      <button key={f.id} onClick={() => navigate('/friends')} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-                        <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: accentLight, border: `2px solid ${border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', overflow: 'hidden' }}>
-                          {f.avatar && f.avatar.startsWith('data:')
-                            ? <img src={f.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            : f.avatar}
-                        </div>
-                        <div style={{ fontSize: '10px', color: ink2, maxWidth: '56px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.displayName}</div>
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ padding: '0 16px 14px' }}>
-                    <button onClick={() => navigate('/friends')} style={{ width: '100%', padding: '8px', background: 'none', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '12px', cursor: 'pointer', color: muted }}>フレンド管理 →</button>
-                  </div>
-                </>
-              )}
-            </div>
-
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="display" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
