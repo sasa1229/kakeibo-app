@@ -8,7 +8,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
-import { calculateCashBudgetSpending, resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod, resolveDeferredBudgetMode } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
 
@@ -52,17 +52,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
-  const DEFAULT_WIDGET_ORDER = ['credit', 'recurring', 'next_credit', 'categories']
-  const [widgetOrder, setWidgetOrder] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('homeWidgetOrder') || 'null')
-      if (saved && DEFAULT_WIDGET_ORDER.every(w => saved.includes(w))) return saved
-    } catch (error) {
-      console.warn('ホーム画面の並び順を復元できませんでした', error)
-    }
-    return DEFAULT_WIDGET_ORDER
-  })
-  const [editLayout, setEditLayout] = useState(false)
+  const widgetOrder = ['categories', 'next_credit', 'credit', 'recurring']
   const [notice, setNotice] = useState(null)
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
@@ -273,18 +263,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     return categories.find(c => c.name === name)?.icon || null
   }
 
-  function moveWidget(id, dir) {
-    setWidgetOrder(order => {
-      const i = order.indexOf(id)
-      const target = dir === 'up' ? i - 1 : i + 1
-      if (target < 0 || target >= order.length) return order
-      const next = [...order]
-      ;[next[i], next[target]] = [next[target], next[i]]
-      localStorage.setItem('homeWidgetOrder', JSON.stringify(next))
-      return next
-    })
-  }
-
   // 振替判定
   const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
@@ -299,10 +277,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const unpaidCreditTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0)
   // 総資産表示：口座残高合計そのまま（未払いクレカは別表示）
   const netAssets = totalAssets
-
-  // 手元残高：include_in_balance=true の口座残高合計をそのまま使う（収支計算ではなく残高ベース）
-  const balanceAssets = assets.filter(a => a.include_in_balance !== false)
-  const balance = balanceAssets.reduce((s, a) => s + (a.balance || 0), 0)
 
   const savingRate = income > 0 ? Math.round(saving / income * 100) : 0
   const thisMonthCreditTotal = thisMonthCredits.reduce((s, t) => s + t.amount, 0)
@@ -319,17 +293,45 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const budgetTransactions = allTransactions.filter(t =>
     t.date && t.date >= budgetPeriodStartKey && t.date <= budgetPeriodEndKey
   )
+  const incomeKey = budgetMode === 'cycle' ? '__cyc_income' : '__income'
+  const savingKey = budgetMode === 'cycle' ? '__cyc_saving_target' : '__saving_target'
+  const cardPaymentKey = budgetMode === 'cycle' ? '__cyc_card_payment_due' : '__card_payment_due'
+  const plannedIncome = budgets[incomeKey] || 0
+  const savingTarget = budgets[savingKey] || 0
+  const cardPaymentDue = budgets[cardPaymentKey] || 0
+  const cashSpent = budgetTransactions
+    .filter(t => t.type === 'expense')
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  const creditSpent = budgetTransactions
+    .filter(t => ['credit', 'deferred'].includes(t.type))
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  const { remainingMoney: budgetRemaining } = calculateSimpleBudgetPlan({
+    income: plannedIncome,
+    savingTarget,
+    cashSpent,
+    creditSpent,
+    cardPaymentDue,
+  })
+  const livingAssetsConfigured = allBudgets.__living_assets_configured === 1
+  const livingAccountBalance = assets
+    .filter(asset => livingAssetsConfigured
+      ? allBudgets[`__living_asset:${asset.id}`] === 1
+      : asset.include_in_balance !== false)
+    .reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0)
+  const safeToSpend = calculateSafeToSpend(livingAccountBalance, budgetRemaining)
+  const budgetIsConfigured = plannedIncome > 0
   const manualSpents = Object.fromEntries(
     categories.flatMap(c => {
       const saved = localStorage.getItem(`mspent:${budgetPeriodStartKey}:${c.name}`)
       return saved === null ? [] : [[c.name, Number(saved) || 0]]
     })
   )
+  const includeDeferredInCategories = resolveDeferredBudgetMode(budgets)
   const { categorySpending: catMap, totalSpent: budgetSpent } = calculateCashBudgetSpending(
     budgetTransactions,
     categories,
     manualSpents,
-    true,
+    includeDeferredInCategories,
   )
   // 登録済みカテゴリのみ表示（削除済みカテゴリは除外）
   const validCatNames = new Set(categories.filter(c => c.type === 'expense').map(c => c.name))
@@ -367,8 +369,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
   const showCredit = profile.show_credit_info !== false
 
-  // 手元残高は口座残高合計ベースなので繰越は不要（口座残高自体が繰越込み）
-  const effectiveBalance = balance
+  const balance = livingAccountBalance
 
   function getAdvice() {
     if (income === 0) return { text: '収入を入力して今月の管理を始めよう！', color: muted, bg: dm ? '#1c2030' : '#f5f2ee', border }
@@ -585,25 +586,25 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         {/* PC: 2列 / スマホ: 1列 */}
         <div className="home-header-body" style={{ display: 'flex', flexDirection: 'column' }}>
 
-          {/* 左：総資産 + 手元残高 */}
+          {/* 左：今使えるお金 + 総資産 */}
           <div className="home-hdr-left">
             <div style={{ textAlign: 'center', marginBottom: '10px' }}>
-              <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>総資産</div>
+              <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>今使えるお金</div>
               <div style={{ fontSize: '34px', fontWeight: '700', color: accent, letterSpacing: '-0.03em', lineHeight: 1 }}>
-                {hideAmounts ? '¥ ****' : `¥${netAssets.toLocaleString()}`}
+                {hideAmounts ? '¥ ****' : budgetIsConfigured ? `¥${safeToSpend.toLocaleString()}` : '未設定'}
               </div>
+              {!budgetIsConfigured && (
+                <button onClick={() => navigate('/budget')} style={{ marginTop: '8px', background: 'none', border: 'none', color: accent, fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>予算を設定する →</button>
+              )}
             </div>
             <div style={{ textAlign: 'center', marginBottom: '8px' }}>
-              <div style={{ fontSize: '12px', color: muted, marginBottom: '3px' }}>
-                手元残高 <span style={{ fontSize: '11px' }}>（日常口座のみ）</span>
+              {budgetIsConfigured && <div style={{ fontSize: '11px', color: muted, lineHeight: 1.7 }}>
+                予算の残り ¥{budgetRemaining.toLocaleString()} ／ 選んだ口座 ¥{livingAccountBalance.toLocaleString()}<br />
+                <span>少ないほうを表示しています</span>
+              </div>}
+              <div style={{ fontSize: '11px', color: muted, marginTop: '5px' }}>
+                総資産 {hideAmounts ? '¥ ****' : `¥${netAssets.toLocaleString()}`}
               </div>
-              <div style={{ fontSize: '24px', fontWeight: '600', letterSpacing: '-0.02em', color: effectiveBalance >= 0 ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626') }}>
-                {hideAmounts ? '¥ ****' : `¥${effectiveBalance.toLocaleString()}`}
-              </div>
-              <div style={{ marginTop: '6px', height: '4px', background: border, borderRadius: '2px', overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${Math.min(100, Math.round(savingRate / savingRateGoal * 100))}%`, background: accent, borderRadius: '2px', transition: 'width 0.6s ease' }} />
-              </div>
-              <div style={{ fontSize: '11px', color: muted, marginTop: '3px' }}>貯金率 {savingRate}%（目標{savingRateGoal}%）</div>
             </div>
           </div>
 
@@ -698,35 +699,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           </button>
         </div>
 
-        {/* レイアウト編集トグル */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
-          <button onClick={() => setEditLayout(v => !v)} style={{
-            fontSize: '11px', color: editLayout ? accent : muted,
-            background: editLayout ? accentLight : 'transparent',
-            border: `1px solid ${editLayout ? accent : border}`,
-            borderRadius: '20px', padding: '4px 12px', cursor: 'pointer',
-          }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              {editLayout
-                ? <><HmIcn type="check" size={12} color={accent} /> 完了</>
-                : <><HmIcn type="grip" size={12} color={muted} /> 並び替え</>}
-            </span>
-          </button>
-        </div>
-
         <div className="home-grid" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
           {/* 左カラム（並び替え可能ウィジェット） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {widgetOrder.map((wid, idx) => {
-              const reorderBtns = editLayout ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginLeft: '6px', flexShrink: 0 }}>
-                  <button onClick={() => moveWidget(wid, 'up')} disabled={idx === 0}
-                    style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '4px', width: '22px', height: '22px', cursor: 'pointer', color: idx === 0 ? border : muted, fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▲</button>
-                  <button onClick={() => moveWidget(wid, 'down')} disabled={idx === widgetOrder.length - 1}
-                    style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '4px', width: '22px', height: '22px', cursor: 'pointer', color: idx === widgetOrder.length - 1 ? border : muted, fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>▼</button>
-                </div>
-              ) : null
+            {widgetOrder.map(wid => {
+              const reorderBtns = null
 
               if (wid === 'credit') {
                 if (nextMonthCredits.length === 0) return null
@@ -942,6 +920,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                           <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
                           <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '1px 6px', borderRadius: '4px' }}>
                             {homeBudgetMode === 'cycle' ? '給料日' : '月'}予算
+                          </span>
+                          <span style={{ fontSize: '10px', color: muted }}>
+                            クレカ・後払い{includeDeferredInCategories ? '含む' : '除く'}
                           </span>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
