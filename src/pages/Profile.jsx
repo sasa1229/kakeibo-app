@@ -589,6 +589,21 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             </div>
 
             <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}><SectionIcon type="coin" />定期支出・固定費</div>
+              <button onClick={() => navigate('/recurring')} style={{
+                width: '100%', padding: '15px 16px', border: 'none', background: surface,
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                color: ink, cursor: 'pointer', textAlign: 'left',
+              }}>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: '600' }}>定期支出を管理</div>
+                  <div style={{ fontSize: '11px', color: muted, marginTop: '3px' }}>固定費の追加・編集・一時停止・削除</div>
+                </div>
+                <span style={{ color: accent, fontSize: '18px' }}>›</span>
+              </button>
+            </div>
+
+            <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="target" />月の目標</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>

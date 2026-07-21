@@ -12,7 +12,6 @@ import { getUserErrorMessage } from '../lib/userError'
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
   { key: 'deferred',  label: 'クレカ',     icn: 'card'   },
-  { key: 'recurring', label: '定期',   icn: 'repeat' },
   { key: 'transfer',  label: '振替',   icn: 'swap'   },
 ]
 
