@@ -57,6 +57,7 @@ const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
 export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState('assets')
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
   const [creditCards, setCreditCards] = useState([])
@@ -238,6 +239,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY')
     .reduce((s, a) => s + (a.balance || 0), 0)
   const foreignAssetCount = assets.filter(a => (assetCurrencies[a.id] || 'JPY') !== 'JPY').length
+  const livingBalance = assets
+    .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY' && a.include_in_balance !== false)
+    .reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0)
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
@@ -455,12 +459,71 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産管理</div>
           </div>
-          <button onClick={() => { setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' }); setShowAdd(true) }} style={{
+          <button onClick={() => {
+            if (activeTab === 'cards') {
+              setCardForm({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' })
+              setShowAddCard(true)
+            } else {
+              setForm({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' })
+              setShowAdd(true)
+            }
+          }} style={{
             background: accent, border: 'none', color: '#fff', cursor: 'pointer',
             fontSize: '12px', fontWeight: '700', padding: '8px 16px', borderRadius: '20px',
-          }}>＋ 追加</button>
+          }}>＋ {activeTab === 'cards' ? 'カード追加' : '口座追加'}</button>
         </div>
       </div>
+
+      <div style={{ padding: '12px 16px 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', maxWidth: '560px', margin: '0 auto' }}>
+        {[
+          { key: 'assets', label: '口座・資産', count: assets.length },
+          { key: 'cards', label: 'クレカ', count: creditCards.length },
+        ].map(tab => (
+          <button key={tab.key} onClick={() => setActiveTab(tab.key)} style={{
+            padding: '9px 12px', borderRadius: '10px', cursor: 'pointer', fontSize: '13px', fontWeight: '700',
+            border: `1px solid ${activeTab === tab.key ? accent : border}`,
+            background: activeTab === tab.key ? accent : surface,
+            color: activeTab === tab.key ? '#fff' : muted,
+          }}>{tab.label} <span style={{ opacity: 0.75 }}>({tab.count})</span></button>
+        ))}
+      </div>
+
+      {activeTab === 'cards' && (
+        <div style={{ padding: '16px', maxWidth: '620px', margin: '0 auto' }}>
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '14px', overflow: 'hidden' }}>
+            <div style={{ padding: '13px 16px', borderBottom: `1px solid ${border}` }}>
+              <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>クレジットカード</div>
+              <div style={{ fontSize: '11px', color: muted, marginTop: '3px' }}>引き落とし口座と支払日を管理します</div>
+            </div>
+            {creditCards.length === 0 ? (
+              <div style={{ padding: '34px 16px', textAlign: 'center', color: muted, fontSize: '13px' }}>
+                クレジットカードはまだありません
+              </div>
+            ) : creditCards.map(cardItem => {
+              const billingAsset = assets.find(asset => asset.id === cardItem.billing_asset_id)
+              return (
+                <div key={cardItem.id} style={{ padding: '13px 16px', borderBottom: `1px solid ${border}`, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: cardItem.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <AssetIcon type="credit" size={20} color={cardItem.color} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{cardItem.name}</div>
+                    <div style={{ fontSize: '11px', color: muted, marginTop: '3px' }}>
+                      毎月{cardItem.billing_day || 26}日
+                      <span> · {billingAsset ? `${billingAsset.name}から引き落とし` : '引き落とし口座未設定'}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                    <button onClick={() => { setCardForm({ name: cardItem.name, color: cardItem.color || '#c8553d', billing_day: cardItem.billing_day || 26, billing_asset_id: cardItem.billing_asset_id || '' }); setShowEditCard(cardItem) }} style={{ border: 'none', background: 'none', color: accent, fontSize: '12px', cursor: 'pointer', padding: '5px' }}>編集</button>
+                    <button onClick={() => handleDeleteCard(cardItem.id)} style={{ border: 'none', background: 'none', color: '#ef4444', fontSize: '12px', cursor: 'pointer', padding: '5px' }}>削除</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          <button onClick={() => { setCardForm({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' }); setShowAddCard(true) }} style={{ width: '100%', padding: '13px', marginTop: '10px', background: 'none', color: accent, border: `1px dashed ${accent}`, borderRadius: '12px', fontSize: '14px', fontWeight: '700', cursor: 'pointer' }}>＋ クレカを追加する</button>
+        </div>
+      )}
 
       {/* PC: 2カラム / スマホ: 1カラム */}
       <style>{`
@@ -474,7 +537,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         }
       `}</style>
 
-      <div className="assets-layout">
+      <div className="assets-layout" style={{ display: activeTab === 'assets' ? undefined : 'none' }}>
 
         {/* 左カラム：総資産・収支・資産一覧 */}
         <div>
@@ -487,6 +550,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>
               {assets.length}件の資産
               {foreignAssetCount > 0 && <span> · 外貨{foreignAssetCount}件は合計から除外</span>}
+            </div>
+            <div style={{ background: accentLight, borderRadius: '10px', padding: '10px 12px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: muted }}>生活に使う口座の合計</span>
+              <span style={{ fontSize: '15px', fontWeight: '700', color: accent }}>¥{livingBalance.toLocaleString()}</span>
             </div>
             <div style={{ borderTop: `1px solid ${border}`, paddingTop: '14px' }}>
               <div style={{ fontSize: '12px', color: muted, marginBottom: '8px' }}>今月の収支</div>
@@ -546,6 +613,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ fontSize: '14px', fontWeight: 'bold', color: ink }}>{asset.name}</div>
                     <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', alignItems: 'center' }}>
                       {ASSET_TYPES.find(t => t.key === asset.type)?.label || (asset.type === 'credit' ? 'クレカ（旧形式）' : 'その他')}
+                      <span style={{ background: asset.include_in_balance !== false ? accentLight : (dm ? '#252a3a' : '#f0ede8'), color: asset.include_in_balance !== false ? accent : muted, padding: '1px 6px', borderRadius: '4px', fontSize: '10px', whiteSpace: 'nowrap' }}>
+                        {asset.include_in_balance !== false ? '生活費に含む' : '生活費から除外'}
+                      </span>
                       {currency !== 'JPY' && (
                         <span style={{ background: asset.color + '22', color: asset.color, padding: '1px 6px', borderRadius: '4px', fontSize: '10px', fontWeight: '600' }}>
                           {currencyInfo.symbol} {currency}

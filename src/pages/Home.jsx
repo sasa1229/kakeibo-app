@@ -918,7 +918,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                       <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontSize: '11px', color: muted }}>カテゴリ別支出</span>
-                          <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '1px 6px', borderRadius: '4px' }}>
+                          <span style={{ fontSize: '10px', color: muted, background: dm ? '#252a3a' : '#f0ede8', padding: '1px 6px', borderRadius: '4px', whiteSpace: 'nowrap', flexShrink: 0 }}>
                             {homeBudgetMode === 'cycle' ? '給料日' : '月'}予算
                           </span>
                           <span style={{ fontSize: '10px', color: muted }}>
