@@ -111,7 +111,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [showDateFilter, setShowDateFilter] = useState(false)
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
-  const [recurringSchedules, setRecurringSchedules] = useState([])
+  const [goals, setGoals] = useState([])
+  const [recurringSchedules] = useState([])
   const [showRecurringList, setShowRecurringList] = useState(false)
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
@@ -155,16 +156,16 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: assetData }, { data: rsData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
-      supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).order('created_at'),
+      supabase.from('goals').select('id,label').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
-    if (rsData) setRecurringSchedules(rsData)
+    if (goalData) setGoals(goalData)
     setLoading(false)
   }
 
@@ -336,7 +337,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     if (t.type === 'transfer_in') return false
     const query = search.trim().toLocaleLowerCase('ja')
     const assetName = assets.find(a => a.id === t.asset_id)?.name || ''
-    const searchable = [t.memo, t.category, assetName, t.credit_card, t.amount]
+    const sourceAssetName = assets.find(a => a.id === t.source_asset_id)?.name || ''
+    const goalName = goals.find(g => g.id === t.goal_id)?.label || ''
+    const searchable = [t.memo, t.category, assetName, sourceAssetName, goalName, t.credit_card, t.amount]
       .filter(value => value !== null && value !== undefined)
       .join(' ')
       .toLocaleLowerCase('ja')
@@ -376,12 +379,34 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getBalanceImpact(t) {
-    if (!t.asset_id) return '残高への反映なし'
+    const destination = assets.find(a => a.id === t.asset_id)?.name
+    const source = assets.find(a => a.id === t.source_asset_id)?.name
+    if (t.type === 'saving' && t.saving_mode === 'transfer') {
+      return `${source || '元口座'} → ${destination || '貯蓄口座'}`
+    }
+    if (t.type === 'saving' && t.saving_mode === 'direct') {
+      return `${destination || '貯蓄口座'} ＋¥${t.amount.toLocaleString()}`
+    }
+    if (!t.asset_id) return '口座残高への反映なし'
     if (t.type === 'income') return `残高 ＋¥${t.amount.toLocaleString()}`
     if (t.type === 'expense' || t.type === 'payment') return `残高 −¥${t.amount.toLocaleString()}`
     if (t.type === 'credit' || t.type === 'deferred') return t.is_paid ? '支払い済み' : '支払い時に残高へ反映'
     if (isTransfer(t.type)) return '振替元・振替先に反映'
-    return '残高への反映なし'
+    return '口座残高への反映なし'
+  }
+
+  function getTypeBadge(t) {
+    const types = {
+      income: ['収入', dm ? '#4ade80' : '#16a34a'],
+      expense: ['支出', dm ? '#f87171' : '#dc2626'],
+      saving: ['貯金', accent],
+      credit: ['クレカ', dm ? '#fb923c' : '#ea580c'],
+      deferred: ['後払い', dm ? '#c084fc' : '#9333ea'],
+      payment: ['引き落とし', dm ? '#4ade80' : '#15803d'],
+      transfer_out: ['振替', muted],
+      transfer_in: ['振替', muted],
+    }
+    return types[t.type] || [t.type, muted]
   }
 
   const isSideNav = navStyle === 'side'
@@ -639,11 +664,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             fontWeight: (dateFrom || dateTo) ? '600' : '400',
             display: 'inline-flex', alignItems: 'center', gap: '4px',
           }}><ListIcn type="calendar" size={11} color={(dateFrom || dateTo) ? accent : muted} /> 日付</button>
-          <button onClick={() => setShowRecurringList(true)} style={{
+          <button onClick={() => navigate('/recurring')} style={{
             padding: '5px 13px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
             border: `1px solid ${accent}`, background: accentLight, color: accent, fontWeight: '600',
             display: 'inline-flex', alignItems: 'center', gap: '4px',
-          }}><ListIcn type="repeat" size={11} color={accent} /> 定期</button>
+          }}><ListIcn type="repeat" size={11} color={accent} /> 固定費管理</button>
         </div>
 
         {/* 日付範囲フィルター */}
@@ -695,11 +720,16 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const isTransferTx = isTransfer(t.type)
               const isPaymentTx = t.type === 'payment'
               const amtColor = isTransferTx ? muted : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-              const sign = isTransferTx ? '⇄ ' : isPaymentTx ? '-' : isIncome ? '+' : '-'
+              const sign = isTransferTx ? '⇄ ' : isSaving ? '↗ ' : isPaymentTx ? '-' : isIncome ? '+' : '-'
               const catColor = getCatColor(t.category)
               const catIcon = getCatIcon(t.category)
               const hasReceipt = !!t.receipt_url
               const barColor = isIncome || isPaymentTx ? (dm ? '#4ade80' : '#16a34a') : t.type === 'saving' ? accent : isTransferTx ? muted : (dm ? '#f87171' : '#dc2626')
+              const goal = goals.find(g => g.id === t.goal_id)
+              const sourceAsset = assets.find(a => a.id === t.source_asset_id)
+              const destinationAsset = assets.find(a => a.id === t.asset_id)
+              const [typeLabel, typeColor] = getTypeBadge(t)
+              const title = isSaving && goal ? goal.label : (t.memo || t.category)
               return (
                 <SwipeRow key={t.id} id={`tx-${t.id}`} onDelete={() => handleDelete(t.id)}>
                 <div style={{
@@ -709,7 +739,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   borderLeft: `3px solid ${barColor}`, borderRadius: '12px',
                   padding: '11px 14px',
                   display: 'flex', alignItems: 'center', gap: '10px',
-                  opacity: t.is_paid ? 0.55 : 1,
+                  opacity: t.is_paid ? 0.78 : 1,
                 }}>
                   <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
                     {catIcon && !catIcon.startsWith('ti-')
@@ -719,17 +749,17 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '14px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.memo || t.category}
+                      {title}
                     </div>
                     <div style={{ fontSize: '12px', color: muted, marginTop: '3px', display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <span>{fmtJST(t.created_at, t.updated_at)}</span>
+                      <span style={{ background: typeColor + '1f', color: typeColor, padding: '1px 7px', borderRadius: '4px', fontWeight: '700' }}>{typeLabel}</span>
                       {t.category && (
                         <span style={{ background: catColor + '22', color: catColor, padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
                       )}
-                      {t.asset_id && (() => {
-                        const a = assets.find(x => x.id === t.asset_id)
-                        return a ? <span style={{ color: a.color, background: a.color + '22', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={a.type} size={11} color={a.color} />{a.name}</span> : null
-                      })()}
+                      {isSaving && goal && <span style={{ color: accent, background: accentLight, padding: '1px 6px', borderRadius: '4px' }}>目標：{goal.label}</span>}
+                      {isSaving && sourceAsset && <span style={{ color: sourceAsset.color, background: sourceAsset.color + '22', padding: '1px 5px', borderRadius: '4px' }}>出す：{sourceAsset.name}</span>}
+                      {destinationAsset && <span style={{ color: destinationAsset.color, background: destinationAsset.color + '22', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={destinationAsset.type} size={11} color={destinationAsset.color} />{isSaving ? '入れる：' : ''}{destinationAsset.name}</span>}
                       <span style={{
                         color: muted, background: dm ? '#252a3a' : '#f5f2ee',
                         padding: '1px 6px', borderRadius: '4px',
@@ -754,7 +784,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ fontSize: '14px', fontWeight: '700', color: amtColor, flexShrink: 0 }}>
                     {sign}¥{t.amount.toLocaleString()}
                   </div>
-                  {!isTransferTx && (
+                  {!isTransferTx && !(isSaving && t.saving_mode) && (
                     <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', padding: '2px 4px', flexShrink: 0, display: 'flex', alignItems: 'center' }}><ListIcn type="pencil" size={14} color={muted} /></button>
                   )}
                   <button onClick={() => handleDelete(t.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0 }}>×</button>
@@ -778,7 +808,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           boxSizing: 'border-box',
         }}>
           <span style={{ flex: 1, fontSize: '13px', lineHeight: 1.4 }}>
-            「{pendingDelete.tx.memo || pendingDelete.tx.category || '取引'}」を削除します
+            「{pendingDelete.tx.memo || goals.find(g => g.id === pendingDelete.tx.goal_id)?.label || pendingDelete.tx.category || '取引'}」を削除します
+            {pendingDelete.tx.asset_id && <span style={{ display: 'block', fontSize: '11px', opacity: 0.78 }}>口座残高も自動で元に戻ります</span>}
           </span>
           <button onClick={undoDelete} style={{
             border: 'none', background: 'transparent', color: '#fbbf24',
