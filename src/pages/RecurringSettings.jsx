@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseOffline'
 import { getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const EMPTY_FORM = {
   name: '', amount: '', category: '', payment_day: 1, payment_months: 1,
@@ -22,6 +23,11 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
+
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
 
   useEffect(() => { fetchAll() }, [])
 
@@ -62,8 +68,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   }
 
   async function saveSchedule() {
-    if (!form.name.trim()) return alert('支出名を入力してください')
-    if (!form.amount || Number(form.amount) <= 0) return alert('金額を入力してください')
+    if (!form.name.trim()) return notify('支出名を入力してください')
+    if (!form.amount || Number(form.amount) <= 0) return notify('金額を入力してください')
     const payload = {
       user_id: session.user.id,
       name: form.name.trim(), amount: Number(form.amount), category: form.category,
@@ -93,8 +99,16 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
     else fetchAll()
   }
 
-  async function deleteSchedule(schedule) {
-    if (!confirm(`「${schedule.name}」を削除しますか？`)) return
+  function deleteSchedule(schedule) {
+    setDialog({
+      title: `「${schedule.name}」を削除しますか？`,
+      message: 'この操作は取り消せません。',
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => doDeleteSchedule(schedule),
+    })
+  }
+
+  async function doDeleteSchedule(schedule) {
     const { error } = await supabase.from('recurring_schedules').delete().eq('id', schedule.id).eq('user_id', session.user.id)
     if (error) setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error) })
     else fetchAll()
@@ -106,7 +120,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '80px' }}>
-      {notice && <ActionNotice {...notice} onClose={() => setNotice(null)} />}
+      {notice && <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />}
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '14px' }}>← 設定</button>

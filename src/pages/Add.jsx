@@ -8,6 +8,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import AddIcn from '../components/AddIcn'
 import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
@@ -76,6 +77,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [savingSourceAssetId, setSavingSourceAssetId] = useState('')
   const [savingDestinationAssetId, setSavingDestinationAssetId] = useState('')
   const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const isOnline = useOnlineStatus()
@@ -176,6 +178,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (first) setCategory(first.name)
   }
 
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
+
   function handleTabChange(t) {
     setTab(t)
     if (t === 'normal') {
@@ -240,18 +246,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
 
   async function handleSubmit() {
-    if (!amount || parseInt(amount) <= 0) return alert('金額を入力してください')
+    if (!amount || parseInt(amount) <= 0) return notify('金額を入力してください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '保存できませんでした', message })
       return
     }
     if (tab === 'normal' && type === 'saving') {
-      if (!savingGoalId) return alert('貯金目標を選んでください')
-      if (!savingDestinationAssetId) return alert('貯金先口座を選んでください')
-      if (savingMode === 'transfer' && !savingSourceAssetId) return alert('お金を出す口座を選んでください')
+      if (!savingGoalId) return notify('貯金目標を選んでください')
+      if (!savingDestinationAssetId) return notify('貯金先口座を選んでください')
+      if (savingMode === 'transfer' && !savingSourceAssetId) return notify('お金を出す口座を選んでください')
       if (savingMode === 'transfer' && savingSourceAssetId === savingDestinationAssetId) {
-        return alert('出す口座と貯金先口座は別にしてください')
+        return notify('出す口座と貯金先口座は別にしてください')
       }
     }
     setLoading(true)
@@ -260,11 +266,15 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.type = type
       if (selectedAssetId) payload.asset_id = selectedAssetId
     } else if (tab === 'deferred') {
-      if (!cardName) { setLoading(false); alert('カード / 後払いサービスを選択してください'); return }
+      if (!cardName) { setLoading(false); notify('カード / 後払いサービスを選択してください'); return }
       if (!deferredBillingAssetId) {
-        const go = window.confirm('引き落とし先が設定されていません。\n\n資産管理画面で口座・財布などを登録してから設定してください。\n\n→ 資産管理画面へ移動しますか？')
         setLoading(false)
-        if (go) { navigate('/assets'); return }
+        setDialog({
+          title: '引き落とし先が設定されていません',
+          message: '資産管理画面で口座・財布などを登録してから設定してください。\n\n資産管理画面へ移動しますか？',
+          confirmLabel: '移動する',
+          onConfirm: () => navigate('/assets'),
+        })
         return
       }
       const selectedService = paymentServices.find(p => p.name === cardName)
@@ -341,7 +351,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
 
   async function handleRecurring() {
-    if (!recurringName || !recurringAmount) return alert('名前と金額を入力してください')
+    if (!recurringName || !recurringAmount) return notify('名前と金額を入力してください')
     setLoading(true)
     const { error } = await supabase.from('recurring_schedules').insert({
       user_id: session.user.id, name: recurringName, amount: parseInt(recurringAmount),
@@ -365,10 +375,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
 
   async function handleTransfer() {
-    if (!transferAmount || parseInt(transferAmount) <= 0) return alert('金額を入力してください')
-    if (!transferFrom) return alert('振替元を選んでください')
-    if (!transferTo) return alert('振替先を選んでください')
-    if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでください')
+    if (!transferAmount || parseInt(transferAmount) <= 0) return notify('金額を入力してください')
+    if (!transferFrom) return notify('振替元を選んでください')
+    if (!transferTo) return notify('振替先を選んでください')
+    if (transferFrom === transferTo) return notify('振替元と振替先は別の資産を選んでください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '振替できませんでした', message })
@@ -1146,6 +1156,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       </div>
       </div>
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

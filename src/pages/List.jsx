@@ -8,6 +8,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
@@ -126,6 +127,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [showHighlight, setShowHighlight] = useState(!!highlightId)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
+
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
   const [editSaving, setEditSaving] = useState(false)
   const pendingDeleteRef = useRef(null)
   const scrolledRef = useRef(false)
@@ -255,7 +261,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   function openEdit(t) {
     if (t.type === 'saving' && t.saving_mode) {
-      alert('口座残高と目標を正しく保つため、この貯金は編集できません。変更する場合は削除して、もう一度貯金してください。')
+      setNotice({
+        type: 'error', title: 'この貯金は編集できません',
+        message: '口座残高と目標を正しく保つため編集できません。変更する場合は削除して、もう一度貯金してください。',
+      })
       return
     }
     setEditTx(t)
@@ -300,7 +309,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleEditSave() {
     if (editSaving) return
-    if (!editForm.amount || parseInt(editForm.amount) <= 0) return alert('金額を入力してください')
+    if (!editForm.amount || parseInt(editForm.amount) <= 0) return notify('金額を入力してください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '変更を保存できませんでした', message })
@@ -606,7 +615,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: `1px solid ${border}`, background: 'none', color: s.is_active ? '#f87171' : '#34d399' }}>
                         {s.is_active ? '停止' : '再開'}
                       </button>
-                      <button onClick={async () => { if (!confirm('削除しますか？')) return; await supabase.from('recurring_schedules').delete().eq('id', s.id); fetchData() }}
+                      <button onClick={() => setDialog({
+                        title: 'この定期支払いを削除しますか？',
+                        message: 'この操作は取り消せません。',
+                        confirmLabel: '削除する', danger: true,
+                        onConfirm: async () => { await supabase.from('recurring_schedules').delete().eq('id', s.id); fetchData() },
+                      })}
                         style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: 'none', background: 'none', color: '#ef4444' }}>削除</button>
                     </div>
                   </div>
@@ -842,6 +856,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

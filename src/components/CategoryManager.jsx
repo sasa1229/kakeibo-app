@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
+import ActionNotice from './ActionNotice'
+import ConfirmDialog from './ConfirmDialog'
 
 const PRESET_COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#84cc16',
@@ -90,9 +92,15 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const [newBudget, setNewBudget] = useState(null)
   const [editIcon, setEditIcon] = useState('')
   const [newIcon, setNewIcon] = useState('')
+  const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
 
   const { dm, accent: _a, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
+
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
 
   const inputStyle = {
     width: '100%', padding: '11px 13px', border: `1px solid ${border}`,
@@ -136,7 +144,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const isPaymentTab = activeType === 'credit_card' || activeType === 'deferred'
 
   async function handleAdd() {
-    if (!newName.trim()) return alert('名前を入力してください')
+    if (!newName.trim()) return notify('名前を入力してください')
     if (isPaymentTab) {
       const maxOrder = paymentServices.filter(p => p.kind === activeType).length + 1
       const { data: inserted } = await supabase.from('payment_services').insert({
@@ -156,7 +164,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   async function handleEdit(item) {
-    if (!editName.trim()) return alert('名前を入力してください')
+    if (!editName.trim()) return notify('名前を入力してください')
     if (isPaymentTab) {
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
       saveBillingEntry(item.id, editBillingAssetId)
@@ -182,8 +190,16 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     fetchAll()
   }
 
-  async function handleDelete(item) {
-    if (!confirm('削除しますか？')) return
+  function handleDelete(item) {
+    setDialog({
+      title: `「${item.name}」を削除しますか？`,
+      message: 'この操作は取り消せません。',
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => doDelete(item),
+    })
+  }
+
+  async function doDelete(item) {
     if (isPaymentTab) {
       await supabase.from('payment_services').delete().eq('id', item.id)
     } else {
@@ -343,6 +359,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
         </div>
 
       </div>
+      <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

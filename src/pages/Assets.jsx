@@ -7,6 +7,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { calculateAssetMonthlyFlow, getAssetBalanceDelta } from '../lib/assetCalculations'
 
@@ -77,7 +78,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   })
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
   const [actionSaving, setActionSaving] = useState(false)
+
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const card = dm ? '#1a1f2e' : '#ffffff'
@@ -115,7 +121,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleAdd() {
     if (actionSaving) return
-    if (!form.name) return alert('名前を入力してください')
+    if (!form.name) return notify('名前を入力してください')
     setActionSaving(true)
     const { data: inserted, error } = await supabase.from('assets').insert({
       user_id: session.user.id, name: form.name, type: form.type,
@@ -141,7 +147,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleEdit() {
     if (actionSaving) return
-    if (!form.name) return alert('名前を入力してください')
+    if (!form.name) return notify('名前を入力してください')
     setActionSaving(true)
     const { error } = await supabase.from('assets').update({
       name: form.name, type: form.type,
@@ -172,11 +178,19 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       setNotice({ type: 'error', title: '削除前の確認ができませんでした', message: getUserErrorMessage(countError, '関連明細の確認に失敗しました'), onRetry: () => handleDelete(id) })
       return
     }
-    const detail = count > 0 ? `\n\nこの資産に紐づく明細が${count}件あります。削除すると明細は残りますが、資産名との紐づきが外れます。` : ''
-    if (!confirm(`「${asset?.name || 'この資産'}」を削除しますか？${detail}`)) return
+    const detail = count > 0 ? `この資産に紐づく明細が${count}件あります。削除すると明細は残りますが、資産名との紐づきが外れます。` : ''
+    setDialog({
+      title: `「${asset?.name || 'この資産'}」を削除しますか？`,
+      message: detail || 'この操作は取り消せません。',
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => doDeleteAsset(id),
+    })
+  }
+
+  async function doDeleteAsset(id) {
     const { error } = await supabase.from('assets').delete().eq('id', id)
     if (error) {
-      setNotice({ type: 'error', title: '資産を削除できませんでした', message: getUserErrorMessage(error, '資産の削除に失敗しました'), onRetry: () => handleDelete(id) })
+      setNotice({ type: 'error', title: '資産を削除できませんでした', message: getUserErrorMessage(error, '資産の削除に失敗しました'), onRetry: () => doDeleteAsset(id) })
       return
     }
     fetchAssets()
@@ -184,9 +198,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleAddCard() {
     if (actionSaving) return
-    if (!cardForm.name) return alert('カード名を入力してください')
+    if (!cardForm.name) return notify('カード名を入力してください')
     const billingDay = Number(cardForm.billing_day)
-    if (billingDay < 1 || billingDay > 31) return alert('引き落とし日は1〜31で入力してください')
+    if (billingDay < 1 || billingDay > 31) return notify('引き落とし日は1〜31で入力してください')
     setActionSaving(true)
     const { error } = await supabase.from('credit_cards').insert({
       user_id: session.user.id, name: cardForm.name, color: cardForm.color,
@@ -206,9 +220,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleEditCard() {
     if (actionSaving) return
-    if (!cardForm.name) return alert('カード名を入力してください')
+    if (!cardForm.name) return notify('カード名を入力してください')
     const billingDay = Number(cardForm.billing_day)
-    if (billingDay < 1 || billingDay > 31) return alert('引き落とし日は1〜31で入力してください')
+    if (billingDay < 1 || billingDay > 31) return notify('引き落とし日は1〜31で入力してください')
     setActionSaving(true)
     const { error } = await supabase.from('credit_cards').update({
       name: cardForm.name, color: cardForm.color,
@@ -225,11 +239,19 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     fetchAssets()
   }
 
-  async function handleDeleteCard(id) {
-    if (!confirm('このクレカを削除しますか？')) return
+  function handleDeleteCard(id) {
+    setDialog({
+      title: 'このクレカを削除しますか？',
+      message: 'この操作は取り消せません。',
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => doDeleteCard(id),
+    })
+  }
+
+  async function doDeleteCard(id) {
     const { error } = await supabase.from('credit_cards').delete().eq('id', id)
     if (error) {
-      setNotice({ type: 'error', title: 'カードを削除できませんでした', message: getUserErrorMessage(error, 'カードの削除に失敗しました'), onRetry: () => handleDeleteCard(id) })
+      setNotice({ type: 'error', title: 'カードを削除できませんでした', message: getUserErrorMessage(error, 'カードの削除に失敗しました'), onRetry: () => doDeleteCard(id) })
       return
     }
     fetchAssets()
@@ -744,6 +766,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       </div>
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

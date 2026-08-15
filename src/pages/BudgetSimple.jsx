@@ -3,6 +3,7 @@ import { addDays, addMonths, endOfMonth, format, startOfMonth, subMonths } from 
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
+import ConfirmDialog from '../components/ConfirmDialog'
 import {
   calculateCashBudgetSpending,
   calculateSimpleBudgetPlan,
@@ -77,6 +78,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const [showOnlyUnset, setShowOnlyUnset] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
+  const [dialog, setDialog] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f7f4f0'
@@ -238,10 +240,22 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       }] : []
     })
     if (rows.length === 0) {
-      alert('前の期間にカテゴリ予算がありません')
+      setMessage('前の期間にカテゴリ予算がありません')
       return
     }
-    if (configuredCount > 0 && !confirm('現在のカテゴリ予算を前の期間の内容で上書きしますか？')) return
+    if (configuredCount > 0) {
+      setDialog({
+        title: '前の期間からコピーしますか？',
+        message: '現在のカテゴリ予算を、前の期間の内容で上書きします。',
+        confirmLabel: '上書きする', danger: true,
+        onConfirm: () => copyPreviousBudgetsConfirmed(rows),
+      })
+      return
+    }
+    await copyPreviousBudgetsConfirmed(rows)
+  }
+
+  async function copyPreviousBudgetsConfirmed(rows) {
     const { error } = await supabase.from('budgets').upsert(rows, { onConflict: 'user_id,category' })
     if (error) {
       setMessage('コピーできませんでした')
@@ -547,6 +561,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
           </>
         )}
       </div>
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

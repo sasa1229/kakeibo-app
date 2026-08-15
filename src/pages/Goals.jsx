@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
+import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 function ConfettiExplosion({ show, key: _k }) {
   if (!show) return null
@@ -194,6 +196,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const [goals, setGoals] = useState([])
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
   const [payday, setPayday] = useState(25)
   const [activeTab, setActiveTab] = useState('goals')
   const [showAddGoal, setShowAddGoal] = useState(false)
@@ -259,8 +263,12 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     setLoading(false)
   }
 
+  function notify(message) {
+    setNotice({ type: 'error', title: '入力を確認してください', message })
+  }
+
   async function handleAddGoal(data, isEvent) {
-    if (!data.label || !data.target_amount) return alert('名前と目標金額を入力してください')
+    if (!data.label || !data.target_amount) return notify('名前と目標金額を入力してください')
     await supabase.from('goals').insert({
       user_id: session.user.id, label: data.label,
       target_amount: parseInt(data.target_amount), color: data.color,
@@ -274,14 +282,22 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     fetchAll()
   }
 
-  async function handleDeleteGoal(id) {
-    if (!confirm('この目標を削除しますか？')) return
+  function handleDeleteGoal(id) {
+    setDialog({
+      title: 'この目標を削除しますか？',
+      message: 'この操作は取り消せません。',
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => doDeleteGoal(id),
+    })
+  }
+
+  async function doDeleteGoal(id) {
     await supabase.from('goals').delete().eq('id', id).eq('user_id', session.user.id)
     fetchAll()
   }
 
   async function handleEditGoalSave() {
-    if (!editGoalData.label || !editGoalData.target_amount) return alert('名前と目標金額を入力してください')
+    if (!editGoalData.label || !editGoalData.target_amount) return notify('名前と目標金額を入力してください')
     await supabase.from('goals').update({
       label: editGoalData.label, target_amount: parseInt(editGoalData.target_amount),
       color: editGoalData.color, keyword: editGoalData.keyword,
@@ -500,6 +516,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
 
       </div>
       </div>
+      <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

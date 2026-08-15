@@ -7,6 +7,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import ProgressBar from '../components/ProgressBar'
 import BdIcon from '../components/BdIcon'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { resolveIcon } from '../lib/categoryIconMap'
 import { catKey, ccKey, cashKey } from '../lib/budgetKeys'
 import {
@@ -55,6 +56,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
   })
   const [showAssetPicker, setShowAssetPicker] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [dialog, setDialog] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const surface2 = dm ? '#1a1f2e' : '#f8f6f3'
@@ -232,12 +234,23 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
       .filter(Boolean)
 
     if (copied.length === 0) {
-      alert('前の期間にはコピーできるカテゴリ予算がありません')
+      setSaveError('前の期間にはコピーできるカテゴリ予算がありません')
       return
     }
     const hasCurrentBudgets = categories.some(category => (budgets[catKey(category.name, useCycle)] || 0) > 0)
-    if (hasCurrentBudgets && !confirm('現在のカテゴリ予算を、前の期間の内容で上書きしますか？')) return
+    if (hasCurrentBudgets) {
+      setDialog({
+        title: '前の期間からコピーしますか？',
+        message: '現在のカテゴリ予算を、前の期間の内容で上書きします。',
+        confirmLabel: '上書きする', danger: true,
+        onConfirm: () => copyPreviousBudgetsConfirmed(copied),
+      })
+      return
+    }
+    await copyPreviousBudgetsConfirmed(copied)
+  }
 
+  async function copyPreviousBudgetsConfirmed(copied) {
     const { error } = await supabase.from('budgets').upsert(copied, { onConflict: 'user_id,category' })
     if (error) {
       setSaveError(error.message || '前の期間の予算をコピーできませんでした')
@@ -1381,6 +1394,7 @@ export default function Budget({ session, darkMode, accentColor = 'rose' }) {
           </>
         )}
       </div>
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }

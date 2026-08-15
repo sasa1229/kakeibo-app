@@ -10,6 +10,7 @@ import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod, resolveDeferredBudgetMode } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
@@ -41,6 +42,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
   const widgetOrder = ['categories', 'next_credit', 'credit', 'recurring']
   const [notice, setNotice] = useState(null)
+  const [dialog, setDialog] = useState(null)
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
@@ -186,27 +188,35 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     }
   }
 
-  async function handleUndoPayment(t) {
+  function handleUndoPayment(t) {
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '支払いを取り消せませんでした', message })
       return
     }
-    if (!confirm('支払い済みを取り消しますか？')) return
+    setDialog({
+      title: '支払い済みを取り消しますか？',
+      message: '取り消すと、この明細は未払いに戻ります。',
+      confirmLabel: '取り消す', danger: true,
+      onConfirm: () => doUndoPayment(t),
+    })
+  }
+
+  async function doUndoPayment(t) {
     const { error } = await supabase.rpc('undo_card_payment', { p_transaction_id: t.id })
     if (error) {
       console.error(error)
       setNotice({
         type: 'error', title: '支払いを取り消せませんでした',
         message: getUserErrorMessage(error, '支払い取消に失敗しました'),
-        onRetry: () => handleUndoPayment(t),
+        onRetry: () => doUndoPayment(t),
       })
       return
     }
     fetchData()
   }
 
-  async function handleBulkPay(payType) {
+  function handleBulkPay(payType) {
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '一括支払いできませんでした', message })
@@ -218,8 +228,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     if (unpaid.length === 0) return
     const total = unpaid.reduce((s, t) => s + t.amount, 0)
     const label = payType === 'credit' ? 'クレカ' : '後払い'
-    if (!confirm(`${label}の未払い ${unpaid.length}件・合計¥${total.toLocaleString()} を一括で支払済にしますか？`)) return
+    setDialog({
+      title: `${label}を一括で支払済にしますか？`,
+      message: `未払い ${unpaid.length}件・合計¥${total.toLocaleString()}`,
+      confirmLabel: '支払う',
+      onConfirm: () => doBulkPay(unpaid, payType),
+    })
+  }
 
+  async function doBulkPay(unpaid, payType) {
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
     const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
     const todayStr = format(new Date(), 'yyyy-MM-dd')
@@ -252,13 +269,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         setNotice({
           type: 'error', title: `${asset.name}から引き落とせませんでした`,
           message: getUserErrorMessage(error, 'カードの引き落としに失敗しました'),
-          onRetry: () => handleBulkPay(payType),
+          onRetry: () => doBulkPay(unpaid, payType),
         })
         return
       }
     }
 
-    if (skipped.length > 0) alert(`${skipped.length}件は引き落とし先が未設定のためスキップされました`)
+    if (skipped.length > 0) {
+      setNotice({ type: 'error', title: '一部スキップされました', message: `${skipped.length}件は引き落とし先が未設定のためスキップされました` })
+    }
     fetchData()
   }
 
@@ -1129,6 +1148,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         </div>
       </div>
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
 }
