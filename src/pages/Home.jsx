@@ -11,6 +11,8 @@ import { fmtJST } from '../lib/utils'
 import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod, resolveDeferredBudgetMode } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineWriteError } from '../lib/offlinePolicy'
 
 function HmIcn({ type, size = 14, color = 'currentColor' }) {
   const p = { width: size, height: size, fill: 'none', stroke: color, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24', display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }
@@ -32,6 +34,7 @@ function HmIcn({ type, size = 14, color = 'currentColor' }) {
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
+  const isOnline = useOnlineStatus()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [allTransactions, setAllTransactions] = useState([])
@@ -160,6 +163,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   // クレカ・後払い支払い処理（共通）
   async function processPayment(txList) {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '支払い処理できませんでした', message })
+      return
+    }
     const todayStr = format(new Date(), 'yyyy-MM-dd')
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
 
@@ -190,6 +198,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function handleUndoPayment(t) {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '支払いを取り消せませんでした', message })
+      return
+    }
     if (!confirm('支払い済みを取り消しますか？')) return
     const { error } = await supabase.rpc('undo_card_payment', { p_transaction_id: t.id })
     if (error) {
@@ -205,6 +218,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function handleBulkPay(payType) {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '一括支払いできませんでした', message })
+      return
+    }
     const unpaid = nextMonthCredits.filter(t =>
       (payType === 'credit' ? t.type !== 'deferred' : t.type === 'deferred') && !t.is_paid
     )

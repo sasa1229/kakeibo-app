@@ -8,6 +8,8 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineWriteError } from '../lib/offlinePolicy'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -96,6 +98,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [notice, setNotice] = useState(null)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
+  const isOnline = useOnlineStatus()
 
   useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals() }, [])
   useEffect(() => {
@@ -258,6 +261,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   async function handleSubmit() {
     if (!amount || parseInt(amount) <= 0) return alert('金額を入力してください')
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '保存できませんでした', message })
+      return
+    }
     if (tab === 'normal' && type === 'saving') {
       if (!savingGoalId) return alert('貯金目標を選んでください')
       if (!savingDestinationAssetId) return alert('貯金先口座を選んでください')
@@ -377,6 +385,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (!transferFrom) return alert('振替元を選んでください')
     if (!transferTo) return alert('振替先を選んでください')
     if (transferFrom === transferTo) return alert('振替元と振替先は別の資産を選んでください')
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '振替できませんでした', message })
+      return
+    }
     setLoading(true)
     const amt = parseInt(transferAmount)
     const { error } = await supabase.rpc('transfer_between_assets', {
@@ -744,16 +757,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               </div>
             )}
 
-            <button onClick={handleSubmit} disabled={loading} style={{
+            {!isOnline && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '12px', color: dm ? '#fca5a5' : '#b91c1c' }}>
+                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
+              </div>
+            )}
+            <button onClick={handleSubmit} disabled={loading || !isOnline} style={{
               width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
               color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '17px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+              fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
+              opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
               marginTop: '16px',
             }}>
               {done
                 ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
                 : loading ? '処理中...'
+                : !isOnline ? 'オフラインでは利用できません'
                 : type === 'saving' ? '貯金する' : '追加する'}
             </button>
           </>
@@ -862,16 +881,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <AssetButtons value={deferredBillingAssetId} onChange={setDeferredBillingAssetId} />
             </div>
 
-            <button onClick={handleSubmit} disabled={loading} style={{
+            {!isOnline && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '12px', color: dm ? '#fca5a5' : '#b91c1c' }}>
+                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
+              </div>
+            )}
+            <button onClick={handleSubmit} disabled={loading || !isOnline} style={{
               width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
               color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '17px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1, transition: 'background 0.3s',
+              fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
+              opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
               marginTop: '24px',
             }}>
               {done
                 ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
                 : loading ? '処理中...'
+                : !isOnline ? 'オフラインでは利用できません'
                 : '追加する'}
             </button>
           </>
@@ -1091,15 +1116,21 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 placeholder="例：貯蓄用に移動" style={inputStyle} />
             </div>
 
-            <button onClick={handleTransfer} disabled={loading} style={{
+            {!isOnline && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', fontSize: '12px', color: dm ? '#fca5a5' : '#b91c1c' }}>
+                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
+              </div>
+            )}
+            <button onClick={handleTransfer} disabled={loading || !isOnline} style={{
               width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#60a5fa' : '#3b82f6'),
               color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1,
+              fontSize: '16px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
+              opacity: (loading || !isOnline) ? 0.7 : 1,
             }}>
               {done
                 ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 振替しました！</span>
                 : loading ? '処理中...'
+                : !isOnline ? 'オフラインでは利用できません'
                 : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="swap" size={17} color="#fff" /> 振替する</span>}
             </button>
           </>

@@ -9,6 +9,8 @@ import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import ActionNotice from '../components/ActionNotice'
 import { getUserErrorMessage } from '../lib/userError'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineWriteError } from '../lib/offlinePolicy'
 
 function SwipeRow({ children, onDelete, id }) {
   const rowRef = useRef(null)
@@ -93,6 +95,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const highlightId = location.state?.highlightId || null
+  const isOnline = useOnlineStatus()
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [currentDate, setCurrentDate] = useState(() => {
     const saved = sessionStorage.getItem('listMonth')
@@ -192,6 +195,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   async function handleDelete(id) {
     const tx = transactions.find(t => t.id === id)
     if (!tx) return
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '削除できませんでした', message })
+      return
+    }
     if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
     setTransactions(prev => prev.filter(t => t.id !== id))
     const item = { tx, timer: null }
@@ -212,6 +220,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   async function handleTogglePaid(t) {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '支払い状態を変更できませんでした', message })
+      return
+    }
     let error
     if (!t.is_paid) {
       const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
@@ -284,6 +297,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   async function handleEditSave() {
     if (editSaving) return
     if (!editForm.amount || parseInt(editForm.amount) <= 0) return alert('金額を入力してください')
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '変更を保存できませんでした', message })
+      return
+    }
     setEditSaving(true)
     const newAmount = parseInt(editForm.amount)
 
@@ -541,11 +559,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
                 borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '14px',
               }}>キャンセル</button>
-              <button onClick={handleEditSave} disabled={editSaving} style={{
+              <button onClick={handleEditSave} disabled={editSaving || !isOnline} style={{
                 flex: 2, padding: '12px', background: accent, border: 'none',
-                borderRadius: '10px', color: '#fff', cursor: editSaving ? 'not-allowed' : 'pointer',
-                fontSize: '14px', fontWeight: 'bold', opacity: editSaving ? 0.65 : 1,
-              }}>{editSaving ? '保存中...' : '保存する'}</button>
+                borderRadius: '10px', color: '#fff', cursor: (editSaving || !isOnline) ? 'not-allowed' : 'pointer',
+                fontSize: '14px', fontWeight: 'bold', opacity: (editSaving || !isOnline) ? 0.65 : 1,
+              }}>{editSaving ? '保存中...' : !isOnline ? 'オフラインでは利用できません' : '保存する'}</button>
             </div>
           </div>
         </div>
