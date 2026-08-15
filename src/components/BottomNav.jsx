@@ -6,7 +6,7 @@ import { PALETTE } from '../lib/theme'
 // スワイプ順もここから自動生成されるので、変更はここだけでOK
 export const navItems = [
   { path: '/home',     label: 'ホーム',     iconKey: 'home' },
-  { path: '/calendar', label: 'カレンダー', iconKey: 'calendar' },
+  { path: '/list',     label: '明細',       iconKey: 'list' },
   { path: '/add',      label: '追加',       iconKey: 'add', isAdd: true },
   { path: '/budget',   label: '予算',       iconKey: 'budget' },
   { path: '/assets',   label: '資産',       iconKey: 'assets' },
@@ -14,7 +14,7 @@ export const navItems = [
 
 const sideNavItems = [
   { path: '/home',     label: 'ホーム',     iconKey: 'home' },
-  { path: '/calendar', label: 'カレンダー', iconKey: 'calendar' },
+  { path: '/list',     label: '明細',       iconKey: 'list' },
   { path: '/budget',   label: '予算',       iconKey: 'budget' },
   { path: '/add',      label: '追加',       iconKey: 'add', isAdd: true },
   { path: '/assets',   label: '資産',       iconKey: 'assets' },
@@ -39,6 +39,17 @@ function NavIcon({ iconKey, size = 22 }) {
           <line x1="16" y1="2" x2="16" y2="6"/>
           <line x1="8" y1="2" x2="8" y2="6"/>
           <line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+      )
+    case 'list':
+      return (
+        <svg {...p}>
+          <line x1="8" y1="6" x2="21" y2="6"/>
+          <line x1="8" y1="12" x2="21" y2="12"/>
+          <line x1="8" y1="18" x2="21" y2="18"/>
+          <circle cx="3" cy="6" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="3" cy="12" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="3" cy="18" r="1" fill="currentColor" stroke="none"/>
         </svg>
       )
     case 'add':
