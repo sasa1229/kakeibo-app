@@ -91,6 +91,26 @@ function ListIcn({ type, size = 14, color = 'currentColor' }) {
   }
 }
 
+const TYPE_OPTIONS = {
+  income:   { key: 'income',   label: '収入',     color: '#34d399' },
+  expense:  { key: 'expense',  label: '支出',     color: '#f87171' },
+  saving:   { key: 'saving',   label: '貯金',     color: '#60a5fa' },
+  credit:   { key: 'credit',   label: 'クレカ',   color: '#fb923c' },
+  deferred: { key: 'deferred', label: '後払い',   color: '#c084fc' },
+}
+
+// update_transaction_with_balance は収入/支出の残高増減しか計算しないため、
+// 「即時に残高が動く種別(収入/支出)」と「精算時に残高が動く種別(クレカ/後払い)」を
+// またぐ変更を許すと残高がずれる。同じグループ内でのみ切り替えられるようにする。
+function getEditableTypeOptions(originalType) {
+  if (originalType === 'income' || originalType === 'expense') {
+    return [TYPE_OPTIONS.income, TYPE_OPTIONS.expense]
+  }
+  if (originalType === 'credit' || originalType === 'deferred') {
+    return [TYPE_OPTIONS.credit, TYPE_OPTIONS.deferred]
+  }
+  return [TYPE_OPTIONS[originalType] || TYPE_OPTIONS.expense]
+}
 
 export default function List({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
@@ -483,13 +503,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '12px', color: muted, marginBottom: '5px', display: 'block' }}>種別</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {[
-                  { key: 'income', label: '収入', color: '#34d399' },
-                  { key: 'expense', label: '支出', color: '#f87171' },
-                  { key: 'saving', label: '貯金', color: '#60a5fa' },
-                  { key: 'credit', label: 'クレカ', color: '#fb923c' },
-                  { key: 'deferred', label: '後払い', color: '#c084fc' },
-                ].map(({ key, label, color }) => (
+                {getEditableTypeOptions(editTx.type).map(({ key, label, color }) => (
                   <button key={key} onClick={() => setEditForm(f => ({ ...f, type: key, category: '' }))} style={{
                     padding: '5px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
                     border: `1px solid ${editForm.type === key ? color : border}`,
@@ -821,7 +835,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ fontSize: '14px', fontWeight: '700', color: amtColor, flexShrink: 0 }}>
                     {sign}¥{Math.abs(t.amount).toLocaleString()}
                   </div>
-                  {!isTransferTx && !(isSaving && t.saving_mode) && (
+                  {!isTransferTx && !isPaymentTx && !(isSaving && t.saving_mode) && (
                     <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', padding: '2px 4px', flexShrink: 0, display: 'flex', alignItems: 'center' }}><ListIcn type="pencil" size={14} color={muted} /></button>
                   )}
                   <button onClick={() => handleDelete(t.id)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '16px', padding: '2px 4px', flexShrink: 0 }}>×</button>

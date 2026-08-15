@@ -33,6 +33,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
   const [showRecurringModal, setShowRecurringModal] = useState(false)
   const [pendingRecurring, setPendingRecurring] = useState([])
+  const [recurringProcessing, setRecurringProcessing] = useState(false)
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [hideAmounts, setHideAmounts] = useState(false)
   const [collapseCredit, setCollapseCredit] = useState(() => localStorage.getItem('homeCollapseCredit') === 'true')
@@ -258,7 +259,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       return
     }
 
-    for (const { asset, txs } of Object.values(groups)) {
+    const groupList = Object.values(groups)
+    for (let i = 0; i < groupList.length; i++) {
+      const { asset, txs } = groupList[i]
       const { error } = await supabase.rpc('process_card_payment', {
         p_asset_id: asset.id,
         p_transaction_ids: txs.map(t => t.id),
@@ -266,10 +269,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       })
       if (error) {
         console.error(error)
+        const remaining = groupList.slice(i).flatMap(g => g.txs)
+        fetchData()
         setNotice({
           type: 'error', title: `${asset.name}から引き落とせませんでした`,
           message: getUserErrorMessage(error, 'カードの引き落としに失敗しました'),
-          onRetry: () => doBulkPay(unpaid, payType),
+          onRetry: () => doBulkPay(remaining, payType),
         })
         return
       }
@@ -501,7 +506,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>支払い合計</div>
               <div style={{ fontSize: '22px', fontWeight: '600', color: accent }}>-¥{pendingRecurring.reduce((s, r) => s + r.amount, 0).toLocaleString()}</div>
             </div>
-            <button onClick={async () => {
+            <button disabled={recurringProcessing} onClick={async () => {
+              if (recurringProcessing) return
+              setRecurringProcessing(true)
               const todayStr = format(new Date(), 'yyyy-MM-dd')
               const todayMonthKey2 = format(new Date(), 'yyyy-MM')
               for (const s of pendingRecurring) {
@@ -515,10 +522,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 }
                 await supabase.from('recurring_schedules').update({ last_paid_month: todayMonthKey2 }).eq('id', s.id)
               }
+              setRecurringProcessing(false)
               setShowRecurringModal(false)
               fetchData()
-            }} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', marginBottom: '10px' }}>
-              支払った！記録する
+            }} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: recurringProcessing ? 'not-allowed' : 'pointer', marginBottom: '10px', opacity: recurringProcessing ? 0.7 : 1 }}>
+              {recurringProcessing ? '処理中...' : '支払った！記録する'}
             </button>
             <button onClick={() => {
               const todayMk = format(new Date(), 'yyyy-MM')
@@ -1064,8 +1072,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     const isIncome = t.type === 'income'
                     const isSaving = t.type === 'saving'
                     const isTransferTx = isTransfer(t.type)
-                    const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-                    const sign = isTransferTx ? '⇄ ' : isIncome ? '+' : '-'
+                    const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                    const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
+                    const sign = isTransferTx ? '⇄ ' : (isIncome || isDiscount) ? '+' : '-'
                     const catIcon = getCatIcon(t.category)
                     return (
                       <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
@@ -1087,7 +1096,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                             {t.type === 'payment' && <span style={{ color: dm ? '#4ade80' : '#16a34a', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={10} color={dm ? '#4ade80' : '#16a34a'} /> 引き落とし</span>}
                           </div>
                         </div>
-                        <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{t.amount.toLocaleString()}</div>
+                        <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
                       </div>
                     )
                   })}

@@ -241,8 +241,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
               <>
                 {selectedItems.map(t => {
                   const isIncome = t.type === 'income'
-                  const color = isIncome ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
-                  const sign = isIncome ? '+' : '-'
+                  const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                  const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
+                  const sign = (isIncome || isDiscount) ? '+' : '-'
                   return (
                     <div key={t.id} style={{
                       background: surface, border: `1px solid ${border}`, borderRadius: '12px',
@@ -267,7 +268,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                           {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
                         </div>
                       </div>
-                      <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                      <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
                     </div>
                   )
                 })}
@@ -315,8 +316,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                     {day.items.map(t => {
                       const isIncome = t.type === 'income'
-                      const color = isIncome ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
-                      const sign = isIncome ? '+' : '-'
+                      const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                      const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
+                      const sign = (isIncome || isDiscount) ? '+' : '-'
                       return (
                         <div key={t.id} style={{
                           background: surface, border: `1px solid ${border}`, borderRadius: '12px',
@@ -341,7 +343,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                               {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
                             </div>
                           </div>
-                          <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{t.amount.toLocaleString()}</div>
+                          <div style={{ fontSize: '14px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
                         </div>
                       )
                     })}

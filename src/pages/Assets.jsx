@@ -271,15 +271,19 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     boxSizing: 'border-box',
   }
 
+  function isDiscountTx(t) {
+    return (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+  }
+
   function txColor(t) {
     if (isTransfer(t.type)) return muted
-    return t.type === 'income' ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
+    return (t.type === 'income' || isDiscountTx(t)) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
   }
 
   function txPrefix(t) {
     if (t.type === 'transfer_in') return '⇄ +'
     if (t.type === 'transfer_out') return '⇄ -'
-    return t.type === 'income' ? '+' : '-'
+    return (t.type === 'income' || isDiscountTx(t)) ? '+' : '-'
   }
 
   const recentTx = transactions.filter(t => t.asset_id && t.type !== 'transfer_in')
@@ -465,7 +469,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                       </div>
                     </div>
                     <div style={{ fontSize: '15px', fontWeight: 'bold', color: txColor(t) }}>
-                      {txPrefix(t)}¥{t.amount.toLocaleString()}
+                      {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
                     </div>
                   </div>
                 )
@@ -723,7 +727,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                       </div>
                     </div>
                     <div className="assets-recent-amount" style={{ color: txColor(t) }}>
-                      {txPrefix(t)}¥{t.amount.toLocaleString()}
+                      {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
                     </div>
                   </div>
                 )
@@ -756,7 +760,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                   </div>
                   <div className="assets-recent-amount" style={{ color: txColor(t) }}>
-                    {txPrefix(t)}¥{t.amount.toLocaleString()}
+                    {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
                   </div>
                 </div>
               )
