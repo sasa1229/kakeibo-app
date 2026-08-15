@@ -156,6 +156,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
 
     for (const t of txList) {
+      // ポイント利用の明細は単独で精算できないため、一括支払いに任せる
+      if (t.amount < 0) {
+        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用の明細は、同じカードの他の未払い明細とまとめて（一括支払いで）精算してください。' })
+        continue
+      }
       // 引き落とし先を決定：取引に直接設定されたasset_idを優先
       const card = (cards || []).find(c => c.name === t.credit_card)
       const billingAssetId = t.asset_id || card?.billing_asset_id || null
@@ -717,6 +722,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 const deferredTotal = deferredItems.reduce((s, t) => s + t.amount, 0)
                 const totalUnpaid = unpaidCredits.reduce((s, t) => s + t.amount, 0)
                 const redC = dm ? '#f08080' : '#c04040'
+                const greenC = dm ? '#4ade80' : '#16a34a'
                 const redBg = dm ? 'rgba(220,38,38,0.18)' : '#fee2e2'
                 const yelC = dm ? '#fbbf24' : '#b45309'
                 const yelBg = dm ? 'rgba(234,179,8,0.15)' : '#fef3c7'
@@ -801,7 +807,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                               <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{t.category} · {t.date}</div>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px', flexShrink: 0 }}>
-                              <span style={{ fontSize: '13px', fontWeight: '700', color: isPaid ? muted : redC }}>-¥{t.amount.toLocaleString()}</span>
+                              <span style={{ fontSize: '13px', fontWeight: '700', color: isPaid ? muted : (t.amount < 0 ? greenC : redC) }}>{t.amount < 0 ? '+' : '-'}¥{Math.abs(t.amount).toLocaleString()}</span>
                               {isPaid ? (
                                 <button onClick={() => handleUndoPayment(t)}
                                   style={{ padding: '4px 10px', borderRadius: '6px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '11px', fontWeight: '600', background: 'none', color: muted }}>戻す</button>

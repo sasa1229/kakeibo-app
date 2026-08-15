@@ -227,6 +227,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     }
     let error
     if (!t.is_paid) {
+      if (t.amount < 0) {
+        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用の明細は、同じカードの他の未払い明細とまとめて（一括支払いで）精算してください。' })
+        return
+      }
       const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
       const card = (cards || []).find(c => c.name === t.credit_card)
       const billingAssetId = t.asset_id || card?.billing_asset_id || null
@@ -737,8 +741,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const isSaving = t.type === 'saving'
               const isTransferTx = isTransfer(t.type)
               const isPaymentTx = t.type === 'payment'
-              const amtColor = isTransferTx ? muted : isIncome ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-              const sign = isTransferTx ? '⇄ ' : isSaving ? '↗ ' : isPaymentTx ? '-' : isIncome ? '+' : '-'
+              const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+              const amtColor = isTransferTx ? muted : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
+              const sign = isTransferTx ? '⇄ ' : isSaving ? '↗ ' : isPaymentTx ? '-' : (isIncome || isDiscount) ? '+' : '-'
               const catColor = getCatColor(t.category)
               const catIcon = getCatIcon(t.category)
               const hasReceipt = !!t.receipt_url
@@ -800,7 +805,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                   </div>
                   <div style={{ fontSize: '14px', fontWeight: '700', color: amtColor, flexShrink: 0 }}>
-                    {sign}¥{t.amount.toLocaleString()}
+                    {sign}¥{Math.abs(t.amount).toLocaleString()}
                   </div>
                   {!isTransferTx && !(isSaving && t.saving_mode) && (
                     <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', padding: '2px 4px', flexShrink: 0, display: 'flex', alignItems: 'center' }}><ListIcn type="pencil" size={14} color={muted} /></button>

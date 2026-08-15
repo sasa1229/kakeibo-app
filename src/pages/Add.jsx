@@ -40,6 +40,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState('')
   const [cardName, setCardName] = useState('')
+  const [isPointDiscount, setIsPointDiscount] = useState(false)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
@@ -184,7 +185,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       const first = getCats(savedType).find(c => c.name === savedCategory) || getCats(savedType)[0]
       if (first) setCategory(first.name)
     } else if (t === 'deferred') {
-      setCardName(''); setDeferredBillingAssetId(''); setSelectedAssetId('')
+      setCardName(''); setDeferredBillingAssetId(''); setSelectedAssetId(''); setIsPointDiscount(false)
       const first = getCats('expense')[0]
       if (first) setCategory(first.name)
     }
@@ -275,6 +276,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.billing_month = billingMonth.trim()
       payload.is_paid = false
       payload.asset_id = deferredBillingAssetId
+      if (isPointDiscount) {
+        payload.amount = -parseInt(amount)
+        payload.category = 'ポイント利用'
+      }
     }
     let saveError
     if (tab === 'normal' && type === 'saving') {
@@ -760,13 +765,34 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* ── 後払い・クレカタブ ── */}
         {tab === 'deferred' && (
           <>
-            <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-              <AddIcn type="card" size={14} color={accent} /><span>クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します</span>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
+              {[
+                { key: false, label: '利用を記録' },
+                { key: true,  label: 'ポイントで減額' },
+              ].map(opt => (
+                <button key={String(opt.key)} onClick={() => setIsPointDiscount(opt.key)} style={{
+                  flex: 1, padding: '10px 4px', borderRadius: '10px', fontSize: '13px', cursor: 'pointer',
+                  border: `1.5px solid ${isPointDiscount === opt.key ? accent : border}`,
+                  background: isPointDiscount === opt.key ? accent : surface,
+                  color: isPointDiscount === opt.key ? '#fff' : muted,
+                  fontWeight: isPointDiscount === opt.key ? '700' : '400',
+                }}>{opt.label}</button>
+              ))}
             </div>
+
+            {isPointDiscount ? (
+              <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                <AddIcn type="piggy" size={14} color={accent} /><span>ポイントを使った分だけ、選んだカードの請求月の支払い額を減らします。実際に減るのは支払い時です</span>
+              </div>
+            ) : (
+              <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '13px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                <AddIcn type="card" size={14} color={accent} /><span>クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します</span>
+              </div>
+            )}
 
             {/* 金額 */}
             <div style={sectionGap}>
-              <label style={labelStyle}>使った金額</label>
+              <label style={labelStyle}>{isPointDiscount ? '使うポイント（円換算）' : '使った金額'}</label>
               <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
                 placeholder="0" style={{ ...inputStyle, fontSize: '22px', fontWeight: '700', textAlign: 'right' }} />
             </div>
@@ -839,19 +865,21 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             {/* カテゴリ */}
-            <div style={sectionGap}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
-                <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
+            {!isPointDiscount && (
+              <div style={sectionGap}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>カテゴリ</label>
+                  <button onClick={() => setShowCatManager(true)} style={{ fontSize: '11px', color: accent, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '3px 10px', cursor: 'pointer' }}>＋ 追加</button>
+                </div>
+                <CatButtons catType="expense" />
               </div>
-              <CatButtons catType="expense" />
-            </div>
+            )}
 
             {/* メモ */}
             <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
               <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
-                placeholder="例：ユニクロ、SHEIN注文..." style={inputStyle} />
+                placeholder={isPointDiscount ? '例：誕生日ポイント利用' : '例：ユニクロ、SHEIN注文...'} style={inputStyle} />
             </div>
 
             {/* 引き落とし先 */}
@@ -873,10 +901,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               marginTop: '24px',
             }}>
               {done
-                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
+                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> {isPointDiscount ? '適用しました！' : '追加しました！'}</span>
                 : loading ? '処理中...'
                 : !isOnline ? 'オフラインでは利用できません'
-                : '追加する'}
+                : isPointDiscount ? 'ポイントを適用する' : '追加する'}
             </button>
           </>
         )}
