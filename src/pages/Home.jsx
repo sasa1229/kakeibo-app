@@ -14,6 +14,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
+import { isDiscountTx } from '../lib/transactionDisplay'
 import HmIcn from '../components/HmIcn'
 
 
@@ -1072,7 +1073,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     const isIncome = t.type === 'income'
                     const isSaving = t.type === 'saving'
                     const isTransferTx = isTransfer(t.type)
-                    const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                    const isDiscount = isDiscountTx(t)
                     const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
                     const sign = isTransferTx ? '⇄ ' : (isIncome || isDiscount) ? '+' : '-'
                     const catIcon = getCatIcon(t.category)

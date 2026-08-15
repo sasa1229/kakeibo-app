@@ -8,6 +8,7 @@ import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { isDiscountTx } from '../lib/transactionDisplay'
 import { getUserErrorMessage } from '../lib/userError'
 import { calculateAssetMonthlyFlow, getAssetBalanceDelta } from '../lib/assetCalculations'
 
@@ -269,10 +270,6 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
     borderRadius: '8px', fontSize: '14px', background: surface, color: ink, outline: 'none',
     boxSizing: 'border-box',
-  }
-
-  function isDiscountTx(t) {
-    return (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
   }
 
   function txColor(t) {

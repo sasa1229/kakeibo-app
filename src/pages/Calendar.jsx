@@ -5,6 +5,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths,
 import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
+import { isDiscountTx } from '../lib/transactionDisplay'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
@@ -241,7 +242,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
               <>
                 {selectedItems.map(t => {
                   const isIncome = t.type === 'income'
-                  const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                  const isDiscount = isDiscountTx(t)
                   const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
                   const sign = (isIncome || isDiscount) ? '+' : '-'
                   return (
@@ -316,7 +317,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                     {day.items.map(t => {
                       const isIncome = t.type === 'income'
-                      const isDiscount = (t.type === 'credit' || t.type === 'deferred') && t.amount < 0
+                      const isDiscount = isDiscountTx(t)
                       const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
                       const sign = (isIncome || isDiscount) ? '+' : '-'
                       return (
