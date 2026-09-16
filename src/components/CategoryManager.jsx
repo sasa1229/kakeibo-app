@@ -64,6 +64,28 @@ function IconPicker({ value, onChange, selectedColor, dm, border, surface, muted
   )
 }
 
+// budgetsテーブルのcategory列は現在 __period:{mode}:{periodId}:{encodeURIComponent(baseKey)} という
+// 期間プレフィックス付きキー(src/lib/budgetPeriods.js の makeBudgetPeriodKey)で保存される。
+// カテゴリ名変更・削除時は、この形式のキーも含めて全期間分を探して更新/削除する必要がある。
+function isBudgetKeyForCategory(key, name) {
+  if (key === name || key === `__cyc:${name}`) return true
+  const m = key.match(/^__period:[^:]+:[^:]+:(.+)$/)
+  if (!m) return false
+  const decoded = decodeURIComponent(m[1])
+  return decoded === name || decoded === `__cyc:${name}`
+}
+
+function renameBudgetKey(key, oldName, newName) {
+  if (key === oldName) return newName
+  if (key === `__cyc:${oldName}`) return `__cyc:${newName}`
+  const m = key.match(/^(__period:[^:]+:[^:]+:)(.+)$/)
+  if (!m) return key
+  const decoded = decodeURIComponent(m[2])
+  if (decoded === oldName) return m[1] + encodeURIComponent(newName)
+  if (decoded === `__cyc:${oldName}`) return m[1] + encodeURIComponent(`__cyc:${newName}`)
+  return key
+}
+
 function getBillingMap() {
   try { return JSON.parse(localStorage.getItem('psBilling') || '{}') } catch { return {} }
 }
@@ -94,6 +116,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const [newIcon, setNewIcon] = useState('')
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [budgetKeys, setBudgetKeys] = useState([])
 
   const { dm, accent: _a, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
@@ -117,12 +140,14 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
   async function fetchAll() {
     setLoading(true)
-    const [{ data: catData }, { data: psData }, { data: aData }] = await Promise.all([
+    const [{ data: catData }, { data: psData }, { data: aData }, { data: budgetData }] = await Promise.all([
       supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('budgets').select('category').eq('user_id', session.user.id),
     ])
     if (aData) setAssets(aData)
+    if (budgetData) setBudgetKeys(budgetData.map(b => b.category))
     if (catData) {
       if (catData.length === 0) {
         await supabase.rpc('insert_default_categories', { uid: session.user.id })
@@ -183,12 +208,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     } else {
       await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
       if (item.type === 'expense' && editName.trim() !== item.name) {
-        await Promise.all([
-          supabase.from('budgets').update({ category: editName.trim() })
-            .eq('user_id', session.user.id).eq('category', item.name),
-          supabase.from('budgets').update({ category: `__cyc:${editName.trim()}` })
-            .eq('user_id', session.user.id).eq('category', `__cyc:${item.name}`),
-        ])
+        const newName = editName.trim()
+        const matchingKeys = budgetKeys.filter(k => isBudgetKeyForCategory(k, item.name))
+        await Promise.all(matchingKeys.map(k =>
+          supabase.from('budgets').update({ category: renameBudgetKey(k, item.name, newName) })
+            .eq('user_id', session.user.id).eq('category', k)
+        ))
       }
     }
     setEditId(null)
@@ -210,8 +235,10 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     } else {
       await supabase.from('categories').delete().eq('id', item.id).eq('user_id', session.user.id)
       if (item.type === 'expense') {
-        await supabase.from('budgets').delete()
-          .eq('user_id', session.user.id).eq('category', item.name)
+        const matchingKeys = budgetKeys.filter(k => isBudgetKeyForCategory(k, item.name))
+        if (matchingKeys.length > 0) {
+          await supabase.from('budgets').delete().eq('user_id', session.user.id).in('category', matchingKeys)
+        }
       }
     }
     fetchAll()

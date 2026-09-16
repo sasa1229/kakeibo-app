@@ -45,6 +45,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const widgetOrder = ['categories', 'next_credit', 'credit', 'recurring']
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [homeView, setHomeView] = useState(() => localStorage.getItem('homeViewMode') || 'default')
+
+  function changeHomeView(next) {
+    setHomeView(next)
+    localStorage.setItem('homeViewMode', next)
+  }
 
   const { dm, accent: _a, accentLight, bg, surface, ink, muted, border } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
@@ -385,6 +391,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   // 予算超過チェック
   const overBudgetCats = cats.filter(([cat, amt]) => catBudgetMap[cat] && amt > catBudgetMap[cat])
   const maxCat = cats[0]?.[1] || 1
+
+  // 予算ひと目画面用：予算 or 支出があるカテゴリを全件（トップ5に絞らない）
+  const budgetCats = [...displayedCatNames]
+    .filter(cat => validCatNames.size === 0 || validCatNames.has(cat))
+    .map(cat => [cat, catMap[cat] || 0])
+    .filter(([cat, amt]) => amt > 0 || catBudgetMap[cat] > 0)
+    .sort((a, b) => b[1] - a[1] || (catBudgetMap[b[0]] || 0) - (catBudgetMap[a[0]] || 0))
+  const categoryBudgetTotal = categories
+    .filter(c => c.type === 'expense')
+    .reduce((s, c) => s + (catBudgetMap[c.name] || 0), 0)
 
   function getDaysTo(day) {
     const today = new Date()
@@ -734,6 +750,101 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           </button>
         </div>
 
+        {/* ホーム画面切り替え：いつもの画面 / 予算ひと目 */}
+        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '3px', marginBottom: '12px' }}>
+          {[
+            { key: 'default', label: 'いつもの画面' },
+            { key: 'budget', label: '予算ひと目' },
+          ].map(opt => (
+            <button key={opt.key} onClick={() => changeHomeView(opt.key)} style={{
+              flex: 1, padding: '8px', border: 'none', borderRadius: '7px', cursor: 'pointer',
+              background: homeView === opt.key ? accent : 'transparent',
+              color: homeView === opt.key ? '#fff' : muted,
+              fontSize: '12px', fontWeight: homeView === opt.key ? '700' : '500',
+            }}>{opt.label}</button>
+          ))}
+        </div>
+
+        {homeView === 'budget' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* 合計予算 */}
+            <div style={{ background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', padding: '14px 16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <span style={{ fontSize: '12px', color: muted }}>合計予算（{homeBudgetMode === 'cycle' ? '給料日サイクル' : '今月'}）</span>
+                <button onClick={() => navigate('/budget')} style={{ fontSize: '10px', color: accent, background: accentLight, border: `1px solid ${accent}40`, borderRadius: '6px', padding: '3px 8px', cursor: 'pointer', fontWeight: '600' }}>予算を編集 →</button>
+              </div>
+              {categoryBudgetTotal > 0 ? (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '22px', fontWeight: '700', color: budgetSpent > categoryBudgetTotal ? (dm ? '#f87171' : '#dc2626') : ink }}>
+                      {hideAmounts ? '¥ ****' : `¥${budgetSpent.toLocaleString()}`}
+                    </span>
+                    <span style={{ fontSize: '12px', color: muted }}>
+                      / ¥{categoryBudgetTotal.toLocaleString()}
+                    </span>
+                  </div>
+                  <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${Math.min(100, Math.round(budgetSpent / categoryBudgetTotal * 100))}%`, background: budgetSpent > categoryBudgetTotal ? (dm ? '#f87171' : '#dc2626') : accent, borderRadius: '4px', transition: 'width 0.5s ease' }} />
+                  </div>
+                  <div style={{ fontSize: '11px', color: budgetSpent > categoryBudgetTotal ? (dm ? '#f87171' : '#dc2626') : muted, marginTop: '5px' }}>
+                    {budgetSpent > categoryBudgetTotal
+                      ? `¥${(budgetSpent - categoryBudgetTotal).toLocaleString()} 予算オーバー`
+                      : `残り ¥${(categoryBudgetTotal - budgetSpent).toLocaleString()}`}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '8px 0' }}>
+                  カテゴリ予算が未設定です。
+                  <button onClick={() => navigate('/budget')} style={{ marginLeft: '4px', background: 'none', border: 'none', color: accent, fontWeight: '600', cursor: 'pointer', fontSize: '12px' }}>設定する →</button>
+                </div>
+              )}
+            </div>
+
+            {/* カテゴリ別予算 */}
+            <div style={{ background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
+              <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
+                <span style={{ fontSize: '12px', color: muted }}>カテゴリ別予算</span>
+              </div>
+              <div style={{ padding: '12px 14px' }}>
+                {budgetCats.length === 0 ? (
+                  <div style={{ fontSize: '12px', color: muted, textAlign: 'center', padding: '12px 0' }}>まだデータがありません</div>
+                ) : budgetCats.map(([cat, amt]) => {
+                  const budget = catBudgetMap[cat]
+                  const isOver = budget && amt > budget
+                  const barWidth = budget ? Math.min(100, Math.round(amt / budget * 100)) : 0
+                  const barColor = isOver ? (dm ? '#f87171' : '#dc2626') : getCatColor(cat)
+                  const icon = getCatIcon(cat)
+                  return (
+                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                      <div style={{ width: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        {icon
+                          ? <CatIcon id={icon} size={14} color={barColor} />
+                          : <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: barColor }} />}
+                      </div>
+                      <div style={{ fontSize: '12px', width: '72px', flexShrink: 0, color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat}</div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ position: 'relative', height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                          {budget ? <div style={{ height: '100%', width: `${barWidth}%`, background: barColor, borderRadius: '3px', transition: 'width 0.5s ease' }} /> : null}
+                        </div>
+                        {budget ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                            <span style={{ fontSize: '10px', color: isOver ? barColor : muted }}>
+                              {isOver ? `¥${(amt - budget).toLocaleString()} 超過` : `残¥${(budget - amt).toLocaleString()}`}
+                            </span>
+                            <span style={{ fontSize: '10px', color: muted }}>予算¥{budget.toLocaleString()}</span>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>予算未設定</div>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '12px', fontWeight: '600', color: barColor, minWidth: '70px', textAlign: 'right' }}>¥{amt.toLocaleString()}</div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="home-grid" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
           {/* 左カラム（並び替え可能ウィジェット） */}
@@ -1156,6 +1267,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           </div>
 
         </div>
+        )}
       </div>
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />

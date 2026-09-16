@@ -43,7 +43,10 @@ export function calculateCashBudgetSpending(transactions, categories, manualSpen
   }
   const manualAdjustment = (categories || []).reduce((sum, category) => {
     if (!(category.name in manualSpents)) return sum
-    return sum + (Number(manualSpents[category.name]) || 0) - (categorySpending[category.name] || 0)
+    const manualValue = Number(manualSpents[category.name]) || 0
+    const diff = manualValue - (categorySpending[category.name] || 0)
+    categorySpending[category.name] = manualValue
+    return sum + diff
   }, 0)
   return { categorySpending, totalSpent: actualTotal + manualAdjustment }
 }
