@@ -114,7 +114,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [filterType, setFilterType] = useState('all')
+  const [filterType, setFilterType] = useState(() => sessionStorage.getItem('listFilterType') || 'all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [showDateFilter, setShowDateFilter] = useState(false)
@@ -150,6 +150,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     sessionStorage.setItem('listMonth', monthKey)
     return () => sessionStorage.removeItem('listMonth')
   }, [monthKey])
+
+  useEffect(() => {
+    sessionStorage.setItem('listFilterType', filterType)
+    return () => sessionStorage.removeItem('listFilterType')
+  }, [filterType])
 
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')

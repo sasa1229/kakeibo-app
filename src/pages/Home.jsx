@@ -1001,7 +1001,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 return (
                   <div key="next_credit" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
                     <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '10px', padding: '10px 14px', cursor: 'pointer' }}
-                      onClick={() => { sessionStorage.setItem('listMonth', monthKey); navigate('/list') }}>
+                      onClick={() => { sessionStorage.setItem('listMonth', monthKey); sessionStorage.setItem('listFilterType', 'card_group'); navigate('/list') }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '7px' }}>
                         <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: muted, flexShrink: 0 }} />
                         <span style={{ fontSize: '12px', color: muted, flex: 1 }}>来月の請求予定</span>
