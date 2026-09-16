@@ -383,6 +383,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const typeGroups = {
       expense_group: ['expense', 'credit', 'deferred'],
       card_group: ['credit', 'deferred', 'payment'],
+      credit_only: ['credit'],
       transfer: ['transfer_out', 'transfer_in'],
     }
     const matchType = filterType === 'all'
@@ -681,6 +682,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             { key: 'income', label: '収入' },
             { key: 'expense_group', label: '支出' },
             { key: 'saving', label: '貯金' },
+            { key: 'credit_only', label: 'クレカ' },
             { key: 'card_group', label: 'カード・後払い' },
             { key: 'transfer', label: '振替' },
           ].map(f => (
