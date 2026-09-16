@@ -87,7 +87,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     setLoading(true)
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
-      supabase.from('categories').select('*').eq('user_id', session.user.id),
+      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
       supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled, avatar_emoji').eq('id', session.user.id).single(),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
@@ -392,12 +392,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const overBudgetCats = cats.filter(([cat, amt]) => catBudgetMap[cat] && amt > catBudgetMap[cat])
   const maxCat = cats[0]?.[1] || 1
 
-  // 予算ひと目画面用：予算 or 支出があるカテゴリを全件（トップ5に絞らない）
-  const budgetCats = [...displayedCatNames]
-    .filter(cat => validCatNames.size === 0 || validCatNames.has(cat))
-    .map(cat => [cat, catMap[cat] || 0])
-    .filter(([cat, amt]) => amt > 0 || catBudgetMap[cat] > 0)
-    .sort((a, b) => b[1] - a[1] || (catBudgetMap[b[0]] || 0) - (catBudgetMap[a[0]] || 0))
+  // 予算ひと目画面用：予算ページのカテゴリ予算と同じ並び（登録順）で、支出がまだないカテゴリも全件表示
+  const budgetCats = categories
+    .filter(c => c.type === 'expense')
+    .map(c => [c.name, catMap[c.name] || 0])
   const categoryBudgetTotal = categories
     .filter(c => c.type === 'expense')
     .reduce((s, c) => s + (catBudgetMap[c.name] || 0), 0)
@@ -721,34 +719,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             .recurring-right { display: none !important; }
           }
         `}</style>
-
-        {/* よく使う操作 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
-          {[
-            { label: '支出を追加', color: dm ? '#f87171' : '#dc2626', type: 'expense', icon: '－' },
-            { label: '収入を追加', color: dm ? '#4ade80' : '#16a34a', type: 'income', icon: '＋' },
-          ].map(action => (
-            <button key={action.type} onClick={() => {
-              sessionStorage.setItem('quickAddType', action.type)
-              navigate('/add')
-            }} style={{
-              padding: '10px 6px', borderRadius: '10px', cursor: 'pointer',
-              background: surface, border: `1px solid ${border}`, color: action.color,
-              fontSize: '12px', fontWeight: '600', display: 'flex',
-              alignItems: 'center', justifyContent: 'center', gap: '5px',
-            }}>
-              <span style={{ fontSize: '17px', lineHeight: 1 }}>{action.icon}</span>{action.label}
-            </button>
-          ))}
-          <button onClick={() => navigate('/list')} style={{
-            padding: '10px 6px', borderRadius: '10px', cursor: 'pointer',
-            background: surface, border: `1px solid ${border}`, color: accent,
-            fontSize: '12px', fontWeight: '600', display: 'flex',
-            alignItems: 'center', justifyContent: 'center', gap: '5px',
-          }}>
-            <HmIcn type="list" size={14} color={accent} />明細を見る
-          </button>
-        </div>
 
         {/* ホーム画面切り替え：いつもの画面 / 予算ひと目 */}
         <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '3px', marginBottom: '12px' }}>
