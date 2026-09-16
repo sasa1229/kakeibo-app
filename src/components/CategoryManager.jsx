@@ -174,7 +174,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const isPaymentTab = activeType === 'credit_card' || activeType === 'deferred'
 
   async function handleAdd() {
-    if (!newName.trim()) return notify('名前を入力してください')
+    const trimmedName = newName.trim()
+    if (!trimmedName) return notify('名前を入力してください')
+    const isDuplicate = isPaymentTab
+      ? paymentServices.some(p => p.kind === activeType && p.name === trimmedName)
+      : categories.some(c => c.type === activeType && c.name === trimmedName)
+    if (isDuplicate) return notify('同じ名前がすでに登録されています')
     if (isPaymentTab) {
       const maxOrder = paymentServices.filter(p => p.kind === activeType).length + 1
       const { data: inserted } = await supabase.from('payment_services').insert({
@@ -194,7 +199,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   async function handleEdit(item) {
-    if (!editName.trim()) return notify('名前を入力してください')
+    const trimmedEditName = editName.trim()
+    if (!trimmedEditName) return notify('名前を入力してください')
+    const isDuplicate = isPaymentTab
+      ? paymentServices.some(p => p.kind === activeType && p.name === trimmedEditName && p.id !== item.id)
+      : categories.some(c => c.type === activeType && c.name === trimmedEditName && c.id !== item.id)
+    if (isDuplicate) return notify('同じ名前がすでに登録されています')
     if (isPaymentTab) {
       await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
       saveBillingEntry(item.id, editBillingAssetId)
