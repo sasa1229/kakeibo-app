@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
@@ -97,6 +97,11 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
   const { dm, accent: _a, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const accent = dm ? _a + 'cc' : _a
+  const listRef = useRef(null)
+
+  useEffect(() => {
+    if (adding && listRef.current) listRef.current.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [adding])
 
   function notify(message) {
     setNotice({ type: 'error', title: '入力を確認してください', message })
@@ -242,11 +247,53 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           ))}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+        <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+          {adding && (
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
+              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>色を選択</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                {PRESET_COLORS.map(c => (
+                  <div key={c} onClick={() => setNewColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: newColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: newColor, flexShrink: 0 }} />
+                <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={isPaymentTab ? 'カード名・サービス名を入力...' : 'カテゴリ名を入力...'} style={{ ...inputStyle, flex: 1 }} autoFocus />
+              </div>
+              {!isPaymentTab && (
+                <IconPicker value={newIcon} onChange={setNewIcon} selectedColor={newColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
+              )}
+              {isPaymentTab && (
+                <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    <button onClick={() => setNewBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === '' ? ink : border}`, background: newBillingAssetId === '' ? ink : surface, color: newBillingAssetId === '' ? bg : ink }}>未設定</button>
+                    {assets.filter(a => ['bank', 'savings', 'debit', 'cash', 'ewallet'].includes(a.type)).map(a => (
+                      <button key={a.id} onClick={() => setNewBillingAssetId(a.id)} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === a.id ? a.color : border}`, background: newBillingAssetId === a.id ? a.color : surface, color: newBillingAssetId === a.id ? '#fff' : ink }}>{a.name}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {activeType === 'expense' && (
+                <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>月の予算（任意）</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '12px', color: muted }}>¥</span>
+                    <input type="number" value={newBudget ?? ''} onChange={e => setNewBudget(e.target.value ? parseInt(e.target.value) : null)}
+                      placeholder="未設定" style={{ ...inputStyle, flex: 1 }} />
+                  </div>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={handleAdd} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>追加する</button>
+                <button onClick={() => { setAdding(false); setNewName(''); setNewBudget(null); setNewIcon('') }} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
+              </div>
+            </div>
+          )}
           {loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>読み込み中...</div>
           ) : filtered.length === 0 ? (
-            <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
+            !adding && <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
           ) : filtered.map(item => (
             <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
               {editId === item.id ? (
@@ -307,49 +354,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               )}
             </div>
           ))}
-
-          {adding && (
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px', marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>色を選択</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                {PRESET_COLORS.map(c => (
-                  <div key={c} onClick={() => setNewColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: newColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
-                ))}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: newColor, flexShrink: 0 }} />
-                <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={isPaymentTab ? 'カード名・サービス名を入力...' : 'カテゴリ名を入力...'} style={{ ...inputStyle, flex: 1 }} autoFocus />
-              </div>
-              {!isPaymentTab && (
-                <IconPicker value={newIcon} onChange={setNewIcon} selectedColor={newColor} dm={dm} border={border} surface={surface} muted={muted} bg={bg} />
-              )}
-              {isPaymentTab && (
-                <div style={{ marginBottom: '10px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    <button onClick={() => setNewBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === '' ? ink : border}`, background: newBillingAssetId === '' ? ink : surface, color: newBillingAssetId === '' ? bg : ink }}>未設定</button>
-                    {assets.filter(a => ['bank', 'savings', 'debit', 'cash', 'ewallet'].includes(a.type)).map(a => (
-                      <button key={a.id} onClick={() => setNewBillingAssetId(a.id)} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === a.id ? a.color : border}`, background: newBillingAssetId === a.id ? a.color : surface, color: newBillingAssetId === a.id ? '#fff' : ink }}>{a.name}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {activeType === 'expense' && (
-                <div style={{ marginBottom: '10px' }}>
-                  <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>月の予算（任意）</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '12px', color: muted }}>¥</span>
-                    <input type="number" value={newBudget ?? ''} onChange={e => setNewBudget(e.target.value ? parseInt(e.target.value) : null)}
-                      placeholder="未設定" style={{ ...inputStyle, flex: 1 }} />
-                  </div>
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={handleAdd} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>追加する</button>
-                <button onClick={() => { setAdding(false); setNewName(''); setNewBudget(null); setNewIcon('') }} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
-              </div>
-            </div>
-          )}
         </div>
 
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>

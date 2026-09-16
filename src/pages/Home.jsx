@@ -8,7 +8,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
-import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod, resolveDeferredBudgetMode } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -358,12 +358,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       return saved === null ? [] : [[c.name, Number(saved) || 0]]
     })
   )
-  const includeDeferredInCategories = resolveDeferredBudgetMode(budgets)
+  // 予算画面(BudgetSimple.jsx)・分析画面(Analysis.jsx)と同様、カテゴリ別支出には常にクレカ・後払いを含める
   const { categorySpending: catMap, totalSpent: budgetSpent } = calculateCashBudgetSpending(
     budgetTransactions,
     categories,
     manualSpents,
-    includeDeferredInCategories,
+    true,
   )
   // 登録済みカテゴリのみ表示（削除済みカテゴリは除外）
   const validCatNames = new Set(categories.filter(c => c.type === 'expense').map(c => c.name))
@@ -958,7 +958,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                             {homeBudgetMode === 'cycle' ? '給料日' : '月'}予算
                           </span>
                           <span style={{ fontSize: '10px', color: muted }}>
-                            クレカ・後払い{includeDeferredInCategories ? '含む' : '除く'}
+                            クレカ・後払い含む
                           </span>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
