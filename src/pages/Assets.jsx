@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
-import { fmtJST } from '../lib/utils'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { isDiscountTx } from '../lib/transactionDisplay'
 import { getUserErrorMessage } from '../lib/userError'
 import { calculateAssetMonthlyFlow, getAssetBalanceDelta } from '../lib/assetCalculations'
 
@@ -55,10 +52,8 @@ const ASSET_TYPES = [
 
 const COLORS = ['#2d6a4f', '#3b82f6', '#f97316', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899']
 
-const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
 export default function Assets({ session, darkMode, accentColor = 'rose' }) {
-  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('assets')
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -67,7 +62,6 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [showEditCard, setShowEditCard] = useState(null)
   const [cardForm, setCardForm] = useState({ name: '', color: '#c8553d', billing_day: 26, billing_asset_id: '' })
   const [selectedAssetId, setSelectedAssetId] = useState(null)
-  const [showAllHistory, setShowAllHistory] = useState(false)
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
@@ -272,19 +266,6 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     boxSizing: 'border-box',
   }
 
-  function txColor(t) {
-    if (isTransfer(t.type)) return muted
-    return (t.type === 'income' || isDiscountTx(t)) ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#f87171' : '#dc2626')
-  }
-
-  function txPrefix(t) {
-    if (t.type === 'transfer_in') return '⇄ +'
-    if (t.type === 'transfer_out') return '⇄ -'
-    return (t.type === 'income' || isDiscountTx(t)) ? '+' : '-'
-  }
-
-  const recentTx = transactions.filter(t => t.asset_id && t.type !== 'transfer_in')
-
   const isSideNav = navStyle === 'side'
 
   return (
@@ -443,39 +424,6 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
 
-      {/* 全履歴モーダル */}
-      {showAllHistory && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowAllHistory(false)} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '480px', maxHeight: '80vh', overflow: 'hidden', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink }}>全取引履歴</div>
-              <button onClick={() => setShowAllHistory(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
-            </div>
-            <div style={{ overflowY: 'auto', padding: '8px 20px' }}>
-              {recentTx.map(t => {
-                const a = assets.find(x => x.id === t.asset_id)
-                return (
-                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}` }}>
-                    <div>
-                      <div style={{ fontSize: '13px', color: ink }}>{t.memo || t.category}</div>
-                      <div style={{ fontSize: '11px', marginTop: '2px', display: 'flex', gap: '6px' }}>
-                        <span style={{ color: muted }}>{fmtJST(t.created_at)}</span>
-                        {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
-                        {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, borderRadius: '4px', padding: '1px 5px', fontSize: '10px' }}>振替</span>}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: txColor(t) }}>
-                      {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -548,16 +496,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
 
-      {/* PC: 2カラム / スマホ: 1カラム */}
+      {/* 1カラム（PCでは中央に寄せる） */}
       <style>{`
-        .assets-layout { display: block; padding: 16px; }
-        .assets-right { display: none; }
-        .assets-recent-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .assets-recent-amount { font-size: 13px; font-weight: bold; font-family: monospace; white-space: nowrap; flex-shrink: 0; }
-        @media (min-width: 768px) {
-          .assets-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
-          .assets-right { display: block; }
-        }
+        .assets-layout { display: block; padding: 16px; max-width: 640px; margin: 0 auto; }
       `}</style>
 
       <div className="assets-layout" style={{ display: activeTab === 'assets' ? undefined : 'none' }}>
@@ -697,72 +638,6 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             ＋ 資産を追加する
           </button>
 
-          {/* スマホ用：最近の取引（PCでは右カラムに表示） */}
-          <div className="assets-right" style={{ display: 'none' }}>
-          </div>
-          <div style={{ marginTop: '12px' }} className="sp-recent">
-            <style>{`.sp-recent { display: block; } @media (min-width: 768px) { .sp-recent { display: none; } }`}</style>
-            <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <div style={{ fontSize: '13px', fontWeight: '600', color: ink }}>最近の取引</div>
-                {recentTx.length > 5 && (
-                  <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer' }}>すべて →</button>
-                )}
-              </div>
-              {recentTx.length === 0 ? (
-                <div style={{ color: muted, fontSize: '13px', textAlign: 'center', padding: '16px' }}>まだ記録なし</div>
-              ) : recentTx.slice(0, 5).map(t => {
-                const a = assets.find(x => x.id === t.asset_id)
-                return (
-                  <div key={t.id} onClick={() => { const m = t.date?.slice(0, 7); if (m) sessionStorage.setItem('listMonth', m); navigate('/list', { state: { highlightId: t.id } }) }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: `1px solid ${border}`, gap: '8px', cursor: 'pointer' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
-                      <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', marginTop: '2px' }}>
-                        <span>{fmtJST(t.created_at)}</span>
-                        {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
-                        {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
-                      </div>
-                    </div>
-                    <div className="assets-recent-amount" style={{ color: txColor(t) }}>
-                      {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* 右カラム：最近の取引（PCのみ） */}
-        <div className="assets-right">
-          <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>最近の取引</div>
-              {recentTx.length > 5 && (
-                <button onClick={() => setShowAllHistory(true)} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer' }}>すべて →</button>
-              )}
-            </div>
-            {recentTx.length === 0 ? (
-              <div style={{ color: muted, fontSize: '13px', textAlign: 'center', padding: '24px' }}>まだ記録なし</div>
-            ) : recentTx.slice(0, 5).map(t => {
-              const a = assets.find(x => x.id === t.asset_id)
-              return (
-                <div key={t.id} onClick={() => { const m = t.date?.slice(0, 7); if (m) sessionStorage.setItem('listMonth', m); navigate('/list', { state: { highlightId: t.id } }) }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${border}`, gap: '8px', cursor: 'pointer' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="assets-recent-name" style={{ color: ink }}>{t.memo || t.category}</div>
-                    <div style={{ fontSize: '10px', color: muted, display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
-                      <span>{fmtJST(t.created_at)}</span>
-                      {a && <span style={{ color: a.color }}><AssetIcon type={a.type} size={13} /> {a.name}</span>}
-                      {isTransfer(t.type) && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>振替</span>}
-                    </div>
-                  </div>
-                  <div className="assets-recent-amount" style={{ color: txColor(t) }}>
-                    {txPrefix(t)}¥{Math.abs(t.amount).toLocaleString()}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
         </div>
 
       </div>
