@@ -12,6 +12,8 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
+import { supabase as rawSupabase } from '../lib/supabase'
+import { findMatchingRule } from '../lib/categorizationRules'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -77,11 +79,15 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [savingDestinationAssetId, setSavingDestinationAssetId] = useState('')
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [rules, setRules] = useState([])
+  const [appliedRule, setAppliedRule] = useState(null)
+  // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
+  const categoryLockedRef = useRef(false)
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const isOnline = useOnlineStatus()
 
-  useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals() }, [])
+  useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals(); fetchRules() }, [])
   useEffect(() => {
     if (requestedSavingGoalId) {
       setTab('normal')
@@ -165,12 +171,50 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     }
   }
 
+  async function fetchRules() {
+    const { data } = await rawSupabase.from('categorization_rules').select('*').eq('user_id', session.user.id).order('sort_order')
+    if (data) setRules(data)
+  }
+
+  // メモに合うルールがあれば、カテゴリを自動で選ぶ（貯金・ポイント利用は対象外）
+  function ruleTargetType() {
+    if (tab === 'normal') return type === 'income' || type === 'expense' ? type : null
+    if (tab === 'deferred') return isPointDiscount ? null : 'expense'
+    return null
+  }
+
+  function applyRuleFor(memoText, { force = false } = {}) {
+    const ruleType = ruleTargetType()
+    if (!ruleType || (categoryLockedRef.current && !force)) return null
+    const rule = findMatchingRule(rules, memoText, ruleType)
+    if (!rule || !categories.some(c => c.type === ruleType && c.name === rule.category)) {
+      setAppliedRule(null)
+      return null
+    }
+    setCategory(rule.category)
+    setAppliedRule(rule)
+    return rule
+  }
+
+  function handleMemoChange(value) {
+    setMemo(value)
+    applyRuleFor(value)
+  }
+
+  function chooseCategory(name) {
+    categoryLockedRef.current = true
+    setAppliedRule(null)
+    setCategory(name)
+  }
+
   function getCats(t) {
     const typeMap = { income: 'income', expense: 'expense', saving: 'saving' }
     return categories.filter(c => c.type === (typeMap[t] || 'expense'))
   }
 
   function handleTypeChange(t) {
+    categoryLockedRef.current = false
+    setAppliedRule(null)
     setType(t)
     const savedCategory = localStorage.getItem(`addLastCategory:${t}`)
     const first = getCats(t).find(c => c.name === savedCategory) || getCats(t)[0]
@@ -182,6 +226,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
 
   function handleTabChange(t) {
+    categoryLockedRef.current = false
+    setAppliedRule(null)
     setTab(t)
     if (t === 'normal') {
       const savedType = localStorage.getItem('addLastType') || 'expense'
@@ -229,6 +275,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         if (parsed.amount) setAmount(String(parsed.amount))
         if (parsed.memo) setMemo(parsed.memo)
         if (parsed.category) setCategory(parsed.category)
+        // 自動分類ルールに合う店名なら、AIの推測よりルールを優先する
+        if (parsed.memo) applyRuleFor(parsed.memo, { force: true })
         if (parsed.date) setDate(parsed.date)
       } catch (e) {
         console.error(e)
@@ -340,6 +388,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setDone(false)
       setAmount('')
       setMemo('')
+      categoryLockedRef.current = false
+      setAppliedRule(null)
       if (afterSave === 'continue') {
         amountInputRef.current?.focus()
         return
@@ -423,7 +473,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const CatButtons = ({ catType }) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
       {getCats(catType).map(c => (
-        <button key={c.id} onClick={() => setCategory(c.name)} style={{
+        <button key={c.id} onClick={() => chooseCategory(c.name)} style={{
           padding: '11px 14px', borderRadius: '12px', fontSize: '14px', cursor: 'pointer',
           border: `2px solid ${category === c.name ? c.color : border}`,
           background: category === c.name ? c.color : surface,
@@ -694,8 +744,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* メモ */}
             <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
+              <input type="text" value={memo} onChange={e => handleMemoChange(e.target.value)}
                 placeholder={type === 'saving' ? '例：今月の先取り貯金' : '例：ランチ、ユニクロ...'} style={inputStyle} />
+              {appliedRule && (
+                <div style={{ marginTop: '6px', fontSize: '12px', color: accent }}>
+                  ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
+                  <button onClick={() => navigate('/rules')} style={{ marginLeft: '8px', border: 'none', background: 'none', color: muted, fontSize: '12px', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>ルール設定</button>
+                </div>
+              )}
             </div>
 
             {/* 遷移先選択 */}
@@ -890,8 +946,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {/* メモ */}
             <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
-              <input type="text" value={memo} onChange={e => setMemo(e.target.value)}
+              <input type="text" value={memo} onChange={e => handleMemoChange(e.target.value)}
                 placeholder={isPointDiscount ? '例：誕生日ポイント利用' : '例：ユニクロ、SHEIN注文...'} style={inputStyle} />
+              {appliedRule && (
+                <div style={{ marginTop: '6px', fontSize: '12px', color: accent }}>
+                  ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
+                  <button onClick={() => navigate('/rules')} style={{ marginLeft: '8px', border: 'none', background: 'none', color: muted, fontSize: '12px', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>ルール設定</button>
+                </div>
+              )}
             </div>
 
             {/* 引き落とし先 */}

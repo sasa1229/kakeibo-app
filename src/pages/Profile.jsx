@@ -605,6 +605,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
                 <div>
+                  <div style={{ fontSize: '14px', color: ink }}>自動分類ルール</div>
+                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>メモの言葉から、カテゴリを自動で決める</div>
+                </div>
+                <button onClick={() => navigate('/rules')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>設定する</button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
+                <div>
                   <div style={{ fontSize: '14px', color: ink }}>CSVインポート</div>
                   <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
                 </div>

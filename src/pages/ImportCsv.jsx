@@ -12,6 +12,7 @@ import {
   splitDuplicates,
   summarizeRecords,
 } from '../lib/csvImport'
+import { findMatchingRule } from '../lib/categorizationRules'
 import ActionNotice from '../components/ActionNotice'
 
 const NEW_CATEGORY = '__new__'
@@ -49,6 +50,8 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
   const [existing, setExisting] = useState([])
   const [mapping, setMapping] = useState({})
   const [skipDuplicates, setSkipDuplicates] = useState(true)
+  const [rules, setRules] = useState([])
+  const [useRules, setUseRules] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -58,9 +61,16 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
   const mappedRecords = useMemo(() => (parsed
     ? parsed.records.map(record => {
       const target = mapping[`${record.type}:${record.category}`]
-      return target && target !== NEW_CATEGORY ? { ...record, category: target } : record
+      const mapped = target && target !== NEW_CATEGORY ? { ...record, category: target } : record
+      if (!useRules) return mapped
+      // 自動分類ルールは、CSVのカテゴリより優先する（存在するカテゴリのときだけ）
+      const rule = findMatchingRule(rules, record.memo, record.type)
+      const exists = rule && categories.some(category => category.type === record.type && category.name === rule.category)
+      return exists && rule.category !== mapped.category ? { ...mapped, category: rule.category, byRule: true } : mapped
     })
-    : []), [parsed, mapping])
+    : []), [parsed, mapping, useRules, rules, categories])
+
+  const ruleChangedCount = useMemo(() => mappedRecords.filter(record => record.byRule).length, [mappedRecords])
 
   const { fresh, duplicates } = useMemo(
     () => (skipDuplicates ? splitDuplicates(mappedRecords, existing) : { fresh: mappedRecords, duplicates: [] }),
@@ -100,6 +110,8 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
         .select('name, type').eq('user_id', session.user.id)
       if (categoryError) throw categoryError
 
+      const { data: ruleData } = await supabase.from('categorization_rules').select('*').eq('user_id', session.user.id)
+      setRules(ruleData || [])
       const nextSummary = summarizeRecords(next.records)
       const existingRows = await fetchExistingTransactions(session.user.id, nextSummary.from, nextSummary.to)
 
@@ -129,16 +141,15 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
     }
     setBusy(true)
     try {
-      // 新規カテゴリを先に作る（同名は作らない）
+      // 新規カテゴリを先に作る（実際に取り込む明細で使うもののうち、まだ無いものだけ）
       const created = new Map()
-      for (const entry of summary.categories) {
-        const key = `${entry.type}:${entry.name}`
-        if (mapping[key] !== NEW_CATEGORY) continue
-        const exists = categories.some(category => category.type === entry.type && category.name === entry.name)
+      for (const record of fresh) {
+        const key = `${record.type}:${record.category}`
+        const exists = categories.some(category => category.type === record.type && category.name === record.category)
         if (exists || created.has(key)) continue
         created.set(key, {
-          user_id: session.user.id, name: entry.name, type: entry.type,
-          sort_order: categories.filter(category => category.type === entry.type).length + created.size + 1,
+          user_id: session.user.id, name: record.category, type: record.type,
+          sort_order: categories.filter(category => category.type === record.type).length + created.size + 1,
         })
       }
       if (created.size > 0) {
@@ -264,6 +275,18 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
                 </div>
               </div>
             </label>
+
+            {rules.length > 0 && (
+              <label style={{ ...cardStyle, display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={useRules} onChange={e => setUseRules(e.target.checked)} style={{ marginTop: '3px' }} />
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: '600' }}>自動分類ルールを適用する</div>
+                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
+                    メモがルールに合う明細は、CSVのカテゴリではなくルールのカテゴリにします{useRules ? `（${ruleChangedCount}件が変わります）` : ''}。
+                  </div>
+                </div>
+              </label>
+            )}
 
             {!isOnline && <div style={{ fontSize: '12px', color: dangerText, marginBottom: '10px' }}>オフラインのため取り込めません。</div>}
             <button onClick={runImport} disabled={busy || fresh.length === 0 || !isOnline} style={{ ...primaryButton, opacity: busy || fresh.length === 0 || !isOnline ? 0.5 : 1 }}>
