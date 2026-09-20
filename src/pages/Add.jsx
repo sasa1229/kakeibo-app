@@ -15,6 +15,7 @@ import { offlineWriteError } from '../lib/offlinePolicy'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
+import { estimateGoalSaved } from '../lib/goalSavings'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -78,6 +79,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [savingMode, setSavingMode] = useState('transfer')
   const [savingSourceAssetId, setSavingSourceAssetId] = useState('')
   const [savingDestinationAssetId, setSavingDestinationAssetId] = useState('')
+  // 貯金から出す：'return'＝口座・財布に戻す / 'spend'＝貯金から直接使った
+  const [savingDirection, setSavingDirection] = useState(() => (searchParams.get('withdraw') === '1' ? 'withdraw' : 'deposit'))
+  const [withdrawMode, setWithdrawMode] = useState('return')
+  const [withdrawReturnAssetId, setWithdrawReturnAssetId] = useState('')
+  const [withdrawCategory, setWithdrawCategory] = useState('')
+  const [goalTransactions, setGoalTransactions] = useState([])
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [rules, setRules] = useState([])
@@ -96,10 +103,17 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals(); fetchRules() }, [])
   useEffect(() => {
+    if (savingDirection !== 'withdraw') return
+    rawSupabase.from('transactions').select('type, amount, goal_id, category')
+      .eq('user_id', session.user.id).or('type.eq.saving,goal_id.not.is.null')
+      .then(({ data }) => { if (data) setGoalTransactions(data) })
+  }, [savingDirection])
+  useEffect(() => {
     if (requestedSavingGoalId) {
       setTab('normal')
       setType('saving')
       setSavingGoalId(requestedSavingGoalId)
+      if (searchParams.get('withdraw') === '1') setSavingDirection('withdraw')
     }
   }, [requestedSavingGoalId])
   useEffect(() => {
@@ -164,7 +178,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   async function fetchGoals() {
     const { data } = await supabase.from('goals')
-      .select('id,label,target_amount,is_event,priority')
+      .select('id,label,keyword,target_amount,is_event,priority')
       .eq('user_id', session.user.id)
       .order('priority')
     if (data) {
@@ -299,19 +313,41 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     reader.readAsDataURL(file)
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(options) {
     if (!amount || parseInt(amount) <= 0) return notify('金額を入力してください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '保存できませんでした', message })
       return
     }
+    const isWithdraw = tab === 'normal' && type === 'saving' && savingDirection === 'withdraw'
     if (tab === 'normal' && type === 'saving') {
       if (!savingGoalId) return notify('貯金目標を選んでください')
-      if (!savingDestinationAssetId) return notify('貯金先口座を選んでください')
-      if (savingMode === 'transfer' && !savingSourceAssetId) return notify('お金を出す口座を選んでください')
-      if (savingMode === 'transfer' && savingSourceAssetId === savingDestinationAssetId) {
-        return notify('出す口座と貯金先口座は別にしてください')
+      if (isWithdraw) {
+        if (!savingDestinationAssetId) return notify('貯金がある口座を選んでください')
+        if (withdrawMode === 'return') {
+          if (!withdrawReturnAssetId) return notify('戻す口座・財布を選んでください')
+          if (withdrawReturnAssetId === savingDestinationAssetId) return notify('貯金がある口座と、戻す口座は別にしてください')
+        } else if (!withdrawCategory) {
+          return notify('使ったもののカテゴリを選んでください')
+        }
+        const goal = goals.find(item => item.id === savingGoalId)
+        const saved = goal ? estimateGoalSaved(goal, goalTransactions) : null
+        if (saved !== null && parseInt(amount) > saved && options?.skipOverCheck !== true) {
+          setDialog({
+            title: '貯金額を超えています',
+            message: `「${goal.label}」の貯金額は ¥${saved.toLocaleString()} です。\nそれより多く（¥${parseInt(amount).toLocaleString()}）出しますか？`,
+            confirmLabel: 'このまま記録する',
+            onConfirm: () => handleSubmit({ skipOverCheck: true }),
+          })
+          return
+        }
+      } else {
+        if (!savingDestinationAssetId) return notify('貯金先口座を選んでください')
+        if (savingMode === 'transfer' && !savingSourceAssetId) return notify('お金を出す口座を選んでください')
+        if (savingMode === 'transfer' && savingSourceAssetId === savingDestinationAssetId) {
+          return notify('出す口座と貯金先口座は別にしてください')
+        }
       }
     }
     // 立替（相手の分）の確定と入力チェック
@@ -355,7 +391,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     }
     let saveError
     let savedId = null
-    if (tab === 'normal' && type === 'saving') {
+    if (isWithdraw) {
+      const { error } = await rawSupabase.rpc('create_goal_withdrawal', {
+        p_goal_id: savingGoalId, p_amount: parseInt(amount), p_date: date,
+        p_savings_asset_id: savingDestinationAssetId, p_mode: withdrawMode,
+        p_return_asset_id: withdrawMode === 'return' ? withdrawReturnAssetId : null,
+        p_category: withdrawMode === 'spend' ? withdrawCategory : null,
+        p_memo: memo || null,
+      })
+      saveError = error
+    } else if (tab === 'normal' && type === 'saving') {
       const { error } = await supabase.rpc('create_goal_saving', {
         p_goal_id: savingGoalId,
         p_amount: parseInt(amount),
@@ -664,6 +709,65 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     return creditCards
   })()
 
+  // 貯金から出す：出し方の選択と、口座・カテゴリの選択
+  const withdrawGoal = goals.find(goal => goal.id === savingGoalId)
+  const withdrawSaved = withdrawGoal ? estimateGoalSaved(withdrawGoal, goalTransactions) : null
+  const withdrawInfoBlock = (
+    <div style={sectionGap}>
+      {withdrawSaved !== null && (
+        <div style={{ background: accentLight, borderRadius: '10px', padding: '9px 12px', marginBottom: '10px', fontSize: '13px', color: ink, display: 'flex', justifyContent: 'space-between' }}>
+          <span>「{withdrawGoal.label}」の貯金額</span><b>¥{withdrawSaved.toLocaleString()}</b>
+        </div>
+      )}
+      <label style={labelStyle}>出したお金は？</label>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+        {[
+          { key: 'return', label: '口座・財布に戻す', description: '貯金口座から、選んだ口座へ移す' },
+          { key: 'spend', label: '貯金から直接使った', description: '支出も同時に記録する' },
+        ].map(option => (
+          <button key={option.key} onClick={() => setWithdrawMode(option.key)} style={{
+            padding: '11px 8px', borderRadius: '12px', cursor: 'pointer', textAlign: 'left',
+            border: `2px solid ${withdrawMode === option.key ? accent : border}`,
+            background: withdrawMode === option.key ? accentLight : surface,
+            color: withdrawMode === option.key ? accent : ink,
+          }}>
+            <div style={{ fontSize: '13px', fontWeight: '700' }}>{option.label}</div>
+            <div style={{ fontSize: '10px', color: muted, marginTop: '3px' }}>{option.description}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  const withdrawAccountsSection = (
+    <>
+      <div style={sectionGap}>
+        <label style={labelStyle}>貯金がある口座（お金が出る口座） <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+        <AssetButtons value={savingDestinationAssetId} onChange={setSavingDestinationAssetId} excludeCredit />
+      </div>
+      {withdrawMode === 'return' ? (
+        <div style={sectionGap}>
+          <label style={labelStyle}>戻す口座・財布 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+          <AssetButtons value={withdrawReturnAssetId} onChange={setWithdrawReturnAssetId} excludeCredit />
+        </div>
+      ) : (
+        <div style={sectionGap}>
+          <label style={labelStyle}>使ったもののカテゴリ <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {getCats('expense').map(c => (
+              <button key={c.id} onClick={() => setWithdrawCategory(c.name)} style={{
+                padding: '8px 16px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                border: `2px solid ${withdrawCategory === c.name ? c.color : border}`,
+                background: withdrawCategory === c.name ? c.color : surface,
+                color: withdrawCategory === c.name ? '#fff' : ink,
+                fontWeight: withdrawCategory === c.name ? '600' : '400',
+              }}>{c.name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+
   const isSideNav = navStyle === 'side'
 
   return (
@@ -776,6 +880,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
             {type === 'saving' ? (
               <>
+                <div style={{ ...sectionGap, display: 'flex', gap: '6px' }}>
+                  <button onClick={() => setSavingDirection('deposit')} style={advancePill(savingDirection === 'deposit')}>貯金を入れる</button>
+                  <button onClick={() => setSavingDirection('withdraw')} style={advancePill(savingDirection === 'withdraw')}>貯金から出す</button>
+                </div>
                 <div style={sectionGap}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <label style={{ ...labelStyle, marginBottom: 0 }}>貯金目標 <span style={{ color: dm ? '#f87171' : '#dc2626', fontSize: '11px' }}>必須</span></label>
@@ -800,7 +908,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   )}
                 </div>
 
-                <div style={sectionGap}>
+                {savingDirection === 'withdraw' && withdrawInfoBlock}
+                {savingDirection === 'deposit' && <div style={sectionGap}>
                   <label style={labelStyle}>貯金方法</label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                     {[
@@ -824,7 +933,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                       アプリに登録していない現金・口座などから入れる場合に使います。
                     </div>
                   )}
-                </div>
+                </div>}
               </>
             ) : (
               <div style={sectionGap}>
@@ -837,6 +946,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             )}
 
             {type === 'saving' ? (
+              savingDirection === 'withdraw' ? withdrawAccountsSection : (
               <>
                 {savingMode === 'transfer' && (
                   <div style={sectionGap}>
@@ -849,6 +959,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   <AssetButtons value={savingDestinationAssetId} onChange={setSavingDestinationAssetId} excludeCredit />
                 </div>
               </>
+              )
             ) : (
               <div style={sectionGap}>
                 <label style={labelStyle}>口座・資産（任意）</label>
@@ -883,7 +994,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             <div style={sectionGap}>
               <label style={labelStyle}>メモ（任意）</label>
               <input type="text" value={memo} onChange={e => handleMemoChange(e.target.value)}
-                placeholder={type === 'saving' ? '例：今月の先取り貯金' : '例：ランチ、ユニクロ...'} style={inputStyle} />
+                placeholder={type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：今月の先取り貯金') : '例：ランチ、ユニクロ...'} style={inputStyle} />
               {appliedRule && (
                 <div style={{ marginTop: '6px', fontSize: '12px', color: accent }}>
                   ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
@@ -939,7 +1050,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 display: 'flex', justifyContent: 'space-between', gap: '12px',
               }}>
                 <span>
-                  {type === 'income' ? '収入' : type === 'saving' ? '貯金' : '支出'} · {
+                  {type === 'income' ? '収入' : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金') : '支出'} · {
                     type === 'saving'
                       ? (goals.find(goal => goal.id === savingGoalId)?.label || '目標未選択')
                       : (category || 'カテゴリ未選択')
@@ -965,7 +1076,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
                 : loading ? '処理中...'
                 : !isOnline ? 'オフラインでは利用できません'
-                : type === 'saving' ? '貯金する' : '追加する'}
+                : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する') : '追加する'}
             </button>
           </>
         )}

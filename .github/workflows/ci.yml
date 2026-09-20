@@ -38,4 +38,6 @@ jobs:
 
       - run: npm run test:advances
 
+      - run: npm run test:goals
+
       - run: npm run build

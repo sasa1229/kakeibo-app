@@ -65,6 +65,8 @@
 - CSVインポート（マネーフォワードME・Zaim・汎用）。カテゴリ対応づけと重複除外つき。残高は変更しない
 - 自動分類ルール（`/rules`）。メモに言葉を含む明細のカテゴリを自動選択。上のルールが優先。追加画面・レシート読み取り・CSVインポート・過去明細への一括適用・おすすめルール提案に対応。テーブル `categorization_rules`（マイグレーション `20260920000100`）
 - 立替・割り勘（`/advances`）。取引の `advance_amount`（相手の分）と受け取り記録 `advance_receipts`。残高・カード請求は全額のまま、支出の集計だけ自分の分（`spendAmount`）にする。受け取りは一部だけでも、取り消しでも残高が正しく動く。マイグレーション `20260921000100`・`20260922000100`（受け取り済みの明細を1回で削除）
+- 貯金の引き出し。「口座に戻す」はマイナス金額の貯金取引（貯金口座 −／戻し先 ＋）、「直接使った」は貯金目標（goal_id）に紐づけた通常の支出（貯金口座 −）。貯金額＝貯金取引の合計 − 目標に紐づいた支出。予算の消化には通常の支出と同様に含める。RPC `create_goal_withdrawal`（マイグレーション `20260923000100`）
+- ホームの「最近の取引」、資産ページの取引履歴を削除（明細画面で確認）
 - 追加テスト：`test:recurring`・`test:csv`・`test:reminders`、DBテスト `test:db:subscriptions`・`test:db:advances`
 
 **本番反映前の必須作業**：マイグレーション `20260919000100_subscriptions_and_push.sql` の適用、`push-notify` の配備、VAPID鍵・Cronの設定（`docs/PUSH_NOTIFICATIONS.md`）。
@@ -81,6 +83,7 @@
 | CSV取り込み | `npm run test:csv` | 10件成功 |
 | 自動分類ルール | `npm run test:rules` | 9件成功 |
 | 立替の計算 | `npm run test:advances` | 8件成功 |
+| 貯金額の計算 | `npm run test:goals` | 3件成功 |
 | カード通知判定 | `npm run test:reminders` | 11件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 

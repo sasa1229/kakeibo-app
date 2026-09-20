@@ -447,6 +447,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const destination = assets.find(a => a.id === t.asset_id)?.name
     const source = assets.find(a => a.id === t.source_asset_id)?.name
     if (t.type === 'saving' && t.saving_mode === 'transfer') {
+      // 引き出し（マイナス金額）は、貯金のある口座から戻し先へ
+      if (t.amount < 0) return `${destination || '貯蓄口座'} → ${source || '戻し先'}`
       return `${source || '元口座'} → ${destination || '貯蓄口座'}`
     }
     if (t.type === 'saving' && t.saving_mode === 'direct') {
@@ -786,7 +788,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const isPaymentTx = t.type === 'payment'
               const isDiscount = isDiscountTx(t)
               const amtColor = isTransferTx ? muted : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-              const sign = isTransferTx ? '⇄ ' : isSaving ? '↗ ' : isPaymentTx ? '-' : (isIncome || isDiscount) ? '+' : '-'
+              const sign = isTransferTx ? '⇄ ' : isSaving ? (t.amount < 0 ? '↙ ' : '↗ ') : isPaymentTx ? '-' : (isIncome || isDiscount) ? '+' : '-'
               const catColor = getCatColor(t.category)
               const catIcon = getCatIcon(t.category)
               const hasReceipt = !!t.receipt_url
@@ -795,7 +797,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const sourceAsset = assets.find(a => a.id === t.source_asset_id)
               const destinationAsset = assets.find(a => a.id === t.asset_id)
               const [typeLabel, typeColor] = getTypeBadge(t)
-              const title = isSaving && goal ? goal.label : (t.memo || t.category)
+              const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
                 <SwipeRow key={t.id} id={`tx-${t.id}`} onDelete={() => handleDelete(t.id)}>
                 <div style={{
@@ -824,8 +826,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ background: catColor + '22', color: catColor, padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
                       )}
                       {isSaving && goal && <span style={{ color: accent, background: accentLight, padding: '1px 6px', borderRadius: '4px' }}>目標：{goal.label}</span>}
-                      {isSaving && sourceAsset && <span style={{ color: sourceAsset.color, background: sourceAsset.color + '22', padding: '1px 5px', borderRadius: '4px' }}>出す：{sourceAsset.name}</span>}
-                      {destinationAsset && <span style={{ color: destinationAsset.color, background: destinationAsset.color + '22', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={destinationAsset.type} size={11} color={destinationAsset.color} />{isSaving ? '入れる：' : ''}{destinationAsset.name}</span>}
+                      {!isSaving && t.type === 'expense' && goal && <span style={{ color: accent, background: accentLight, padding: '1px 6px', borderRadius: '4px' }}>貯金から：{goal.label}</span>}
+                      {isSaving && sourceAsset && <span style={{ color: sourceAsset.color, background: sourceAsset.color + '22', padding: '1px 5px', borderRadius: '4px' }}>{t.amount < 0 ? '入れる：' : '出す：'}{sourceAsset.name}</span>}
+                      {destinationAsset && <span style={{ color: destinationAsset.color, background: destinationAsset.color + '22', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={destinationAsset.type} size={11} color={destinationAsset.color} />{isSaving ? (t.amount < 0 ? '出す：' : '入れる：') : ''}{destinationAsset.name}</span>}
                       <span style={{
                         color: muted, background: dm ? '#252a3a' : '#f5f2ee',
                         padding: '1px 6px', borderRadius: '4px',

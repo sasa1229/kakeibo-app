@@ -7,7 +7,6 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
-import { fmtJST } from '../lib/utils'
 import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, calculateSpendingPace, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import { dueTotalForMonth, isScheduleDueInMonth, scheduleIntervalLabel } from '../lib/recurring'
 import { pendingAdvances, spendAmount } from '../lib/advances'
@@ -17,7 +16,6 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
-import { isDiscountTx } from '../lib/transactionDisplay'
 import HmIcn from '../components/HmIcn'
 
 
@@ -296,8 +294,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     return categories.find(c => c.name === name)?.icon || null
   }
 
-  // 振替判定
-  const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
 
   // 表示用の収支（今月取引ベース）
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -1076,67 +1072,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             })}
           </div>
 
-          {/* 右カラム（最近の取引＋定期支払い） */}
+          {/* 右カラム（定期支払い） */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden' }}>
-              <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '12px', color: muted }}>最近の取引</span>
-                <button onClick={() => navigate('/list')} style={{ fontSize: '12px', color: accent, background: 'none', border: 'none', cursor: 'pointer', fontWeight: '600' }}>すべて見る →</button>
-              </div>
-              {loading ? (
-                <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {[...Array(4)].map((_, i) => (
-                    <div key={i} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <div className={dm ? 'sk-dark' : 'sk'} style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0 }} />
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '13px', width: '60%' }} />
-                        <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '10px', width: '40%' }} />
-                      </div>
-                      <div className={dm ? 'sk-dark' : 'sk'} style={{ height: '14px', width: '60px', flexShrink: 0 }} />
-                    </div>
-                  ))}
-                </div>
-              ) : transactions.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: muted, fontSize: '13px' }}>まだ記録がありません</div>
-              ) : (
-                <>
-                  {transactions.filter(t => t.type !== 'transfer_in').slice(0, 5).map(t => {
-                    const isIncome = t.type === 'income'
-                    const isSaving = t.type === 'saving'
-                    const isTransferTx = isTransfer(t.type)
-                    const isDiscount = isDiscountTx(t)
-                    const color = isTransferTx ? (dm ? '#8892a4' : '#9a918a') : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : isSaving ? accent : (dm ? '#f87171' : '#dc2626')
-                    const sign = isTransferTx ? '⇄ ' : (isIncome || isDiscount) ? '+' : '-'
-                    const catIcon = getCatIcon(t.category)
-                    return (
-                      <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}` }}>
-                        <div style={{ width: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          {catIcon
-                            ? <CatIcon id={catIcon} size={14} color={getCatColor(t.category)} />
-                            : <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(t.category) }} />
-                          }
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '13px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
-                          <div style={{ fontSize: '11px', color: muted, marginTop: '2px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                            <span>{fmtJST(t.created_at)}</span>
-                            <span>{t.category}</span>
-                            {t.asset_id && (() => { const a = assets.find(x => x.id === t.asset_id); return a ? <span style={{ color: a.color, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={a.type} size={11} color={a.color} />{a.name}</span> : null })()}
-                            {t.is_credit && <span style={{ color: dm ? '#f08080' : '#c04040' }}>クレカ</span>}
-                            {t.type === 'deferred' && <span style={{ color: dm ? '#f08080' : '#c04040' }}>後払い</span>}
-                            {t.is_recurring && <span style={{ color: accent }}>定期</span>}
-                            {t.type === 'payment' && <span style={{ color: dm ? '#4ade80' : '#16a34a', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={10} color={dm ? '#4ade80' : '#16a34a'} /> 引き落とし</span>}
-                          </div>
-                        </div>
-                        <div style={{ fontSize: '14px', fontWeight: '600', color, flexShrink: 0 }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
-                      </div>
-                    )
-                  })}
-                </>
-              )}
-            </div>
-
-            {/* 定期支払い（PCのみ最近の取引の下に表示） */}
+            {/* 定期支払い（PCのみ右カラムに表示） */}
             {recurringSchedules.length > 0 && renderRecurringCard('recurring-right')}
           </div>
 

@@ -1,0 +1,30 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { estimateGoalSaved, goalWithdrawn } from '../src/lib/goalSavings.js'
+
+const goal = { id: 'g1', label: '旅行', keyword: '旅行' }
+const transactions = [
+  { type: 'saving', amount: 30000, goal_id: 'g1' },
+  { type: 'saving', amount: -10000, goal_id: 'g1' }, // 口座に戻した
+  { type: 'saving', amount: 5000, goal_id: null, category: '旅行' }, // 古い貯金（目標への紐づけなし）
+  { type: 'saving', amount: 9999, goal_id: 'g2' },
+  { type: 'expense', amount: 4000, goal_id: 'g1' }, // 貯金から直接使った
+  { type: 'expense', amount: 700, goal_id: null }, // ふつうの支出
+  { type: 'expense', amount: 800, goal_id: 'g2' },
+]
+
+test('貯金から直接使った金額は、その目標に紐づいた支出だけ', () => {
+  assert.equal(goalWithdrawn(transactions, 'g1'), 4000)
+  assert.equal(goalWithdrawn(transactions, 'g2'), 800)
+  assert.equal(goalWithdrawn(transactions, 'none'), 0)
+})
+
+test('貯金額は、入金から引き出しと直接使った分を引く', () => {
+  // 30,000 − 10,000 + 5,000（古い貯金）− 4,000
+  assert.equal(estimateGoalSaved(goal, transactions), 21000)
+})
+
+test('取引がなければ0円', () => {
+  assert.equal(estimateGoalSaved(goal, []), 0)
+  assert.equal(estimateGoalSaved(goal, undefined), 0)
+})

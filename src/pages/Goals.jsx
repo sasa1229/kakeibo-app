@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { goalWithdrawn } from '../lib/goalSavings'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
@@ -125,7 +126,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
   )
 }
 
-function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, onAchieved, onAddSaving, dm, accent = '#c47880' }) {
+function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange, onEditSave, onEditStart, onEditCancel, onDelete, onAchieved, onAddSaving, onWithdraw, dm, accent = '#c47880' }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const ink = dm ? '#e8eaf0' : '#1c1816'
   const muted = dm ? '#8892a4' : '#9a918a'
@@ -181,6 +182,15 @@ function GoalCard({ goal, current, pct, days, isEditing, editData, onEditChange,
       }}>
         {goal.is_event ? 'このイベントに貯金する' : 'この目標に貯金する'}
       </button>
+      {onWithdraw && current > 0 && (
+        <button onClick={onWithdraw} style={{
+          width: '100%', marginTop: '6px', padding: '8px',
+          border: `1px solid ${goal.color || accent}`, borderRadius: '9px', background: 'transparent',
+          color: goal.color || accent, fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+        }}>
+          貯金から出す（引き出す・使った）
+        </button>
+      )}
     </div>
   )
 }
@@ -325,7 +335,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     return savings.filter(transaction => {
       if (transaction.goal_id) return transaction.goal_id === goal.id
       return transaction.category === (goal.keyword || goal.label)
-    }).reduce((sum, transaction) => sum + transaction.amount, 0)
+    }).reduce((sum, transaction) => sum + transaction.amount, 0) - goalWithdrawn(transactions, goal.id)
   }
 
   function getDaysUntil(dateStr) {
@@ -372,6 +382,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const goalList = goals.filter(g => !g.is_event)
   const eventList = goals.filter(g => g.is_event)
   const totalSavings = savings.reduce((s, t) => s + t.amount, 0)
+    - transactions.filter(t => t.type === 'expense' && t.goal_id).reduce((s, t) => s + t.amount, 0)
   const daysToPayday = getDaysToPayday()
 
   const inputStyle = { width: '100%', padding: '8px 10px', border: `1px solid ${border}`, borderRadius: '4px', fontSize: '13px', background: inputBg, outline: 'none', color: ink }
@@ -450,6 +461,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onDelete={() => handleDeleteGoal(goal.id)}
                       onAchieved={() => triggerConfetti(goal.id)}
                       onAddSaving={() => navigate(`/add?savingGoal=${goal.id}`)}
+                      onWithdraw={() => navigate(`/add?savingGoal=${goal.id}&withdraw=1`)}
                       dm={dm} />
                   )
                 })}
@@ -485,7 +497,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                     .reduce((sum, transaction) => sum + transaction.amount, 0)
                   const current = linkedSavings + savings
                     .filter(transaction => !transaction.goal_id && fuzzyMatch(transaction.memo || '', goal.keyword))
-                    .reduce((sum, transaction) => sum + transaction.amount, 0)
+                    .reduce((sum, transaction) => sum + transaction.amount, 0) - goalWithdrawn(transactions, goal.id)
                   const pct = goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
                   const days = getDaysUntil(goal.due_date)
                   return (
@@ -497,6 +509,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                       onDelete={() => handleDeleteGoal(goal.id)}
                       onAchieved={() => triggerConfetti(goal.id)}
                       onAddSaving={() => navigate(`/add?savingGoal=${goal.id}`)}
+                      onWithdraw={() => navigate(`/add?savingGoal=${goal.id}&withdraw=1`)}
                       dm={dm} />
                   )
                 })}
