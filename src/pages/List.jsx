@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { CatIcon } from '../lib/catIcons'
 import { supabase } from '../lib/supabaseOffline'
+import { supabase as rawSupabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { getTheme } from '../lib/theme'
@@ -195,7 +196,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     clearTimeout(item.timer)
     pendingDeleteRef.current = null
     setPendingDelete(null)
-    const { error } = await supabase.rpc('delete_transaction_with_balance', { p_transaction_id: item.tx.id })
+    const { error } = await supabase.rpc('delete_transaction_with_advance', { p_transaction_id: item.tx.id })
     if (error) {
       setTransactions(prev => [...prev, item.tx].sort((a, b) =>
         b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || '')
@@ -218,6 +219,26 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       setNotice({ type: 'error', title: '削除できませんでした', message })
       return
     }
+    // 相手から受け取り済みの立替がある明細は、受け取りも取り消されることを先に確認する
+    if (Number(tx.advance_amount) > 0) {
+      const { data: receipts } = await rawSupabase.from('advance_receipts').select('amount, asset_id').eq('transaction_id', id)
+      if (receipts?.length) {
+        const total = receipts.reduce((sum, receipt) => sum + (Number(receipt.amount) || 0), 0)
+        const places = [...new Set(receipts.map(receipt => assets.find(asset => asset.id === receipt.asset_id)?.name).filter(Boolean))]
+        setDialog({
+          title: '受け取り済みの立替も取り消しますか？',
+          message: `この明細には、相手から受け取り済みの ¥${total.toLocaleString()} があります。削除すると、その受け取りも取り消され、${places.length ? places.join('・') + 'の' : '受け取り先の'}残高が ¥${total.toLocaleString()} 減ります。`,
+          confirmLabel: '削除する', danger: true,
+          onConfirm: () => startDelete(tx),
+        })
+        return
+      }
+    }
+    await startDelete(tx)
+  }
+
+  async function startDelete(tx) {
+    const id = tx.id
     if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
     setTransactions(prev => prev.filter(t => t.id !== id))
     const item = { tx, timer: null }
