@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format, addDays, addMonths, subMonths, differenceInDays, endOfMonth } from 'date-fns'
@@ -8,7 +8,8 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
-import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, calculateSpendingPace, resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { dueTotalForMonth, isScheduleDueInMonth, scheduleIntervalLabel } from '../lib/recurring'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -32,9 +33,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
-  const [showRecurringModal, setShowRecurringModal] = useState(false)
-  const [pendingRecurring, setPendingRecurring] = useState([])
-  const [recurringProcessing, setRecurringProcessing] = useState(false)
+  const recurringApplied = useRef(false)
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [hideAmounts, setHideAmounts] = useState(false)
   const [collapseCredit, setCollapseCredit] = useState(() => localStorage.getItem('homeCollapseCredit') === 'true')
@@ -85,6 +84,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   async function fetchData() {
     setLoading(true)
+    // 対象月に入ったサブスク・定期支出を、1日付の明細として自動記録する（画面を開いたときに1回）
+    if (!recurringApplied.current && isOnline) {
+      recurringApplied.current = true
+      const { error } = await supabase.rpc('apply_due_recurring')
+      if (error) console.warn('定期支出の自動記録に失敗しました', error)
+    }
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
@@ -129,29 +134,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         sessionStorage.setItem(modalShownKey, 'true')
       }
     }
-    const today2 = new Date()
-    const todayDay = today2.getDate()
-    const todayMonthKey = format(today2, 'yyyy-MM')
     const { data: schedules } = await supabase.from('recurring_schedules')
-      .select('*').eq('user_id', session.user.id).eq('is_active', true)
+      .select('*').eq('user_id', session.user.id).eq('is_active', true).order('created_at')
     if (schedules) setRecurringSchedules(schedules)
-    if (schedules && schedules.length > 0) {
-      const due = schedules.filter(s => {
-        if (s.payment_day > todayDay) return false
-        if (s.last_paid_month === todayMonthKey) return false
-        return true
-      })
-      const dismissedKey = `recurringDismissedIds_${todayMonthKey}`
-      const dismissedIds = JSON.parse(localStorage.getItem(dismissedKey) || '[]')
-      const sessionKey = `recurringModalShown_${todayMonthKey}`
-      // 「閉じる」で dismiss したIDを除いた未処理のものだけ表示（セッション内1回のみ）
-      const stillDue = due.filter(s => !dismissedIds.map(String).includes(String(s.id)))
-      if (stillDue.length > 0 && !sessionStorage.getItem(sessionKey)) {
-        setPendingRecurring(stillDue)
-        setShowRecurringModal(true)
-        sessionStorage.setItem(sessionKey, 'true')
-      }
-    }
     setLoading(false)
   }
 
@@ -343,7 +328,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const creditSpent = budgetTransactions
     .filter(t => ['credit', 'deferred'].includes(t.type))
     .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
-  const { remainingMoney: budgetRemaining } = calculateSimpleBudgetPlan({
+  const { remainingMoney: budgetRemaining, dailyLifeMoney } = calculateSimpleBudgetPlan({
     income: plannedIncome,
     savingTarget,
     cashSpent,
@@ -358,6 +343,23 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     .reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0)
   const safeToSpend = calculateSafeToSpend(livingAccountBalance, budgetRemaining)
   const budgetIsConfigured = plannedIncome > 0
+  // 今の期間の「1日あたりの目安」と「月末の着地見込み」。固定費（定期の自動記録）は変動費のペースに含めない
+  const fixedSpent = budgetTransactions
+    .filter(t => t.type === 'expense' && t.is_recurring)
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  const pace = budgetIsConfigured
+    ? calculateSpendingPace({
+      periodStartKey: budgetPeriodStartKey, periodEndKey: budgetPeriodEndKey,
+      todayKey: format(new Date(), 'yyyy-MM-dd'),
+      safeToSpend, dailyLifeMoney, cashSpent, fixedSpent,
+    })
+    : { active: false }
+  const paceYen = value => (hideAmounts ? '¥ ****' : `¥${Math.abs(value).toLocaleString()}`)
+  const paceMessage = {
+    good: { color: dm ? '#4ade80' : '#16a34a', text: pace.projectedRemaining >= 0 ? `このペースなら期間末に ${paceYen(pace.projectedRemaining)} 余る見込み` : '' },
+    caution: { color: dm ? '#fbbf24' : '#b45309', text: `ややハイペース：このままだと期間末の余りは ${paceYen(pace.projectedRemaining)} です` },
+    over: { color: dm ? '#f87171' : '#dc2626', text: `このペースだと期間末に ${paceYen(pace.projectedRemaining)} 足りなくなる見込み` },
+  }[pace.status]
   const manualSpents = Object.fromEntries(
     categories.flatMap(c => {
       const saved = localStorage.getItem(`mspent:${budgetPeriodStartKey}:${c.name}`)
@@ -399,6 +401,44 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const categoryBudgetTotal = categories
     .filter(c => c.type === 'expense')
     .reduce((s, c) => s + (catBudgetMap[c.name] || 0), 0)
+
+  // サブスク・定期支払いの一覧カード（対象月に入った分は自動で明細へ記録済み）
+  function renderRecurringCard(className) {
+    const dueTotal = dueTotalForMonth(recurringSchedules, monthKey)
+    return (
+      <div key={className} className={className} style={{ background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
+        <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
+          <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
+          <div style={{ fontSize: '13px', fontWeight: '600', color: accent }}>サブスク・定期支払い</div>
+          <span style={{ fontSize: '13px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>{format(currentDate, 'M月')}分 -¥{dueTotal.toLocaleString()}</span>
+          <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
+        </div>
+        {!collapseRecurring && recurringSchedules.map(s => {
+          const asset = assets.find(a => a.id === s.asset_id)
+          const isDue = isScheduleDueInMonth(s, monthKey)
+          return (
+            <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>
+                  {s.name}
+                  {!isDue && <span style={{ fontSize: '11px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
+                </div>
+                <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
+                  {scheduleIntervalLabel(s)} · {s.category}
+                  {asset && <span style={{ color: asset.color, marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
+                  {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={11} color={dm ? '#f08080' : '#c04040'} />{s.credit_card}</span>}
+                </div>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
+            </div>
+          )
+        })}
+        <button onClick={() => navigate('/recurring')} style={{ width: '100%', padding: '10px', background: 'none', border: 'none', color: accent, fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
+          サブスク一覧を管理する →
+        </button>
+      </div>
+    )
+  }
 
   function getDaysTo(day) {
     const today = new Date()
@@ -485,76 +525,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 閉じる
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* 定期支払いモーダル */}
-      {showRecurringModal && pendingRecurring.length > 0 && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: '16px' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
-          <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '28px 24px 32px', zIndex: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.4)', marginTop: '40px', marginBottom: '40px' }}>
-            <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-              <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}><HmIcn type="repeat" size={36} color={accent} /></div>
-              <div style={{ fontSize: '17px', fontWeight: '600', color: ink, marginBottom: '6px' }}>定期支払いの日です！</div>
-              <div style={{ fontSize: '12px', color: muted }}>以下の定期支払いがあります</div>
-            </div>
-            <div style={{ marginBottom: '14px', maxHeight: '200px', overflowY: 'auto' }}>
-              {pendingRecurring.map(s => {
-                const asset = assets.find(a => a.id === s.asset_id)
-                return (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${border}` }}>
-                    <div>
-                      <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{s.name}</div>
-                      <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
-                        {s.category}
-                        {asset && <span style={{ marginLeft: '6px', color: asset.color, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
-                        {s.credit_card && <span style={{ marginLeft: '6px', color: '#c8553d', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={11} color="#c8553d" />{s.credit_card}</span>}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: dm ? '#f87171' : '#dc2626' }}>-¥{s.amount.toLocaleString()}</div>
-                  </div>
-                )
-              })}
-            </div>
-            <div style={{ background: accentLight, borderRadius: '10px', padding: '12px', marginBottom: '14px', textAlign: 'center' }}>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>支払い合計</div>
-              <div style={{ fontSize: '22px', fontWeight: '600', color: accent }}>-¥{pendingRecurring.reduce((s, r) => s + r.amount, 0).toLocaleString()}</div>
-            </div>
-            <button disabled={recurringProcessing} onClick={async () => {
-              if (recurringProcessing) return
-              setRecurringProcessing(true)
-              const todayStr = format(new Date(), 'yyyy-MM-dd')
-              const todayMonthKey2 = format(new Date(), 'yyyy-MM')
-              for (const s of pendingRecurring) {
-                const entry = { user_id: session.user.id, type: s.is_credit ? 'credit' : 'expense', amount: s.amount, date: todayStr, category: s.category, memo: s.name, is_recurring: true }
-                if (s.asset_id) entry.asset_id = s.asset_id
-                if (s.credit_card) { entry.credit_card = s.credit_card; entry.is_credit = true; entry.billing_month = format(addMonths(new Date(), 1), 'yyyy-MM'); entry.is_paid = false }
-                await supabase.from('transactions').insert(entry)
-                if (s.asset_id && !s.is_credit) {
-                  const { data: asset } = await supabase.from('assets').select('balance').eq('id', s.asset_id).single()
-                  if (asset) await supabase.from('assets').update({ balance: asset.balance - s.amount }).eq('id', s.asset_id)
-                }
-                await supabase.from('recurring_schedules').update({ last_paid_month: todayMonthKey2 }).eq('id', s.id)
-              }
-              setRecurringProcessing(false)
-              setShowRecurringModal(false)
-              fetchData()
-            }} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: recurringProcessing ? 'not-allowed' : 'pointer', marginBottom: '10px', opacity: recurringProcessing ? 0.7 : 1 }}>
-              {recurringProcessing ? '処理中...' : '支払った！記録する'}
-            </button>
-            <button onClick={() => {
-              const todayMk = format(new Date(), 'yyyy-MM')
-              const dismissedKey = `recurringDismissedIds_${todayMk}`
-              const existing = JSON.parse(localStorage.getItem(dismissedKey) || '[]')
-              const merged = [...new Set([...existing, ...pendingRecurring.map(s => String(s.id))])]
-              localStorage.setItem(dismissedKey, JSON.stringify(merged))
-              sessionStorage.setItem(`recurringModalShown_${todayMk}`, 'true')
-              setShowRecurringModal(false)
-            }}
-              style={{ width: '100%', padding: '12px', background: 'transparent', color: muted, border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', cursor: 'pointer' }}>
-              閉じる（今月は支払わない）
-            </button>
           </div>
         </div>
       )}
@@ -651,6 +621,14 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 予算の残り ¥{budgetRemaining.toLocaleString()} ／ 選んだ口座 ¥{livingAccountBalance.toLocaleString()}<br />
                 <span>少ないほうを表示しています</span>
               </div>}
+              {pace.active && (
+                <div style={{ marginTop: '8px', fontSize: '12px', lineHeight: 1.7 }}>
+                  <div style={{ color: ink }}>
+                    残り{pace.daysLeft}日 · <b>1日あたり {paceYen(pace.dailyAllowance)}</b> まで
+                  </div>
+                  {paceMessage?.text && <div style={{ color: paceMessage.color, fontWeight: '600' }}>{paceMessage.text}</div>}
+                </div>
+              )}
               <div style={{ fontSize: '11px', color: muted, marginTop: '5px' }}>
                 総資産 {hideAmounts ? '¥ ****' : `¥${netAssets.toLocaleString()}`}
               </div>
@@ -936,56 +914,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
               if (wid === 'recurring') {
                 if (recurringSchedules.length === 0) return null
-                return (
-                  <div key="recurring" className="recurring-left" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
-                    <div style={{ flex: 1, background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
-                      <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
-                        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
-                        <div style={{ fontSize: '13px', fontWeight: '600', color: accent }}>定期支払い</div>
-                        <span style={{ fontSize: '13px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>-¥{recurringSchedules.filter(s => {
-                          const vd = currentDate; const cd = new Date(s.created_at)
-                          const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                          const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                          if (vmk === cmk) return true
-                          const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                          const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                          return s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                        }).reduce((s, r) => s + r.amount, 0).toLocaleString()}/月</span>
-                        <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
-                      </div>
-                      {!collapseRecurring && recurringSchedules.map(s => {
-                        const asset = assets.find(a => a.id === s.asset_id)
-                        const vd = currentDate; const cd = new Date(s.created_at)
-                        const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                        const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                        let isDue
-                        if (vmk === cmk) { isDue = true }
-                        else {
-                          const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                          const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                          isDue = s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                        }
-                        return (
-                          <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
-                            <div style={{ flex: 1 }}>
-                              <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>
-                                {s.name}
-                                {!isDue && <span style={{ fontSize: '11px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
-                              </div>
-                              <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
-                                {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} · {s.category}
-                                {asset && <span style={{ color: asset.color, marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
-                                {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={11} color={dm ? '#f08080' : '#c04040'} />{s.credit_card}</span>}
-                              </div>
-                            </div>
-                            <span style={{ fontSize: '13px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                    {reorderBtns}
-                  </div>
-                )
+                return renderRecurringCard('recurring-left')
               }
 
               if (wid === 'next_credit') {
@@ -1187,53 +1116,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </div>
 
             {/* 定期支払い（PCのみ最近の取引の下に表示） */}
-            {recurringSchedules.length > 0 && (
-              <div className="recurring-right" style={{ background: surface, border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)', borderRadius: '12px', overflow: 'hidden' }}>
-                <div onClick={() => setCollapseRecurring(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderBottom: collapseRecurring ? 'none' : `1px solid ${border}`, cursor: 'pointer' }}>
-                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: accent, flexShrink: 0 }} />
-                  <div style={{ fontSize: '13px', fontWeight: '600', color: accent }}>定期支払い</div>
-                  <span style={{ fontSize: '13px', color: accent, marginLeft: 'auto', fontWeight: '600' }}>-¥{recurringSchedules.filter(s => {
-                    const vd = currentDate; const cd = new Date(s.created_at)
-                    const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                    const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                    if (vmk === cmk) return true
-                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                    return s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                  }).reduce((s, r) => s + r.amount, 0).toLocaleString()}/月</span>
-                  <span style={{ fontSize: '10px', color: muted }}>{collapseRecurring ? '▼' : '▲'}</span>
-                </div>
-                {!collapseRecurring && recurringSchedules.map(s => {
-                  const asset = assets.find(a => a.id === s.asset_id)
-                  const vd = currentDate; const cd = new Date(s.created_at)
-                  const cmk = `${cd.getFullYear()}-${String(cd.getMonth()+1).padStart(2,'0')}`
-                  const vmk = `${vd.getFullYear()}-${String(vd.getMonth()+1).padStart(2,'0')}`
-                  let isDue
-                  if (vmk === cmk) { isDue = true }
-                  else {
-                    const bm = s.last_paid_month ? new Date(s.last_paid_month + '-01') : cd
-                    const diff = (vd.getFullYear() - bm.getFullYear()) * 12 + (vd.getMonth() - bm.getMonth())
-                    isDue = s.payment_months <= 1 ? true : (diff > 0 && diff % s.payment_months === 0)
-                  }
-                  return (
-                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: `1px solid ${border}`, opacity: isDue ? 1 : 0.45 }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>
-                          {s.name}
-                          {!isDue && <span style={{ fontSize: '11px', color: muted, marginLeft: '6px', background: dm ? '#252a3a' : '#f0ede8', padding: '1px 5px', borderRadius: '4px' }}>今月対象外</span>}
-                        </div>
-                        <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>
-                          {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} · {s.category}
-                          {asset && <span style={{ color: asset.color, marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
-                          {s.credit_card && <span style={{ color: dm ? '#f08080' : '#c04040', marginLeft: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><HmIcn type="card" size={11} color={dm ? '#f08080' : '#c04040'} />{s.credit_card}</span>}
-                        </div>
-                      </div>
-                      <span style={{ fontSize: '13px', fontWeight: '600', color: isDue ? accent : muted }}>-¥{s.amount.toLocaleString()}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+            {recurringSchedules.length > 0 && renderRecurringCard('recurring-right')}
           </div>
 
         </div>

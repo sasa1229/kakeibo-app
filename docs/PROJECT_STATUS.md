@@ -57,14 +57,27 @@
 - オンライン起動時に残存キューを再試行
 - 仕様を`docs/OFFLINE_SYNC.md`へ保存
 
+### 2026年9月の追加機能
+
+- サブスク・定期支出の一覧化（月あたり・年間の合計）。支払日をなくし、対象月に入ったら1日付で自動記録（DB関数 `apply_due_recurring`、ホーム表示時とサブスク登録時に実行）
+- ホームに「1日あたりの目安」と期間末の着地見込み（固定費を除いた変動費のペースで判定）
+- カード引き落とし日のスマホ通知（Web Push、日数は設定で変更）。手順は `docs/PUSH_NOTIFICATIONS.md`
+- CSVインポート（マネーフォワードME・Zaim・汎用）。カテゴリ対応づけと重複除外つき。残高は変更しない
+- 追加テスト：`test:recurring`・`test:csv`・`test:reminders`、DBテスト `test:db:subscriptions`
+
+**本番反映前の必須作業**：マイグレーション `20260919000100_subscriptions_and_push.sql` の適用、`push-notify` の配備、VAPID鍵・Cronの設定（`docs/PUSH_NOTIFICATIONS.md`）。
+
 ## 自動検査
 
 | 検査 | コマンド | 現在の結果 |
 |---|---|---|
 | 静的チェック | `npm run lint` | 成功 |
-| 予算計算・期間分離 | `npm run test:budget` | 4件成功 |
+| 予算計算・期間分離 | `npm run test:budget` | 14件成功 |
 | オフライン方針 | `npm run test:offline` | 3件成功 |
 | お金のDB処理 | `npm run test:db` | 32件成功 |
+| 定期支出の対象月 | `npm run test:recurring` | 6件成功 |
+| CSV取り込み | `npm run test:csv` | 10件成功 |
+| カード通知判定 | `npm run test:reminders` | 11件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 
 DBテストはローカルSupabaseで実行し、テストデータをロールバックします。

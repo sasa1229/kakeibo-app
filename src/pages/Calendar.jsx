@@ -6,6 +6,7 @@ import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import { isDiscountTx } from '../lib/transactionDisplay'
+import { currentMonthKey, isScheduleDueInMonth } from '../lib/recurring'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
@@ -56,25 +57,22 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     dayMap[t.date].items.push(t)
   })
 
-  const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()
-  recurringSchedules.forEach(s => {
-    if (s.payment_day > daysInMonth) return
-    const dateStr = `${monthKey}-${String(s.payment_day).padStart(2, '0')}`
-    const alreadyPaid = transactions.some(t => t.is_recurring && t.memo === s.name && t.date === dateStr)
-    if (alreadyPaid) return
-    if (s.payment_months > 1) {
-      const createdMonth = new Date(s.created_at)
-      const monthDiff = (currentDate.getFullYear() - createdMonth.getFullYear()) * 12 + (currentDate.getMonth() - createdMonth.getMonth())
-      if (monthDiff % s.payment_months !== 0) return
-    }
-    if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
-    dayMap[dateStr].expense += s.amount
-    dayMap[dateStr].items.push({
-      id: `recurring-${s.id}`, type: 'expense', amount: s.amount,
-      category: s.category, memo: s.name, date: dateStr,
-      is_recurring: true, is_scheduled: true,
+  // 今月以降は、対象のサブスク・定期支出を1日の予定として表示する（記録済みなら明細側に出る）
+  if (monthKey >= currentMonthKey()) {
+    recurringSchedules.forEach(s => {
+      if (!isScheduleDueInMonth(s, monthKey)) return
+      const dateStr = `${monthKey}-01`
+      const alreadyPaid = transactions.some(t => t.is_recurring && t.memo === s.name && t.date === dateStr)
+      if (alreadyPaid) return
+      if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
+      dayMap[dateStr].expense += s.amount
+      dayMap[dateStr].items.push({
+        id: `recurring-${s.id}`, type: 'expense', amount: s.amount,
+        category: s.category, memo: s.name, date: dateStr,
+        is_recurring: true, is_scheduled: true,
+      })
     })
-  })
+  }
 
   const firstDay = startOfMonth(currentDate)
   const lastDay = endOfMonth(currentDate)

@@ -17,6 +17,7 @@ const Assets = lazy(() => import('./pages/Assets'))
 const InviteAccept = lazy(() => import('./pages/InviteAccept'))
 const Budget = lazy(() => import('./pages/BudgetSimple'))
 const RecurringSettings = lazy(() => import('./pages/RecurringSettings'))
+const ImportCsv = lazy(() => import('./pages/ImportCsv'))
 
 const PALETTE = {
   rose:   { a: '#c47880', al: '#fdf0f2' },
@@ -253,6 +254,7 @@ export default function App() {
               <Route path="/assets" element={<Assets {...commonProps} />} />
               <Route path="/budget" element={<Budget {...commonProps} />} />
               <Route path="/recurring" element={<RecurringSettings {...commonProps} />} />
+              <Route path="/import" element={<ImportCsv {...commonProps} />} />
               <Route path="/invite/:token" element={<InviteAccept session={session} />} />
               <Route path="*" element={<Navigate to="/add" />} />
             </Routes>

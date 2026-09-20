@@ -8,6 +8,7 @@ import { getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import { fmtJST } from '../lib/utils'
+import { scheduleIntervalLabel } from '../lib/recurring'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -609,7 +610,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         {!s.is_active && <span style={{ fontSize: '10px', color: muted, background: border, padding: '1px 6px', borderRadius: '4px' }}>停止中</span>}
                       </div>
                       <div style={{ fontSize: '11px', color: muted }}>
-                        {s.payment_months > 1 ? `${s.payment_months}ヶ月ごと${s.payment_day}日` : `毎月${s.payment_day}日`} ¥{s.amount.toLocaleString()} · {s.category}
+                        {scheduleIntervalLabel(s)} ¥{s.amount.toLocaleString()} · {s.category}
                         {asset && <span style={{ color: asset.color, marginLeft: '6px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
                         {s.credit_card && <span style={{ color: accent, marginLeft: '6px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><ListIcn type="card" size={11} color={accent} />{s.credit_card}</span>}
                       </div>

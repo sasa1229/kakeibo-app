@@ -28,4 +28,10 @@ jobs:
 
       - run: npm run test:errors
 
+      - run: npm run test:recurring
+
+      - run: npm run test:csv
+
+      - run: npm run test:reminders
+
       - run: npm run build

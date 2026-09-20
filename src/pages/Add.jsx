@@ -50,7 +50,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [recurringCategory, setRecurringCategory] = useState('')
   const [recurringMonths, setRecurringMonths] = useState('custom')
   const [recurringMonthsCustom, setRecurringMonthsCustom] = useState('1')
-  const [recurringDay, setRecurringDay] = useState(1)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [afterSave, setAfterSave] = useState(() => localStorage.getItem('addAfterSave') || 'home')
@@ -355,8 +354,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setLoading(true)
     const { error } = await supabase.from('recurring_schedules').insert({
       user_id: session.user.id, name: recurringName, amount: parseInt(recurringAmount),
-      category: recurringCategory, payment_day: parseInt(recurringDay),
+      category: recurringCategory, payment_day: 1,
       payment_months: actualRecurringMonths,
+      start_month: format(new Date(), 'yyyy-MM'),
       asset_id: recurringAssetId || null, credit_card: recurringCardName || null,
       is_credit: !!recurringCardName, is_active: true,
     })
@@ -369,6 +369,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setLoading(false)
       return
     }
+    // 今月分をすぐ明細へ記録する（失敗しても次にホームを開いたときに記録される）
+    if (isOnline) await supabase.rpc('apply_due_recurring')
     setDone(true)
     setTimeout(() => { setDone(false); navigate('/') }, 900)
     setLoading(false)
@@ -932,17 +934,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 placeholder="例：Netflix、家賃..." style={inputStyle} />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', ...sectionGap }}>
-              <div>
-                <label style={labelStyle}>金額</label>
-                <input type="number" value={recurringAmount} onChange={e => setRecurringAmount(e.target.value)}
-                  placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
-              </div>
-              <div>
-                <label style={labelStyle}>毎月何日</label>
-                <input type="number" value={recurringDay} onChange={e => setRecurringDay(parseInt(e.target.value))}
-                  min={1} max={28} style={inputStyle} />
-              </div>
+            <div style={sectionGap}>
+              <label style={labelStyle}>金額（1回の支払い）</label>
+              <input type="number" value={recurringAmount} onChange={e => setRecurringAmount(e.target.value)}
+                placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
             </div>
 
             <div style={sectionGap}>
@@ -1010,7 +1005,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             </div>
 
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', color: muted, display: 'flex', alignItems: 'center', gap: '5px' }}><AddIcn type="calendar" size={13} color={muted} /> 毎月{recurringDay}日 · {actualRecurringMonths === 1 ? '毎月' : `${actualRecurringMonths}ヶ月ごと`}</span>
+              <span style={{ fontSize: '12px', color: muted, display: 'flex', alignItems: 'center', gap: '5px' }}><AddIcn type="calendar" size={13} color={muted} /> {actualRecurringMonths === 1 ? '毎月' : `${actualRecurringMonths}ヶ月ごと`} · 月初に自動記録</span>
               <span style={{ fontSize: '14px', fontWeight: '700', color: dm ? '#d4a800' : '#b8860b' }}>今月から自動登録</span>
             </div>
 

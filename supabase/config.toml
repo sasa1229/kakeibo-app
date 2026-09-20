@@ -412,3 +412,7 @@ enabled = true
 # declarative_schema_path = "./database"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
+
+# push-notify は Cron（x-cron-secret）と利用者（JWT）の両方から呼ぶため、認証は関数内で行う
+[functions.push-notify]
+verify_jwt = false

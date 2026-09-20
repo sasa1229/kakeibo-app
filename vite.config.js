@@ -41,6 +41,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Web Push の受信・通知タップ処理（public/push-sw.js）
+        importScripts: ['push-sw.js'],
         skipWaiting: true,
         clientsClaim: true,
       },

@@ -14,7 +14,12 @@
     "test:budget": "node --test tests/budgetPeriods.test.js",
     "test:errors": "node --test tests/userError.test.js",
     "test:assets": "node --test tests/assetCalculations.test.js",
+    "test:recurring": "node --test tests/recurring.test.js",
+    "test:csv": "node --test tests/csvImport.test.js",
+    "test:reminders": "node --test tests/cardReminders.test.js",
     "test:db": "npx supabase test db --local supabase/tests/atomic_money_operations.test.sql",
+    "test:db:subscriptions": "npx supabase test db --local supabase/tests/subscriptions_and_push.test.sql",
+    "vapid": "node scripts/generate-vapid-keys.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

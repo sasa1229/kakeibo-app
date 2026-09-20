@@ -8,7 +8,10 @@ React、Vite、Supabaseで作られたPWA対応の家計簿アプリです。収
 - 明細の一覧、編集、削除、CSV出力
 - 資産残高と推移の管理
 - 月間予算、カレンダー、分析、貯金目標
-- 定期支払いとクレジットカード支払い
+- サブスク・定期支出の一覧と月初の自動記録（支払日の入力は不要）
+- クレジットカード支払いと、引き落とし日前のスマホ通知（[設定手順](docs/PUSH_NOTIFICATIONS.md)）
+- ホームの「1日あたりの目安」と期間末の着地見込み
+- 他アプリ（マネーフォワードME・Zaim）からのCSVインポート
 - レシート画像からの自動入力
 - フレンド、招待、進捗共有
 - ダークモード、テーマカラー、PWAインストール
@@ -79,7 +82,11 @@ npm run build
 npm run lint
 npm run test:budget
 npm run test:offline
+npm run test:recurring
+npm run test:csv
+npm run test:reminders
 npm run test:db
+npm run test:db:subscriptions
 npm run build
 ```
 
@@ -100,6 +107,8 @@ npx supabase db push
 npx supabase secrets set ANTHROPIC_API_KEY=<API_KEY>
 npx supabase functions deploy scan-receipt
 ```
+
+スマホ通知用のFunction（`push-notify`）の配備とVAPID鍵の設定は[スマホ通知の設定手順](docs/PUSH_NOTIFICATIONS.md)を参照してください。
 
 APIキーをフロントエンドの環境変数へ保存しないでください。
 

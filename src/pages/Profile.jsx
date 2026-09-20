@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { getTheme } from '../lib/theme'
+import PushSettings from '../components/PushSettings'
 import app from '../../package.json'
 
 const MONO = { fontFamily: 'monospace' }
@@ -511,6 +512,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
             </div>
 
+            <PushSettings
+              userId={user.id}
+              colors={{ accent, accentLight, border, ink, muted, inputBg }}
+              sectionStyle={sectionStyle}
+              sectionHeaderStyle={sectionHeaderStyle}
+            />
+
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="palette" />アクセントカラー</div>
               <div style={{ padding: '18px 16px' }}>
@@ -594,6 +602,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
                 </div>
                 <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
+                <div>
+                  <div style={{ fontSize: '14px', color: ink }}>CSVインポート</div>
+                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
+                </div>
+                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>取り込む</button>
               </div>
             </div>
 
