@@ -64,7 +64,8 @@
 - カード引き落とし日のスマホ通知（Web Push、日数は設定で変更）。手順は `docs/PUSH_NOTIFICATIONS.md`
 - CSVインポート（マネーフォワードME・Zaim・汎用）。カテゴリ対応づけと重複除外つき。残高は変更しない
 - 自動分類ルール（`/rules`）。メモに言葉を含む明細のカテゴリを自動選択。上のルールが優先。追加画面・レシート読み取り・CSVインポート・過去明細への一括適用・おすすめルール提案に対応。テーブル `categorization_rules`（マイグレーション `20260920000100`）
-- 追加テスト：`test:recurring`・`test:csv`・`test:reminders`、DBテスト `test:db:subscriptions`
+- 立替・割り勘（`/advances`）。取引の `advance_amount`（相手の分）と受け取り記録 `advance_receipts`。残高・カード請求は全額のまま、支出の集計だけ自分の分（`spendAmount`）にする。受け取りは一部だけでも、取り消しでも残高が正しく動く。マイグレーション `20260921000100`
+- 追加テスト：`test:recurring`・`test:csv`・`test:reminders`、DBテスト `test:db:subscriptions`・`test:db:advances`
 
 **本番反映前の必須作業**：マイグレーション `20260919000100_subscriptions_and_push.sql` の適用、`push-notify` の配備、VAPID鍵・Cronの設定（`docs/PUSH_NOTIFICATIONS.md`）。
 
@@ -79,6 +80,7 @@
 | 定期支出の対象月 | `npm run test:recurring` | 6件成功 |
 | CSV取り込み | `npm run test:csv` | 10件成功 |
 | 自動分類ルール | `npm run test:rules` | 9件成功 |
+| 立替の計算 | `npm run test:advances` | 8件成功 |
 | カード通知判定 | `npm run test:reminders` | 11件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 

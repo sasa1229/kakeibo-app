@@ -10,6 +10,8 @@ import AssetIcon from '../components/AssetIcon'
 import { fmtJST } from '../lib/utils'
 import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, calculateSpendingPace, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import { dueTotalForMonth, isScheduleDueInMonth, scheduleIntervalLabel } from '../lib/recurring'
+import { pendingAdvances, spendAmount } from '../lib/advances'
+import { supabase as rawSupabase } from '../lib/supabase'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -25,6 +27,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [transactions, setTransactions] = useState([])
   const [allTransactions, setAllTransactions] = useState([])
+  const [advanceReceipts, setAdvanceReceipts] = useState([])
   const [assets, setAssets] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
@@ -137,6 +140,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const { data: schedules } = await supabase.from('recurring_schedules')
       .select('*').eq('user_id', session.user.id).eq('is_active', true).order('created_at')
     if (schedules) setRecurringSchedules(schedules)
+    // 立替中（まだもらっていない）の判定に使う受け取り記録
+    if ((txData || []).some(t => t.advance_amount > 0)) {
+      const { data: receiptData } = await rawSupabase.from('advance_receipts').select('transaction_id, amount')
+      setAdvanceReceipts(receiptData || [])
+    } else {
+      setAdvanceReceipts([])
+    }
     setLoading(false)
   }
 
@@ -292,7 +302,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   // 表示用の収支（今月取引ベース）
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   // 支出：使った月ベース（paymentは除外 → 二重計上防止）
-  const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+  const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
   // 総資産：全口座残高合計（資産画面と統一）
@@ -324,10 +334,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const cardPaymentDue = budgets[cardPaymentKey] || 0
   const cashSpent = budgetTransactions
     .filter(t => t.type === 'expense')
-    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+    .reduce((sum, t) => sum + spendAmount(t), 0)
   const creditSpent = budgetTransactions
     .filter(t => ['credit', 'deferred'].includes(t.type))
-    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+    .reduce((sum, t) => sum + spendAmount(t), 0)
   const { remainingMoney: budgetRemaining, dailyLifeMoney } = calculateSimpleBudgetPlan({
     income: plannedIncome,
     savingTarget,
@@ -454,6 +464,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const daysToPayday = getDaysTo(profile.payday || 25)
   const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
   const showCredit = profile.show_credit_info !== false
+  const pendingAdvance = pendingAdvances(allTransactions, advanceReceipts)
 
   const balance = livingAccountBalance
 
@@ -712,6 +723,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             }}>{opt.label}</button>
           ))}
         </div>
+
+        {pendingAdvance.total > 0 && (
+          <button onClick={() => navigate('/advances')} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '11px 14px', marginBottom: '12px', background: accentLight, border: `1px solid ${accent}44`, borderRadius: '12px', cursor: 'pointer', color: ink, textAlign: 'left' }}>
+            <span style={{ fontSize: '13px', fontWeight: '600' }}>立替中（まだもらっていない）</span>
+            <span style={{ fontSize: '15px', fontWeight: '700', color: accent }}>
+              {hideAmounts ? '¥ ****' : `¥${pendingAdvance.total.toLocaleString()}`}
+              <span style={{ fontSize: '11px', color: muted, fontWeight: '400' }}> {pendingAdvance.items.length}件 →</span>
+            </span>
+          </button>
+        )}
 
         {homeView === 'budget' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

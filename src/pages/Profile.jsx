@@ -605,6 +605,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
                 <div>
+                  <div style={{ fontSize: '14px', color: ink }}>立替（まだもらっていないお金）</div>
+                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>相手の分の管理と、受け取りの記録</div>
+                </div>
+                <button onClick={() => navigate('/advances')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>開く</button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
+                <div>
                   <div style={{ fontSize: '14px', color: ink }}>自動分類ルール</div>
                   <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>メモの言葉から、カテゴリを自動で決める</div>
                 </div>

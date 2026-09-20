@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { spendAmount } from '../lib/advances'
 import { addDays, addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon } from '../lib/catIcons'
@@ -123,10 +124,10 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
 
   const cashSpent = periodTransactions
     .filter(item => item.type === 'expense')
-    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    .reduce((sum, item) => sum + spendAmount(item), 0)
   const creditSpent = periodTransactions
     .filter(item => ['credit', 'deferred'].includes(item.type))
-    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    .reduce((sum, item) => sum + spendAmount(item), 0)
   const { totalSpent, usableMoney, dailyLifeMoney, remainingMoney, cashRate } = calculateSimpleBudgetPlan({
     income,
     savingTarget,

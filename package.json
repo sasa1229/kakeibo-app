@@ -18,8 +18,10 @@
     "test:csv": "node --test tests/csvImport.test.js",
     "test:reminders": "node --test tests/cardReminders.test.js",
     "test:rules": "node --test tests/categorizationRules.test.js",
+    "test:advances": "node --test tests/advances.test.js",
     "test:db": "npx supabase test db --local supabase/tests/atomic_money_operations.test.sql",
     "test:db:subscriptions": "npx supabase test db --local supabase/tests/subscriptions_and_push.test.sql",
+    "test:db:advances": "npx supabase test db --local supabase/tests/advances.test.sql",
     "vapid": "node scripts/generate-vapid-keys.mjs",
     "preview": "vite preview"
   },

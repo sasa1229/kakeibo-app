@@ -7,6 +7,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { currentMonthKey, isScheduleDueInMonth } from '../lib/recurring'
+import { spendAmount } from '../lib/advances'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
@@ -53,7 +54,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   transactions.forEach(t => {
     if (!dayMap[t.date]) dayMap[t.date] = { income: 0, expense: 0, items: [] }
     if (t.type === 'income') dayMap[t.date].income += t.amount
-    else if (['expense', 'credit', 'deferred'].includes(t.type)) dayMap[t.date].expense += t.amount
+    else if (['expense', 'credit', 'deferred'].includes(t.type)) dayMap[t.date].expense += spendAmount(t)
     dayMap[t.date].items.push(t)
   })
 
@@ -81,7 +82,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const blanks = Array(startPad).fill(null)
 
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-  const totalExpense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+  const totalExpense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
   const totalSaving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
   const selectedKey = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null

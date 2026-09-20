@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { spendAmount } from '../lib/advances'
 import { supabase } from '../lib/supabase'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -200,9 +201,9 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
     ])
     function calcStats(txMonth, txAll) {
       const income = (txMonth || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
       const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + spendAmount(t), 0)
       const paidCredit = (txAll || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
       return { income, expense, saving, balance: income - cashExp - paidCredit - saving }
     }
@@ -272,10 +273,10 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
         supabase.from('challenges').select('*').eq('user_id', friend.friendId),
       ])
       const income = (txMonth || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const expense = (txMonth || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
       const saving = (txMonth || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
       // 手元残高：現金支出 + 済みクレカのみ（未払いクレカは除外）
-      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const cashExp = (txMonth || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + spendAmount(t), 0)
       const paidCredit = (txAll || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
       const balance = income - cashExp - paidCredit - saving
       setFriendDetail({ type: 'close', income, expense, saving, balance, txAll: txAll || [], goals: goals || [], challenges: challenges || [], hideAmounts: friendHides })
@@ -285,9 +286,9 @@ export default function Friends({ session, darkMode, accentColor = 'rose' }) {
       const { data: allTxFriend } = await supabase.from('transactions').select('*').eq('user_id', friend.friendId)
       const income = (monthTx || []).filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
       const saving = (monthTx || []).filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-      const cashExp2 = (monthTx || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + t.amount, 0)
+      const cashExp2 = (monthTx || []).filter(t => t.type === 'expense' && !t.is_credit).reduce((s, t) => s + spendAmount(t), 0)
       const paidCredit2 = (allTxFriend || []).filter(t => (t.is_credit || t.type === 'deferred' || t.type === 'credit') && t.is_paid && t.billing_month?.trim().startsWith(monthKey)).reduce((s, t) => s + t.amount, 0)
-      const expense = (monthTx || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+      const expense = (monthTx || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
       setFriendDetail({ type: 'friends', balance: income - cashExp2 - paidCredit2 - saving, recentTx: txData || [], hideAmounts: friendHides })
     }
 

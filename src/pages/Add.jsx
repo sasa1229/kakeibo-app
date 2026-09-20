@@ -14,6 +14,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule } from '../lib/categorizationRules'
+import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -83,6 +84,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [appliedRule, setAppliedRule] = useState(null)
   // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
   const categoryLockedRef = useRef(false)
+  // 立替：まとめて払って、相手の分をあとでもらう（またはその場でもらう）
+  const [advance, setAdvance] = useState(() => ({
+    on: false, mode: 'equal', people: 2, amount: '',
+    person: localStorage.getItem('advanceLastPerson') || '',
+    receivedNow: false, receiveAssetId: localStorage.getItem('advanceLastReceiveAssetId') || '',
+  }))
 
   const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
   const isOnline = useOnlineStatus()
@@ -307,6 +314,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         return notify('出す口座と貯金先口座は別にしてください')
       }
     }
+    // 立替（相手の分）の確定と入力チェック
+    let adv = null
+    if (advanceApplicable && advance.on) {
+      const resolved = resolveAdvance({ mode: advance.mode, total: parseInt(amount), people: advance.people, amount: advance.amount })
+      if (resolved.error) return notify(resolved.error)
+      if (advance.receivedNow && !advance.receiveAssetId) return notify('受け取った口座・財布を選んでください')
+      adv = { others: resolved.others, person: advance.person.trim() }
+    }
     setLoading(true)
     let payload = { user_id: session.user.id, amount: parseInt(amount), date, category, memo }
     if (tab === 'normal') {
@@ -339,6 +354,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       }
     }
     let saveError
+    let savedId = null
     if (tab === 'normal' && type === 'saving') {
       const { error } = await supabase.rpc('create_goal_saving', {
         p_goal_id: savingGoalId,
@@ -351,11 +367,27 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       })
       saveError = error
     } else if (tab === 'normal' && selectedAssetId && (payload.type === 'income' || payload.type === 'expense')) {
-      const { error } = await supabase.rpc('create_transaction_with_balance', {
-        p_type: payload.type, p_amount: parseInt(amount), p_date: date,
-        p_category: category, p_memo: memo, p_asset_id: selectedAssetId,
-      })
+      if (adv && payload.type === 'expense') {
+        const { data, error } = await rawSupabase.rpc('create_transaction_with_advance', {
+          p_type: 'expense', p_amount: parseInt(amount), p_date: date,
+          p_category: category, p_memo: memo, p_asset_id: selectedAssetId,
+          p_advance_amount: adv.others, p_advance_person: adv.person || null,
+        })
+        saveError = error
+        savedId = data
+      } else {
+        const { error } = await supabase.rpc('create_transaction_with_balance', {
+          p_type: payload.type, p_amount: parseInt(amount), p_date: date,
+          p_category: category, p_memo: memo, p_asset_id: selectedAssetId,
+        })
+        saveError = error
+      }
+    } else if (adv) {
+      const { data, error } = await rawSupabase.from('transactions')
+        .insert({ ...payload, advance_amount: adv.others, advance_person: adv.person || null })
+        .select('id').single()
       saveError = error
+      savedId = data?.id
     } else {
       const { error } = await supabase.from('transactions').insert(payload)
       saveError = error
@@ -368,6 +400,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       })
       setLoading(false)
       return
+    }
+    // その場でもらった場合は、受け取りも続けて記録する（失敗しても明細は保存済み）
+    let receiveError = null
+    if (adv) {
+      if (advance.person.trim()) {
+        const persons = [advance.person.trim(), ...readAdvancePersons().filter(name => name !== advance.person.trim())].slice(0, 6)
+        localStorage.setItem('advancePersons', JSON.stringify(persons))
+        localStorage.setItem('advanceLastPerson', advance.person.trim())
+      }
+      if (advance.receivedNow && savedId) {
+        const { error } = await rawSupabase.rpc('receive_advance', {
+          p_transaction_id: savedId, p_asset_id: advance.receiveAssetId, p_amount: adv.others, p_date: date,
+        })
+        receiveError = error
+        if (!error) localStorage.setItem('advanceLastReceiveAssetId', advance.receiveAssetId)
+      }
     }
     localStorage.setItem('addAfterSave', afterSave)
     if (tab === 'normal') {
@@ -383,11 +431,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         else localStorage.removeItem('addLastAssetId')
       }
     }
+    if (receiveError) {
+      setNotice({
+        type: 'error', title: '受け取りを記録できませんでした',
+        message: '明細は保存できました。「立替」の画面から「もらった」を押して、受け取りを記録してください。',
+      })
+      setAmount(''); setMemo('')
+      setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
+      setLoading(false)
+      return
+    }
     setDone(true)
     setTimeout(() => {
       setDone(false)
       setAmount('')
       setMemo('')
+      setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
       categoryLockedRef.current = false
       setAppliedRule(null)
       if (afterSave === 'continue') {
@@ -460,6 +519,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setLoading(false)
   }
 
+  function readAdvancePersons() {
+    try { return JSON.parse(localStorage.getItem('advancePersons') || '[]') } catch { return [] }
+  }
+  function updateAdvance(patch) { setAdvance(current => ({ ...current, ...patch })) }
+
   // 共通スタイル
   const inputStyle = {
     width: '100%', padding: '13px 14px', border: `1px solid ${border}`,
@@ -468,6 +532,80 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
   const labelStyle = { fontSize: '13px', color: muted, marginBottom: '7px', display: 'block', fontWeight: '500' }
   const sectionGap = { marginBottom: '12px' }
+
+  // 立替：支出（収支タブ）・クレカ/後払い（ポイント利用を除く）にだけ出す
+  const advanceApplicable = (tab === 'normal' && type === 'expense') || (tab === 'deferred' && !isPointDiscount)
+  const advanceTotal = parseInt(amount) || 0
+  const advancePreview = advance.on && advanceTotal > 0
+    ? resolveAdvance({ mode: advance.mode, total: advanceTotal, people: advance.people, amount: advance.amount })
+    : null
+  const advanceYen = value => `¥${Math.round(value).toLocaleString()}`
+  const advancePill = active => ({
+    flex: 1, padding: '9px', borderRadius: '10px', fontSize: '13px', cursor: 'pointer',
+    border: `1px solid ${active ? accent : border}`, background: active ? accent : surface,
+    color: active ? '#fff' : ink, fontWeight: active ? '700' : '400',
+  })
+  const advanceSection = advanceApplicable ? (
+    <div style={{ ...sectionGap, background: surface, border: `1px solid ${advance.on ? accent : border}`, borderRadius: '12px', padding: '12px 14px' }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+        <input type="checkbox" checked={advance.on} onChange={e => updateAdvance({ on: e.target.checked })} />
+        <div>
+          <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>相手の分も払った（立替・割り勘）</div>
+          <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>支出には自分の分だけを記録し、相手の分は「立替中」で管理します</div>
+        </div>
+      </label>
+      {advance.on && (
+        <div style={{ marginTop: '12px' }}>
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+            <button type="button" onClick={() => updateAdvance({ mode: 'equal' })} style={advancePill(advance.mode === 'equal')}>人数で割る</button>
+            <button type="button" onClick={() => updateAdvance({ mode: 'amount' })} style={advancePill(advance.mode === 'amount')}>金額を入力</button>
+          </div>
+          {advance.mode === 'equal' ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '10px' }}>
+              <button type="button" onClick={() => updateAdvance({ people: Math.max(MIN_PEOPLE, advance.people - 1) })} style={{ width: '38px', height: '38px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>−</button>
+              <div style={{ fontSize: '16px', fontWeight: '700', color: ink, minWidth: '120px', textAlign: 'center' }}>{advance.people}人で割る<span style={{ fontSize: '11px', color: muted, fontWeight: '400' }}>（自分を含む）</span></div>
+              <button type="button" onClick={() => updateAdvance({ people: Math.min(MAX_PEOPLE, advance.people + 1) })} style={{ width: '38px', height: '38px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>＋</button>
+            </div>
+          ) : (
+            <input type="number" inputMode="numeric" value={advance.amount} onChange={e => updateAdvance({ amount: e.target.value })}
+              placeholder="相手の分の金額（円）" style={{ ...inputStyle, marginBottom: '10px' }} />
+          )}
+          {advancePreview && (
+            <div style={{ background: accentLight, borderRadius: '10px', padding: '10px 12px', marginBottom: '10px', fontSize: '13px', color: ink, textAlign: 'center' }}>
+              {advancePreview.error
+                ? <span style={{ color: '#c8553d' }}>{advancePreview.error}</span>
+                : <>自分の分 <b>{advanceYen(advancePreview.own)}</b> ／ 相手の分 <b>{advanceYen(advancePreview.others)}</b></>}
+            </div>
+          )}
+          <input type="text" value={advance.person} onChange={e => updateAdvance({ person: e.target.value })} maxLength={30}
+            placeholder="相手の名前（例：彼氏、ゆか）" style={{ ...inputStyle, marginBottom: '8px' }} />
+          {readAdvancePersons().length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+              {readAdvancePersons().map(name => (
+                <button type="button" key={name} onClick={() => updateAdvance({ person: name })}
+                  style={{ padding: '4px 11px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${advance.person === name ? accent : border}`, background: advance.person === name ? accentLight : surface, color: ink }}>{name}</button>
+              ))}
+            </div>
+          )}
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: ink }}>
+            <input type="checkbox" checked={advance.receivedNow} onChange={e => updateAdvance({ receivedNow: e.target.checked })} />
+            もうもらった（現金・PayPayなど）
+          </label>
+          {advance.receivedNow && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+              {assets.map(asset => (
+                <button type="button" key={asset.id} onClick={() => updateAdvance({ receiveAssetId: asset.id })}
+                  style={{ padding: '6px 12px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${advance.receiveAssetId === asset.id ? accent : border}`, background: advance.receiveAssetId === asset.id ? accent : surface, color: advance.receiveAssetId === asset.id ? '#fff' : ink }}>
+                  {asset.name}
+                </button>
+              ))}
+              <div style={{ width: '100%', fontSize: '11px', color: muted }}>選んだ口座・財布の残高が、相手の分だけ増えます</div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  ) : null
 
   // カテゴリボタン
   const CatButtons = ({ catType }) => (
@@ -754,6 +892,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               )}
             </div>
 
+            {advanceSection}
+
             {/* 遷移先選択 */}
             <details style={{ marginBottom: '12px', background: surface, border: `1px solid ${border}`, borderRadius: '10px', padding: '9px 11px' }}>
               <summary style={{ fontSize: '12px', color: muted, cursor: 'pointer' }}>
@@ -955,6 +1095,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 </div>
               )}
             </div>
+
+            {advanceSection}
 
             {/* 引き落とし先 */}
             <div style={{ marginBottom: '24px' }}>

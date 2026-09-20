@@ -1,3 +1,5 @@
+import { spendAmount } from './advances.js'
+
 const PREFIX = '__period:'
 const DEFERRED_PREFIX = '__include_deferred:'
 export const DEFERRED_BUDGET_KEY = '__include_deferred_all'
@@ -36,9 +38,9 @@ export function calculateCashBudgetSpending(transactions, categories, manualSpen
     const isIncludedDeferred = ['credit', 'deferred'].includes(transaction.type)
       && includeDeferred
     if (!isCashExpense && !isIncludedDeferred) continue
-    actualTotal += Number(transaction.amount) || 0
+    actualTotal += spendAmount(transaction)
     if (transaction.category) {
-      categorySpending[transaction.category] = (categorySpending[transaction.category] || 0) + (Number(transaction.amount) || 0)
+      categorySpending[transaction.category] = (categorySpending[transaction.category] || 0) + spendAmount(transaction)
     }
   }
   const manualAdjustment = (categories || []).reduce((sum, category) => {

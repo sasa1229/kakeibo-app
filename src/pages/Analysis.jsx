@@ -6,6 +6,7 @@ import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveCo
 import { CatIcon } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
 import { calculateCashBudgetSpending, resolveBudgetPeriod } from '../lib/budgetPeriods'
+import { spendAmount } from '../lib/advances'
 
 export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -76,7 +77,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
 
   const catMap = {}
   transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { if (!t.category) return; catMap[t.category] = (catMap[t.category] || 0) + t.amount })
+    .forEach(t => { if (!t.category) return; catMap[t.category] = (catMap[t.category] || 0) + spendAmount(t) })
   const catData = Object.entries(catMap).sort((a, b) => b[1] - a[1])
     .map(([name, value]) => ({ name, value, color: getCatColor(name) }))
   const totalExpense = catData.reduce((s, c) => s + c.value, 0)
@@ -97,7 +98,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
     return {
       month: format(d, 'M月', { locale: ja }),
       収入: monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0),
-      支出: monthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0),
+      支出: monthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0),
       貯金: monthTx.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0),
     }
   })
@@ -107,10 +108,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const lastMonthSaving = lastMonthTx.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
   const currentIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const currentSaving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
-  const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+  const lastMonthExpense = lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
   const lastMonthCatMap = {}
   lastMonthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type))
-    .forEach(t => { if (!t.category) return; lastMonthCatMap[t.category] = (lastMonthCatMap[t.category] || 0) + t.amount })
+    .forEach(t => { if (!t.category) return; lastMonthCatMap[t.category] = (lastMonthCatMap[t.category] || 0) + spendAmount(t) })
 
   const expenseDiff = totalExpense - lastMonthExpense
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -124,7 +125,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
     return {
       month: `${i + 1}月`,
       収入: monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0),
-      支出: monthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0),
+      支出: monthTx.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0),
       貯金: monthTx.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0),
     }
   })

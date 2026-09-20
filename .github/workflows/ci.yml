@@ -36,4 +36,6 @@ jobs:
 
       - run: npm run test:rules
 
+      - run: npm run test:advances
+
       - run: npm run build

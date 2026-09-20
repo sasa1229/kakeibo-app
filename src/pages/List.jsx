@@ -9,6 +9,7 @@ import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import { fmtJST } from '../lib/utils'
 import { scheduleIntervalLabel } from '../lib/recurring'
+import { spendAmount } from '../lib/advances'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -408,7 +409,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a))
 
   const income = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-  const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + t.amount, 0)
+  const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
   const saving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
 
   const inputStyle = {
@@ -747,7 +748,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '12px', fontWeight: '600', color: ink, marginBottom: '6px', paddingLeft: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span>{format(new Date(date + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
               {(() => {
-                const dayExp = grouped[date].filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s,t) => s + t.amount, 0)
+                const dayExp = grouped[date].filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
                 const dayInc = grouped[date].filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0)
                 return (
                   <>
@@ -811,6 +812,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                       {t.is_credit && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>クレカ · {t.billing_month?.replace('-', '年')}月請求</span>}
                       {t.type === 'deferred' && <span style={{ color: accent, background: accentLight, padding: '1px 5px', borderRadius: '4px' }}>{t.credit_card} · {t.billing_month?.replace('-', '年')}月請求</span>}
                       {t.is_recurring && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>定期</span>}
+                      {t.advance_amount > 0 && <span style={{ color: accent, background: accentLight, padding: '1px 6px', borderRadius: '4px' }}>立替 ¥{t.advance_amount.toLocaleString()}{t.advance_person ? `（${t.advance_person}）` : ''}</span>}
                       {isPaymentTx && <span style={{ color: dm ? '#4ade80' : '#16a34a', background: dm ? 'rgba(74,222,128,0.1)' : '#f0fdf4', padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><ListIcn type="card" size={10} color={dm ? '#4ade80' : '#16a34a'} /> 引き落とし</span>}
                       {hasReceipt && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center' }}><ListIcn type="camera" size={10} color={muted} /></span>}
                       {(t.is_credit || t.type === 'deferred') && (
