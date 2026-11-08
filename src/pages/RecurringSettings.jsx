@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
+import { orderServices } from '../lib/paymentServices'
 import {
   currentMonthKey, isScheduleDueInMonth, monthlyAmount, previousMonthKey,
   scheduleInterval, scheduleIntervalLabel, summarizeSubscriptions,
@@ -56,14 +57,14 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   async function fetchAll() {
     const [{ data: scheduleData }, { data: categoryData }, { data: assetData }, { data: serviceData }] = await Promise.all([
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).order('created_at'),
-      supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order'),
-      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order').order('created_at'),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
     ])
     setSchedules(scheduleData || [])
     setCategories(categoryData || [])
     setAssets(assetData || [])
-    setServices(serviceData || [])
+    setServices(orderServices(serviceData))
     if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
   }
 

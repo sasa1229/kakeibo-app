@@ -45,7 +45,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
     try {
       const [{ data: ruleData, error: ruleError }, { data: categoryData, error: categoryError }, txData] = await Promise.all([
         supabase.from('categorization_rules').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
-        supabase.from('categories').select('name, type, color').eq('user_id', userId).in('type', ['expense', 'income']).order('sort_order'),
+        supabase.from('categories').select('name, type, color').eq('user_id', userId).in('type', ['expense', 'income']).order('sort_order').order('created_at'),
         fetchAllTransactions(userId),
       ])
       if (ruleError) throw ruleError

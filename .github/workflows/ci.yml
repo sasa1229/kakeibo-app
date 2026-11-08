@@ -40,4 +40,8 @@ jobs:
 
       - run: npm run test:goals
 
+      - run: npm run test:sort-order
+
+      - run: npm run test:due-dates
+
       - run: npm run build

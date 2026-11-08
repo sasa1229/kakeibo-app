@@ -150,10 +150,10 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       setLoading(true)
       const [{ data: tx }, { data: cats }, { data: storedBudgets }, { data: profile }, { data: storedAssets }] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', session.user.id),
-        supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
+        supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
         supabase.from('budgets').select('*').eq('user_id', session.user.id),
         supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
-        supabase.from('assets').select('id,name,type,balance,include_in_balance').eq('user_id', session.user.id).order('sort_order'),
+        supabase.from('assets').select('id,name,type,balance,include_in_balance').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       ])
       setTransactions(tx || [])
       setCategories(cats || [])

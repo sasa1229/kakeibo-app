@@ -77,7 +77,7 @@ iOS 16.4 以上で、**Safari の共有ボタンから「ホーム画面に追�
 ## 3. 通知の判定ルール
 
 - 対象は `is_paid = false` の `credit` / `deferred` 明細で、`billing_month` が「通知日 + N 日」の月のもの。ポイント充当（`card_credit`）は差し引く。
-- 引き落とし日は、カードごとの `credit_cards.billing_day`。未登録のカード・後払いは「設定 → クレカ支払日」を使う。
+- 引き落とし日と口座は、カテゴリ管理のカード（`payment_services`）の設定を使う。未設定の項目は以前の `credit_cards` で補う。日が未設定のカードは通知しない。どのカードにも当たらない明細だけ `profiles.credit_payday` を使う。口座が未設定なら、明細の引き落とし先（1つに決まるときだけ）を使う。
 - 31 日など、その月にない日付は月末に丸める。
 - 引き落とし額が 0 円以下（ポイント利用で相殺など）の場合は通知しない。
 - 判定ロジックは `supabase/functions/_shared/cardReminders.js`、テストは `tests/cardReminders.test.js`。

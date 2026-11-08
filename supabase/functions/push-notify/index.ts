@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
-import { buildCardReminders, jstDateKey } from '../_shared/cardReminders.js'
+import { buildCardReminders, jstDateKey, mergeCardSettings } from '../_shared/cardReminders.js'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -93,11 +93,12 @@ async function remindUser(
   const subscriptions = await loadSubscriptions(admin, userId)
   if (subscriptions.length === 0) return 0
 
-  const [{ data: cards }, { data: assets }, { data: profile }, { data: unpaid }] = await Promise.all([
+  const [{ data: services }, { data: legacyCards }, { data: assets }, { data: profile }, { data: unpaid }] = await Promise.all([
+    admin.from('payment_services').select('name, billing_day, billing_asset_id').eq('user_id', userId),
     admin.from('credit_cards').select('name, billing_day, billing_asset_id').eq('user_id', userId),
     admin.from('assets').select('id, name, balance').eq('user_id', userId),
     admin.from('profiles').select('credit_payday').eq('id', userId).maybeSingle(),
-    admin.from('transactions').select('type, credit_card, billing_month, amount')
+    admin.from('transactions').select('type, credit_card, billing_month, amount, asset_id')
       .eq('user_id', userId).eq('is_paid', false).in('type', ['credit', 'deferred', 'card_credit'])
       .gte('billing_month', todayKey.slice(0, 7)),
   ])
@@ -105,7 +106,7 @@ async function remindUser(
   const reminders = buildCardReminders({
     todayKey,
     daysBefore,
-    cards: cards ?? [],
+    cards: mergeCardSettings(services ?? [], legacyCards ?? []),
     unpaid: unpaid ?? [],
     assets: assets ?? [],
     fallbackBillingDay: profile?.credit_payday ?? 25,

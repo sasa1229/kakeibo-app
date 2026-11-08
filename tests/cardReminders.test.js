@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDaysToKey, buildCardReminders, clampBillingDay, jstDateKey } from '../supabase/functions/_shared/cardReminders.js'
+import { addDaysToKey, buildCardReminders, clampBillingDay, jstDateKey, mergeCardSettings } from '../supabase/functions/_shared/cardReminders.js'
 
 const cards = [
   { name: '楽天カード', billing_day: 27, billing_asset_id: 'bank' },
@@ -93,4 +93,48 @@ test('ポイント充当（card_credit）は引き落とし額から差し引く
     ],
   })
   assert.match(result[0].body, /¥28,000/)
+})
+
+test('カードごとの引き落とし日で判定する', () => {
+  const services = [
+    { name: 'Aカード', billing_day: 10, billing_asset_id: null },
+    { name: 'Bカード', billing_day: 27, billing_asset_id: null },
+  ]
+  const entries = [
+    { credit_card: 'Aカード', billing_month: '2026-11', amount: 1000 },
+    { credit_card: 'Bカード', billing_month: '2026-11', amount: 2000 },
+  ]
+  const result = buildCardReminders({ todayKey: '2026-11-07', daysBefore: 3, cards: mergeCardSettings(services), unpaid: entries, assets: [], fallbackBillingDay: 26 })
+  assert.deepEqual(result.map(item => item.key), ['card:Aカード:2026-11-10'])
+})
+
+test('カードの設定を優先し、未設定は以前のクレカ登録で補う', () => {
+  const merged = mergeCardSettings(
+    [{ name: 'A', billing_day: 10, billing_asset_id: null }, { name: 'B', billing_day: null, billing_asset_id: 'x' }],
+    [{ name: 'A', billing_day: 20, billing_asset_id: 'y' }, { name: 'C', billing_day: 5, billing_asset_id: 'z' }],
+  )
+  assert.deepEqual(merged.find(card => card.name === 'A'), { name: 'A', billing_day: 10, billing_asset_id: 'y' })
+  assert.deepEqual(merged.find(card => card.name === 'B'), { name: 'B', billing_day: null, billing_asset_id: 'x' })
+  assert.equal(merged.find(card => card.name === 'C').billing_day, 5)
+})
+
+test('カードに口座がなくても、明細の引き落とし先が1つなら残高を出す', () => {
+  const bank = { id: 'bank', name: '生活口座', balance: 500 }
+  const base = { todayKey: '2026-11-23', daysBefore: 3, cards: [], assets: [bank], fallbackBillingDay: 26 }
+  const one = buildCardReminders({ ...base, unpaid: [{ credit_card: 'A', billing_month: '2026-11', amount: 1000, asset_id: 'bank' }] })
+  assert.match(one[0].body, /生活口座の残高 ¥500 が足りない可能性/)
+  const two = buildCardReminders({ ...base, unpaid: [
+    { credit_card: 'A', billing_month: '2026-11', amount: 1000, asset_id: 'bank' },
+    { credit_card: 'A', billing_month: '2026-11', amount: 1000, asset_id: 'other' },
+  ] })
+  assert.doesNotMatch(two[0].body, /残高/)
+})
+
+test('引き落とし日が未設定のカードは通知しない', () => {
+  const result = buildCardReminders({
+    todayKey: '2026-11-23', daysBefore: 3, assets: [], fallbackBillingDay: 26,
+    cards: [{ name: '未設定カード', billing_day: null, billing_asset_id: null }],
+    unpaid: [{ credit_card: '未設定カード', billing_month: '2026-11', amount: 1000 }],
+  })
+  assert.equal(result.length, 0)
 })

@@ -203,7 +203,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
-      supabase.from('assets').select('*').eq('user_id', session.user.id),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('goals').select('id,label').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))

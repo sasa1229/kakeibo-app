@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { getUserErrorMessage } from '../lib/userError'
+import { clearLocalBilling, moveLocalBilling } from '../lib/paymentServices'
+import { moveItem, sortOrderChanges } from '../lib/sortOrder'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
 import { getTheme } from '../lib/theme'
@@ -86,16 +89,6 @@ function renameBudgetKey(key, oldName, newName) {
   return key
 }
 
-function getBillingMap() {
-  try { return JSON.parse(localStorage.getItem('psBilling') || '{}') } catch { return {} }
-}
-function saveBillingEntry(id, assetId) {
-  const map = getBillingMap()
-  if (assetId) map[String(id)] = assetId
-  else delete map[String(id)]
-  localStorage.setItem('psBilling', JSON.stringify(map))
-}
-
 export default function CategoryManager({ session, onClose, darkMode, accentColor = 'rose', initialTab }) {
   const [categories, setCategories] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
@@ -106,7 +99,12 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('#3b82f6')
   const [newBillingAssetId, setNewBillingAssetId] = useState('')
+  const [newBillingDay, setNewBillingDay] = useState('')
+  const [editBillingDay, setEditBillingDay] = useState('')
   const [editId, setEditId] = useState(null)
+  // 並び替え中の順番
+  const [orderDraft, setOrderDraft] = useState(null)
+  const [orderSaving, setOrderSaving] = useState(false)
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState('')
   const [editBillingAssetId, setEditBillingAssetId] = useState('')
@@ -141,9 +139,9 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   async function fetchAll() {
     setLoading(true)
     const [{ data: catData }, { data: psData }, { data: aData }, { data: budgetData }] = await Promise.all([
-      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('budgets').select('category').eq('user_id', session.user.id),
     ])
     if (aData) setAssets(aData)
@@ -162,9 +160,10 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           user_id: session.user.id, name: c.name, kind: c.kind, color: c.color, sort_order: i + 1
         }))
         await supabase.from('payment_services').insert(inserts)
-        const { data: psData2 } = await supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order')
+        const { data: psData2 } = await supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at')
         if (psData2) setPaymentServices(psData2)
       } else {
+        await moveLocalBilling(supabase, psData, aData)
         setPaymentServices(psData)
       }
     }
@@ -172,6 +171,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   const isPaymentTab = activeType === 'credit_card' || activeType === 'deferred'
+
+  // 空欄は null（設定のクレカ支払日を使う）、範囲外は false
+  function parseBillingDay(value) {
+    if (value === '' || value === null || value === undefined) return null
+    const day = Number(value)
+    return Number.isInteger(day) && day >= 1 && day <= 31 ? day : false
+  }
 
   async function handleAdd() {
     const trimmedName = newName.trim()
@@ -181,20 +187,23 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       : categories.some(c => c.type === activeType && c.name === trimmedName)
     if (isDuplicate) return notify('同じ名前がすでに登録されています')
     if (isPaymentTab) {
-      const maxOrder = paymentServices.filter(p => p.kind === activeType).length + 1
-      const { data: inserted } = await supabase.from('payment_services').insert({
+      const maxOrder = Math.max(0, ...paymentServices.filter(p => p.kind === activeType).map(p => p.sort_order ?? 0)) + 1
+      const day = parseBillingDay(newBillingDay)
+      if (day === false) return notify('引き落とし日は1〜31で入力してください')
+      const { error } = await supabase.from('payment_services').insert({
         user_id: session.user.id, name: newName.trim(), kind: activeType, color: newColor, sort_order: maxOrder,
-      }).select().single()
-      if (inserted) saveBillingEntry(inserted.id, newBillingAssetId)
+        billing_day: day, billing_asset_id: newBillingAssetId || null,
+      })
+      if (error) return setNotice({ type: 'error', title: '保存できませんでした', message: getUserErrorMessage(error, 'カードの保存に失敗しました') })
     } else {
-      const maxOrder = categories.filter(c => c.type === activeType).length + 1
+      const maxOrder = Math.max(0, ...categories.filter(c => c.type === activeType).map(c => c.sort_order ?? 0)) + 1
       await supabase.from('categories').insert({
         user_id: session.user.id, name: newName.trim(), type: activeType, color: newColor, sort_order: maxOrder,
         budget: activeType === 'expense' ? (newBudget || null) : null,
         icon: newIcon || null,
       })
     }
-    setNewName(''); setNewColor('#3b82f6'); setNewBillingAssetId(''); setAdding(false); setNewIcon('')
+    setNewName(''); setNewColor('#3b82f6'); setNewBillingAssetId(''); setNewBillingDay(''); setAdding(false); setNewIcon('')
     fetchAll()
   }
 
@@ -206,8 +215,11 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       : categories.some(c => c.type === activeType && c.name === trimmedEditName && c.id !== item.id)
     if (isDuplicate) return notify('同じ名前がすでに登録されています')
     if (isPaymentTab) {
-      await supabase.from('payment_services').update({ name: editName.trim(), color: editColor }).eq('id', item.id)
-      saveBillingEntry(item.id, editBillingAssetId)
+      const day = parseBillingDay(editBillingDay)
+      if (day === false) return notify('引き落とし日は1〜31で入力してください')
+      const { error } = await supabase.from('payment_services').update({ name: editName.trim(), color: editColor, billing_day: day, billing_asset_id: editBillingAssetId || null }).eq('id', item.id)
+      if (error) return setNotice({ type: 'error', title: '保存できませんでした', message: getUserErrorMessage(error, 'カードの保存に失敗しました') })
+      clearLocalBilling(item.id)
       if (editBillingAssetId) {
         await supabase.from('transactions')
           .update({ asset_id: editBillingAssetId })
@@ -258,6 +270,20 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     ? paymentServices.filter(p => p.kind === activeType)
     : categories.filter(c => c.type === activeType)
 
+  async function saveOrder() {
+    setOrderSaving(true)
+    const results = await Promise.all(sortOrderChanges(orderDraft).map(change =>
+      supabase.from(isPaymentTab ? 'payment_services' : 'categories').update({ sort_order: change.sort_order }).eq('id', change.id).eq('user_id', session.user.id)))
+    setOrderSaving(false)
+    const failed = results.find(result => result.error)
+    if (failed) {
+      setNotice({ type: 'error', title: '並び順を保存できませんでした', message: getUserErrorMessage(failed.error, '並び順の保存に失敗しました'), onRetry: saveOrder })
+      return
+    }
+    setOrderDraft(null)
+    fetchAll()
+  }
+
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
       <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', position: 'relative' }}>
@@ -272,7 +298,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
         <div style={{ display: 'flex', borderBottom: `1px solid ${border}`, background: surface, flexShrink: 0 }}>
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
-            <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null) }} style={{
+            <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null); setOrderDraft(null) }} style={{
               flex: 1, padding: '10px 4px', background: 'none', border: 'none',
               borderBottom: activeType === key ? `2px solid ${accent}` : '2px solid transparent',
               fontSize: '12px', cursor: 'pointer',
@@ -302,6 +328,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               )}
               {isPaymentTab && (
                 <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし日（任意）</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '12px', color: muted }}>毎月</span>
+                    <input type="number" inputMode="numeric" min="1" max="31" value={newBillingDay} onChange={e => setNewBillingDay(e.target.value)} placeholder="26" style={{ ...inputStyle, width: '76px', textAlign: 'center' }} />
+                    <span style={{ fontSize: '12px', color: muted }}>日</span>
+                  </div>
+                  <div style={{ fontSize: '10px', color: muted, marginBottom: '10px' }}>空欄のカードは、引き落とし日の通知が出ません</div>
                   <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     <button onClick={() => setNewBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === '' ? ink : border}`, background: newBillingAssetId === '' ? ink : surface, color: newBillingAssetId === '' ? bg : ink }}>未設定</button>
@@ -327,7 +360,26 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               </div>
             </div>
           )}
-          {loading ? (
+          {!loading && !adding && !orderDraft && filtered.length > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+              <button onClick={() => { setEditId(null); setOrderDraft(filtered) }} style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
+            </div>
+          )}
+          {orderDraft ? orderDraft.map((item, index) => {
+            const arrow = disabled => ({ width: '40px', height: '40px', borderRadius: '10px', fontSize: '17px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
+            return (
+              <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '8px 12px', marginBottom: '8px' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: item.color + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {item.icon && !item.icon.startsWith('ti-')
+                    ? <CatIcon id={item.icon} size={17} color={item.color} />
+                    : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: item.color }} />}
+                </div>
+                <div style={{ flex: 1, minWidth: 0, fontSize: '14px', color: ink, overflowWrap: 'anywhere' }}>{item.name}</div>
+                <button aria-label={`${item.name}を上へ`} disabled={index === 0} onClick={() => setOrderDraft(moveItem(orderDraft, item.id, -1))} style={arrow(index === 0)}>↑</button>
+                <button aria-label={`${item.name}を下へ`} disabled={index === orderDraft.length - 1} onClick={() => setOrderDraft(moveItem(orderDraft, item.id, 1))} style={arrow(index === orderDraft.length - 1)}>↓</button>
+              </div>
+            )
+          }) : loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>読み込み中...</div>
           ) : filtered.length === 0 ? (
             !adding && <div style={{ textAlign: 'center', color: muted, fontSize: '12px', padding: '20px' }}>まだ登録がありません</div>
@@ -350,6 +402,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                   )}
                   {isPaymentTab && (
                     <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし日（任意）</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '12px', color: muted }}>毎月</span>
+                    <input type="number" inputMode="numeric" min="1" max="31" value={editBillingDay} onChange={e => setEditBillingDay(e.target.value)} placeholder="26" style={{ ...inputStyle, width: '76px', textAlign: 'center' }} />
+                    <span style={{ fontSize: '12px', color: muted }}>日</span>
+                  </div>
+                  <div style={{ fontSize: '10px', color: muted, marginBottom: '10px' }}>空欄のカードは、引き落とし日の通知が出ません</div>
                       <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         <button onClick={() => setEditBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${editBillingAssetId === '' ? ink : border}`, background: editBillingAssetId === '' ? ink : surface, color: editBillingAssetId === '' ? bg : ink }}>未設定</button>
@@ -374,8 +433,9 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '13px', color: ink }}>{item.name}</div>
                     {isPaymentTab && (() => {
-                      const billedAsset = assets.find(a => a.id === getBillingMap()[String(item.id)])
-                      return billedAsset ? <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>→ {billedAsset.name}</div> : null
+                      const billedAsset = assets.find(a => a.id === item.billing_asset_id)
+                      const parts = [item.billing_day ? `毎月${item.billing_day}日` : '', billedAsset ? `→ ${billedAsset.name}` : ''].filter(Boolean)
+                      return parts.length ? <div style={{ fontSize: '10px', color: muted, marginTop: '2px' }}>{parts.join(' ')}</div> : null
                     })()}
                   </div>
                   {isPaymentTab && (
@@ -383,7 +443,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                       {item.kind === 'credit_card' ? 'クレカ' : '後払い'}
                     </span>
                   )}
-                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || ''); setEditBillingAssetId(getBillingMap()[String(item.id)] || '') }}
+                  <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || ''); setEditBillingAssetId(item.billing_asset_id || ''); setEditBillingDay(item.billing_day ?? '') }}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: muted, cursor: 'pointer', padding: '4px 8px' }}>編集</button>
                   <button onClick={() => handleDelete(item)}
                     style={{ background: 'none', border: 'none', fontSize: '12px', color: '#c8553d', cursor: 'pointer', padding: '4px 8px' }}>削除</button>
@@ -393,11 +453,17 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           ))}
         </div>
 
-        <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
+        {orderDraft && (
+          <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0, display: 'flex', gap: '8px' }}>
+            <button onClick={saveOrder} disabled={orderSaving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: orderSaving ? 'default' : 'pointer', opacity: orderSaving ? 0.6 : 1 }}>{orderSaving ? '保存中...' : '完了'}</button>
+            <button onClick={() => setOrderDraft(null)} disabled={orderSaving} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '14px', cursor: 'pointer' }}>やめる</button>
+          </div>
+        )}
+        {!orderDraft && <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
           <button onClick={() => { setAdding(true); setEditId(null) }} style={{ width: '100%', padding: '13px', background: surface, border: `1.5px dashed ${accent}`, borderRadius: '12px', fontSize: '14px', cursor: 'pointer', color: accent, fontWeight: '500' }}>
             ＋ {isPaymentTab ? (activeType === 'credit_card' ? 'クレカを追加する' : '後払いサービスを追加する') : 'カテゴリを追加する'}
           </button>
-        </div>
+        </div>}
 
       </div>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />

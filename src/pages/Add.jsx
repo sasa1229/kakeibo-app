@@ -17,6 +17,7 @@ import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved } from '../lib/goalSavings'
+import { orderServices } from '../lib/paymentServices'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -141,14 +142,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }, [])
 
   async function fetchCategories() {
-    const { data } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
+    const { data } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at')
     if (!data || data.length === 0) {
       const { data: prof } = await supabase.from('profiles').select('categories_initialized').eq('id', session.user.id).single()
       if (!prof?.categories_initialized) {
         await supabase.rpc('insert_default_categories', { uid: session.user.id })
         await supabase.from('profiles').update({ categories_initialized: true }).eq('id', session.user.id)
       }
-      const { data: data2 } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order')
+      const { data: data2 } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at')
       if (data2) {
         setCategories(data2)
         const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
@@ -169,9 +170,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   async function fetchAssets() {
     const [{ data: aData }, { data: ccData }, { data: psData }] = await Promise.all([
-      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('credit_cards').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order'),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
     ])
     if (aData) {
       setAssets(aData)
@@ -186,7 +187,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (ccData) setCreditCards(ccData)
     // payment_servicesからcredit_cardのみ抽出してcreditCardsとしても使う
     if (psData) {
-      setPaymentServices(psData)
+      setPaymentServices(orderServices(psData))
       // credit_cardsテーブルが空の場合はpayment_servicesのcredit_cardを使う
       if (!ccData || ccData.length === 0) {
         setCreditCards(psData.filter(p => p.kind === 'credit_card'))
@@ -722,7 +723,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const chooseCard = service => {
     setCardName(service.name)
     const billingMap = (() => { try { return JSON.parse(localStorage.getItem('psBilling') || '{}') } catch { return {} } })()
-    const billingId = billingMap[String(service.id)] || service.billing_asset_id || creditCards.find(c => c.name === service.name)?.billing_asset_id
+    const billingId = service.billing_asset_id || billingMap[String(service.id)] || creditCards.find(c => c.name === service.name)?.billing_asset_id
     if (billingId) setDeferredBillingAssetId(billingId)
   }
   const assetOptions = ({ excludeCredit = false, exclude = null, allowNone = false } = {}) => [

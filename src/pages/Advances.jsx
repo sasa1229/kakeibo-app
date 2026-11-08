@@ -38,7 +38,7 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
       const [txResult, receiptResult, assetResult] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', userId).gt('advance_amount', 0).order('date', { ascending: false }).limit(300),
         supabase.from('advance_receipts').select('*').eq('user_id', userId).order('received_on', { ascending: false }).order('created_at', { ascending: false }),
-        supabase.from('assets').select('id, name, color').eq('user_id', userId).order('sort_order'),
+        supabase.from('assets').select('id, name, color').eq('user_id', userId).order('sort_order').order('created_at'),
       ])
       for (const result of [txResult, receiptResult, assetResult]) if (result.error) throw result.error
       setTransactions(txResult.data || [])

@@ -7,7 +7,10 @@ import { getReadableColors, getTheme } from '../lib/theme'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { loadNotificationSettings } from '../lib/push'
 import { pendingAdvances } from '../lib/advances'
-import { PickerRow, SubPage } from '../components/FormPicker'
+import { normalizeExtraPaydays } from '../lib/dueDates'
+import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/paymentServices'
+import { getUserErrorMessage } from '../lib/userError'
+import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
 import app from '../../package.json'
 
@@ -76,7 +79,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [nameEditing, setNameEditing] = useState(false)
   const [nameSaving, setNameSaving] = useState(false)
   const [payday, setPayday] = useState(25)
-  const [creditPayday, setCreditPayday] = useState(25)
+  const [extraPaydays, setExtraPaydays] = useState([])
+  const [paymentServices, setPaymentServices] = useState([])
+  const [assets, setAssets] = useState([])
+  const [cardDayInput, setCardDayInput] = useState('')
+  const [cardAssetId, setCardAssetId] = useState('')
+  const [cardSaving, setCardSaving] = useState(false)
+  const [cardError, setCardError] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [company, setCompany] = useState('')
   const [scheduleSaving, setScheduleSaving] = useState(false)
@@ -115,8 +124,53 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   useEffect(() => { fetchAll(); fetchMenuValues() }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [settingsSub])
 
+  async function fetchCards() {
+    const [{ data: services }, { data: assetData }] = await Promise.all([
+      rawSupabase.from('payment_services').select('*').eq('user_id', user.id).order('sort_order').order('created_at'),
+      rawSupabase.from('assets').select('id, name, balance, type').eq('user_id', user.id).order('sort_order').order('created_at'),
+    ])
+    await moveLocalBilling(rawSupabase, services || [], assetData || [])
+    setPaymentServices(orderServices(services))
+    setAssets(assetData || [])
+  }
+
+  function openCard(service) {
+    setCardDayInput(service.billing_day ?? '')
+    setCardAssetId(service.billing_asset_id || '')
+    setCardError('')
+    navigate('/profile', { state: { settingsSub: 'card', settingsCardId: service.id } })
+  }
+
+  async function saveCard(service) {
+    const raw = String(cardDayInput).trim()
+    const day = raw === '' ? null : Number(raw)
+    if (day !== null && !(Number.isInteger(day) && day >= 1 && day <= 31)) {
+      setCardError('引き落とし日は1〜31で入力してください')
+      return
+    }
+    setCardSaving(true)
+    const { error } = await rawSupabase.from('payment_services')
+      .update({ billing_day: day, billing_asset_id: cardAssetId || null })
+      .eq('id', service.id).eq('user_id', user.id)
+    if (error) {
+      setCardSaving(false)
+      setCardError(getUserErrorMessage(error, '保存に失敗しました'))
+      return
+    }
+    clearLocalBilling(service.id)
+    // カテゴリ管理と同じく、未払いの明細の引き落とし先もそろえる
+    if (cardAssetId) {
+      await rawSupabase.from('transactions').update({ asset_id: cardAssetId })
+        .eq('user_id', user.id).eq('credit_card', service.name).neq('is_paid', true)
+    }
+    setCardSaving(false)
+    await fetchCards()
+    navigate(-1)
+  }
+
   // メニューの行に出す「立替の残り」「通知のオン／オフ」
   async function fetchMenuValues() {
+    fetchCards()
     const [{ data: advanceTx }, { data: receipts }] = await Promise.all([
       rawSupabase.from('transactions').select('id, date, advance_amount').eq('user_id', user.id).gt('advance_amount', 0),
       rawSupabase.from('advance_receipts').select('transaction_id, amount').eq('user_id', user.id),
@@ -134,7 +188,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       if (profileData.avatar_emoji) setAvatar(profileData.avatar_emoji)
       if (profileData.display_name) setDisplayName(profileData.display_name)
       if (profileData.payday) setPayday(profileData.payday)
-      if (profileData.credit_payday) setCreditPayday(profileData.credit_payday)
+      if (Array.isArray(profileData.extra_paydays)) setExtraPaydays(profileData.extra_paydays)
       if (profileData.job_title) setJobTitle(profileData.job_title)
       if (profileData.company) setCompany(profileData.company)
       if (profileData.show_credit_info !== undefined) setShowCreditInfo(profileData.show_credit_info !== false)
@@ -147,9 +201,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     const { error } = await supabase.from('profiles').upsert({
       id: user.id,
       payday: parseInt(payday) || 25,
-      credit_payday: parseInt(creditPayday) || 25,
+      extra_paydays: normalizeExtraPaydays(extraPaydays),
       show_credit_info: showCreditInfo,
     }, { onConflict: 'id' })
+    if (!error) setExtraPaydays(normalizeExtraPaydays(extraPaydays))
     setScheduleMessage(error ? '保存に失敗しました' : '✅ 保存しました！')
     setTimeout(() => setScheduleMessage(''), 2000)
     setScheduleSaving(false)
@@ -343,6 +398,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const subPageColors = { accent, accentLight, surface, border, ink, muted, danger }
   const openSettings = kind => navigate('/profile', { state: { settingsSub: kind } })
   const closeSettings = () => navigate(-1)
+  const cardAssetName = id => assets.find(asset => asset.id === id)?.name
+  const editingCard = paymentServices.find(service => service.id === location.state?.settingsCardId)
+  const updateExtra = (index, patch) => setExtraPaydays(list => list.map((extra, i) => (i === index ? { ...extra, ...patch } : extra)))
   const avatarIsImage = avatar && avatar.startsWith('data:')
 
   return (
@@ -471,7 +529,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           {
             title: 'アプリの設定',
             rows: [
-              { label: '給料日・カード', value: `${payday}日・${creditPayday}日`, onClick: () => openSettings('payday') },
+              { label: '給料日・カード', value: [payday, ...extraPaydays.map(extra => extra.day)].map(day => `${day}日`).join('・'), onClick: () => openSettings('payday') },
               { label: 'スマホ通知', value: notifyOn ? 'オン' : 'オフ', onClick: () => openSettings('push') },
               { label: '見た目', value: darkMode ? 'ダーク' : 'ライト', onClick: () => openSettings('look') },
             ],
@@ -496,36 +554,66 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {settingsSub === 'payday' && (
         <SubPage title="給料日・カード" onBack={closeSettings} colors={subPageColors}>
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="coin" />給料日・カード</div>
-              <div style={{ padding: '18px 16px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
-                  <div style={fieldStyle}>
-                    <label style={{ fontSize: '14px', color: muted }}>給料日</label>
-                    <div style={unitInputWrapStyle}>
-                      <input type="text" inputMode="numeric" value={payday} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setPayday(''); return } const num = parseInt(val); if (num >= 1 && num <= 31) setPayday(num) }} onBlur={() => { if (!payday || payday < 1) setPayday(25) }} style={numInputStyle} />
-                      <span style={unitStyle}>日</span>
-                    </div>
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={{ fontSize: '14px', color: muted }}>クレカ支払日</label>
-                    <div style={unitInputWrapStyle}>
-                      <input type="text" inputMode="numeric" value={creditPayday} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setCreditPayday(''); return } const num = parseInt(val); if (num >= 1 && num <= 31) setCreditPayday(num) }} onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }} style={{ ...numInputStyle, opacity: showCreditInfo ? 1 : 0.4 }} disabled={!showCreditInfo} />
-                      <span style={unitStyle}>日</span>
-                    </div>
-                  </div>
+          <div style={sectionStyle}>
+            <div style={sectionHeaderStyle}><SectionIcon type="coin" />給料日</div>
+            <div style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '15px', color: ink }}>メインの給料日</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>予算の期間の基準になります</div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '14px', borderBottom: `1px solid ${border}`, marginBottom: '14px' }}>
-                  <div>
-                    <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
-                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
-                  </div>
-                  <Toggle value={showCreditInfo} onChange={() => setShowCreditInfo(v => !v)} />
+                <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
+                  <input type="text" inputMode="numeric" aria-label="メインの給料日" value={payday} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setPayday(''); return } const num = parseInt(val); if (num >= 1 && num <= 31) setPayday(num) }} onBlur={() => { if (!payday || payday < 1) setPayday(25) }} style={numInputStyle} />
+                  <span style={unitStyle}>日</span>
                 </div>
               </div>
-              <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
+              {extraPaydays.map((extra, index) => (
+                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                  <input aria-label="給料日の名前" value={extra.name} onChange={e => updateExtra(index, { name: e.target.value })} maxLength={20} placeholder="名前（例：バイト）" style={{ ...inputStyle, flex: 1, minWidth: 0, boxSizing: 'border-box', fontSize: '15px' }} />
+                  <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
+                    <input type="text" inputMode="numeric" aria-label="給料日" value={extra.day} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { updateExtra(index, { day: '' }); return } const num = parseInt(val); if (num >= 1 && num <= 31) updateExtra(index, { day: num }) }} style={numInputStyle} />
+                    <span style={unitStyle}>日</span>
+                  </div>
+                  <button aria-label="この給料日を削除" onClick={() => setExtraPaydays(list => list.filter((_, i) => i !== index))} style={{ flexShrink: 0, width: '36px', height: '44px', border: 'none', background: 'none', color: danger, fontSize: '18px', cursor: 'pointer' }}>×</button>
+                </div>
+              ))}
+              <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}>＋ 給料日を追加</button>
+              <div style={{ fontSize: '13px', color: muted, marginTop: '8px', lineHeight: 1.6 }}>ホームの「給料日まで」は、一番近い給料日で数えます。</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '14px', marginTop: '14px', borderTop: `1px solid ${border}` }}>
+                <div>
+                  <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
+                </div>
+                <Toggle value={showCreditInfo} onChange={() => setShowCreditInfo(v => !v)} />
+              </div>
             </div>
+            <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
+          </div>
 
+          <div style={{ fontSize: '14px', fontWeight: '600', color: muted, margin: '16px 2px 8px' }}>カードの引き落とし日</div>
+          {paymentServices.length === 0 ? (
+            <div style={{ fontSize: '14px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません。追加画面の「カテゴリ管理」から登録できます</div>
+          ) : paymentServices.map(service => (
+            <PickerRow key={service.id} label={service.name}
+              value={[service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
+              placeholder="未設定" onClick={() => openCard(service)} colors={subPageColors} />
+          ))}
+        </SubPage>
+      )}
+      {settingsSub === 'card' && editingCard && (
+        <SubPage title={editingCard.name} onBack={closeSettings} colors={subPageColors}>
+          <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし日</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+            <span style={{ fontSize: '15px', color: ink }}>毎月</span>
+            <input type="text" inputMode="numeric" aria-label="引き落とし日" value={cardDayInput} onChange={e => setCardDayInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={{ ...numInputStyle, width: '96px', boxSizing: 'border-box' }} />
+            <span style={{ fontSize: '15px', color: ink }}>日</span>
+          </div>
+          <div style={{ fontSize: '13px', color: muted, marginBottom: '18px', lineHeight: 1.6 }}>空欄にすると、このカードの引き落とし日の通知は出ません。31日は、月の末日として扱います。</div>
+          <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし口座</div>
+          <OptionList value={cardAssetId} onSelect={setCardAssetId} colors={subPageColors}
+            options={[{ key: '', label: '未設定' }, ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: asset.id, label: asset.name, sub: `¥${(Number(asset.balance) || 0).toLocaleString()}` }))]} />
+          {cardError && <div style={{ fontSize: '14px', color: danger, marginTop: '10px' }}>{cardError}</div>}
+          <button onClick={() => saveCard(editingCard)} disabled={cardSaving} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: cardSaving ? 'default' : 'pointer', opacity: cardSaving ? 0.6 : 1 }}>{cardSaving ? '保存中...' : '保存する'}</button>
         </SubPage>
       )}
       {settingsSub === 'push' && (

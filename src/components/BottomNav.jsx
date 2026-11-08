@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
-import { PALETTE } from '../lib/theme'
+import { getReadableColors } from '../lib/theme'
 
 // スマホ下バー：5タブ構成
 // スワイプ順もここから自動生成されるので、変更はここだけでOK
@@ -104,11 +104,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
 
-  const accent = (PALETTE[accentColor] || PALETTE.rose).a
+  const { accent, muted: inactiveColor } = getReadableColors(darkMode, accentColor)
   const bg = darkMode ? '#141720' : '#ffffff'
   const border = darkMode ? '#252a3a' : '#e8e2da'
   const activeColor = accent
-  const inactiveColor = darkMode ? '#5a6070' : '#c0b8b0'
 
   function handleNav(path) {
     if (path === '/add') {
@@ -146,7 +145,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                   <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px ' + accent + '55', border: '2.5px solid ' + bg, color: '#fff' }}>
                     <NavIcon iconKey="add" size={19} />
                   </div>
-                  <span style={{ fontSize: '10px', color: active ? accent : inactiveColor }}>{item.label}</span>
+                  <span style={{ fontSize: '12px', color: active ? accent : inactiveColor }}>{item.label}</span>
                 </button>
               )
             }
@@ -160,7 +159,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 position: 'relative',
               }}>
                 <NavIcon iconKey={item.iconKey} size={20} />
-                <span style={{ fontSize: '10px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                <span style={{ fontSize: '12px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}
@@ -201,7 +200,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                   }}>
                     <NavIcon iconKey="add" size={24} />
                   </div>
-                  <span style={{ fontSize: '11px', color: active ? accent : inactiveColor }}>{item.label}</span>
+                  <span style={{ fontSize: '13px', color: active ? accent : inactiveColor }}>{item.label}</span>
                 </button>
               )
             }
@@ -214,7 +213,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 position: 'relative',
               }}>
                 <NavIcon iconKey={item.iconKey} size={22} />
-                <span style={{ fontSize: '11px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                <span style={{ fontSize: '13px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}

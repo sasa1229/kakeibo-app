@@ -10,6 +10,8 @@ import AssetIcon from '../components/AssetIcon'
 import { calculateCashBudgetSpending, calculateSafeToSpend, calculateSimpleBudgetPlan, calculateSpendingPace, resolveBudgetPeriod } from '../lib/budgetPeriods'
 import { dueTotalForMonth, isScheduleDueInMonth, scheduleIntervalLabel } from '../lib/recurring'
 import { pendingAdvances, spendAmount } from '../lib/advances'
+import { daysUntilNearest, isDueToday, periodProgress } from '../lib/dueDates'
+import { mergeCardSettings } from '../../supabase/functions/_shared/cardReminders.js'
 import { supabase as rawSupabase } from '../lib/supabase'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -34,6 +36,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [profile, setProfile] = useState({ payday: 25, credit_payday: 25, saving_rate_goal: 30, salary_amount: 0, show_credit_info: true, carryover_enabled: false })
   const [loading, setLoading] = useState(true)
   const [showCreditPaydayModal, setShowCreditPaydayModal] = useState(false)
+  const [cardSettings, setCardSettings] = useState([])
+  const [dueCardNames, setDueCardNames] = useState([])
   const recurringApplied = useRef(false)
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [hideAmounts, setHideAmounts] = useState(false)
@@ -93,8 +97,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     }
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
-      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order'),
-      supabase.from('profiles').select('payday, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled, avatar_emoji').eq('id', session.user.id).single(),
+      supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
+      supabase.from('profiles').select('payday, extra_paydays, credit_payday, saving_rate_goal, salary_amount, show_credit_info, carryover_enabled, avatar_emoji').eq('id', session.user.id).single(),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
@@ -120,17 +124,25 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     if (profileData) {
       setProfile(profileData)
       if (profileData.hide_amounts !== undefined) setHideAmounts(!!profileData.hide_amounts)
+      // 今日が引き落とし日で、今月の未払いがあるカードを知らせる（登録のない明細だけ以前の支払日を使う）
+      const [{ data: services }, { data: legacyCards }] = await Promise.all([
+        supabase.from('payment_services').select('name, billing_day, billing_asset_id').eq('user_id', session.user.id),
+        supabase.from('credit_cards').select('name, billing_day, billing_asset_id').eq('user_id', session.user.id),
+      ])
+      const cards = mergeCardSettings(services || [], legacyCards || [])
+      setCardSettings(cards)
       const today = new Date()
-      const creditPayday = profileData.credit_payday || 25
       const currentMonthKey = format(today, 'yyyy-MM')
-      const isPayday = today.getDate() === creditPayday
-      const hasUnpaid = txData?.some(t =>
-        (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
-        t.billing_month?.trim() === currentMonthKey && !t.is_paid
-      )
-      const modalShownKey = `creditPaydayModalShown_${currentMonthKey}`
-      const alreadyShown = sessionStorage.getItem(modalShownKey)
-      if (isPayday && hasUnpaid && !alreadyShown) {
+      const dueNames = [...new Set((txData || [])
+        .filter(t => (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) && t.billing_month?.trim() === currentMonthKey && !t.is_paid)
+        .filter(t => {
+          const card = cards.find(item => item.name === t.credit_card)
+          return isDueToday(card ? card.billing_day : profileData.credit_payday, today)
+        })
+        .map(t => t.credit_card || ''))]
+      const modalShownKey = `creditPaydayModalShown_${format(today, 'yyyy-MM-dd')}`
+      if (dueNames.length > 0 && !sessionStorage.getItem(modalShownKey)) {
+        setDueCardNames(dueNames)
         setShowCreditPaydayModal(true)
         sessionStorage.setItem(modalShownKey, 'true')
       }
@@ -457,10 +469,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     return differenceInDays(target, today)
   }
 
-  const daysToPayday = getDaysTo(profile.payday || 25)
-  const daysToCreditPayday = getDaysTo(profile.credit_payday || 25)
+  const allPaydays = [profile.payday || 25, ...(Array.isArray(profile.extra_paydays) ? profile.extra_paydays.map(extra => extra.day) : [])]
+  const daysToPayday = daysUntilNearest(allPaydays)
+  const daysToCreditPayday = daysUntilNearest(cardSettings.map(card => card.billing_day))
   const showCredit = profile.show_credit_info !== false
   const pendingAdvance = pendingAdvances(allTransactions, advanceReceipts)
+  const dueCredits = nextMonthCredits.filter(t => !t.is_paid && dueCardNames.includes(t.credit_card || ''))
 
   const balance = livingAccountBalance
 
@@ -543,17 +557,17 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '28px 24px 32px', zIndex: 1 }}>
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}><HmIcn type="card" size={36} color={accent} /></div>
-              <div style={{ fontSize: '17px', fontWeight: '600', color: ink, marginBottom: '8px' }}>クレカ支払い日です！</div>
-              <div style={{ fontSize: '13px', color: muted, lineHeight: '1.6' }}>今月のクレカ未払い分を支出に計算します。</div>
+              <div style={{ fontSize: '17px', fontWeight: '600', color: ink, marginBottom: '8px' }}>{dueCardNames.filter(Boolean).join('・') || 'クレカ'}の支払い日です！</div>
+              <div style={{ fontSize: '13px', color: muted, lineHeight: '1.6' }}>今月の未払い分を、支払い済みにします。</div>
               <div style={{ marginTop: '16px', padding: '14px', background: accentLight, borderRadius: '10px' }}>
                 <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>今月の支払い合計</div>
                 <div style={{ fontSize: '24px', fontWeight: '600', color: accent }}>
-                  -¥{nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0).toLocaleString()}
+                  -¥{dueCredits.reduce((s, t) => s + t.amount, 0).toLocaleString()}
                 </div>
               </div>
             </div>
             <button onClick={async () => {
-              const unpaid = nextMonthCredits.filter(t => !t.is_paid)
+              const unpaid = dueCredits
               if (unpaid.length > 0) {
                 await processPayment(unpaid)
               }
@@ -659,22 +673,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               ))}
             </div>
             {(() => {
-              const td = new Date()
-              const pd = profile.payday || 25
-              const prevPay = td.getDate() >= pd
-                ? new Date(td.getFullYear(), td.getMonth(), pd)
-                : new Date(td.getFullYear(), td.getMonth() - 1, pd)
-              const nextPay = td.getDate() >= pd
-                ? new Date(td.getFullYear(), td.getMonth() + 1, pd)
-                : new Date(td.getFullYear(), td.getMonth(), pd)
-              const total = Math.max(1, differenceInDays(nextPay, prevPay))
-              const elapsed = differenceInDays(td, prevPay)
-              const pct = Math.min(100, Math.round(elapsed / total * 100))
+              const pct = periodProgress(allPaydays)
               const urgent = daysToPayday <= 3
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '12px', color: muted }}>給料日まで{showCredit ? ` · クレカ支払まで${daysToCreditPayday}日` : ''}</span>
+                    <span style={{ fontSize: '12px', color: muted }}>給料日まで{showCredit && daysToCreditPayday !== null ? ` · クレカ支払まで${daysToCreditPayday}日` : ''}</span>
                     <span style={{ fontSize: '13px', color: urgent ? (dm ? '#f87171' : '#dc2626') : accent, fontWeight: '700' }}>
                       {daysToPayday === 0 ? '今日！' : `あと${daysToPayday}日`}
                     </span>
