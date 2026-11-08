@@ -103,7 +103,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
   }
 
   const bubble = message && (
-    <div style={{ fontSize: '12px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#c8553d' }}>
+    <div style={{ fontSize: '14px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#c8553d' }}>
       {message.text}
     </div>
   )
@@ -118,13 +118,13 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
       </div>
       <div style={{ padding: '16px' }}>
         {!support.supported ? (
-          <div style={{ fontSize: '12px', color: muted, lineHeight: 1.7 }}>{SUPPORT_MESSAGES[support.reason]}</div>
+          <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7 }}>{SUPPORT_MESSAGES[support.reason]}</div>
         ) : (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div>
-                <div style={{ fontSize: '14px', color: ink }}>カード引き落としのお知らせ</div>
-                <div style={{ fontSize: '11px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
+                <div style={{ fontSize: '16px', color: ink }}>カード引き落としのお知らせ</div>
+                <div style={{ fontSize: '13px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
                   引き落とし日の前に、金額と口座の残高をお知らせします（毎朝9時ごろ）
                 </div>
               </div>
@@ -136,17 +136,17 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
 
             {active && (
               <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: `1px solid ${border}` }}>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', fontSize: '13px', color: ink }}>
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', fontSize: '15px', color: ink }}>
                   お知らせのタイミング
                   <select value={settings.daysBefore} onChange={e => changeDays(e.target.value)}
-                    style={{ height: '38px', padding: '0 10px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '14px' }}>
+                    style={{ height: '38px', padding: '0 10px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '16px' }}>
                     {REMINDER_DAY_OPTIONS.map(days => (
                       <option key={days} value={days}>引き落とし日の{days === 0 ? '当日' : reminderDaysLabel(days)}</option>
                     ))}
                   </select>
                 </label>
                 <button onClick={sendTest} disabled={busy}
-                  style={{ width: '100%', marginTop: '12px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '13px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
+                  style={{ width: '100%', marginTop: '12px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
                   この端末にテスト通知を送る
                 </button>
               </div>

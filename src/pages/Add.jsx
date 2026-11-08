@@ -5,7 +5,7 @@ import { format, addMonths, subDays } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import { CatIcon } from '../lib/catIcons'
-import { getTheme } from '../lib/theme'
+import { getReadableColors, getTheme } from '../lib/theme'
 import AssetIcon from '../components/AssetIcon'
 import AddIcn from '../components/AddIcn'
 import ActionNotice from '../components/ActionNotice'
@@ -17,12 +17,6 @@ import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved } from '../lib/goalSavings'
-
-// 読みやすさの試行：追加画面だけ、ライトモードの文字色を濃くしている（背景との差 4.5 以上）
-const READABLE_ACCENT = {
-  rose: '#a8545e', sky: '#4f6d8c', green: '#44705f', yellow: '#756a18',
-  orchid: '#6f5f92', blue: '#4f6d8c', violet: '#7f6060',
-}
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -105,10 +99,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     receivedNow: false, receiveAssetId: localStorage.getItem('advanceLastReceiveAssetId') || '',
   }))
 
-  const { dm, accent: themeAccent, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
-  const accent = dm ? themeAccent : (READABLE_ACCENT[accentColor] || themeAccent)
-  const muted = dm ? '#a8b0c0' : '#6b635c'
-  const danger = dm ? '#f87171' : '#b5462f'
+  const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
+  const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const isOnline = useOnlineStatus()
 
   // 選択画面：履歴に積むので、スマホの「戻る」でも入力中の画面へ戻れる

@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
-import { getTheme } from '../lib/theme'
+import { getReadableColors, getTheme } from '../lib/theme'
+import { supabase as rawSupabase } from '../lib/supabase'
+import { loadNotificationSettings } from '../lib/push'
+import { pendingAdvances } from '../lib/advances'
+import { PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
 import app from '../../package.json'
 
@@ -54,6 +58,10 @@ function MoonIcon({ size = 14, color = 'currentColor' }) {
 
 export default function Profile({ session, darkMode, toggleDarkMode, setAppAccentColor }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const settingsSub = location.state?.settingsSub || null
+  const [pendingAdvanceTotal, setPendingAdvanceTotal] = useState(0)
+  const [notifyOn, setNotifyOn] = useState(false)
   const [avatar, setAvatar] = useState('🐱')
   const [displayName, setDisplayName] = useState('')
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
@@ -99,12 +107,26 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   })() : 0
   const isGitHub = user.app_metadata?.provider === 'github'
 
-  const { dm, accent, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
+  const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
+  const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
   const ink2 = dm ? '#a0a8b8' : '#4a4540'
-  const muted = dm ? '#5a6070' : '#9a918a'
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { fetchAll(); fetchMenuValues() }, [])
+  useEffect(() => { window.scrollTo(0, 0) }, [settingsSub])
+
+  // メニューの行に出す「立替の残り」「通知のオン／オフ」
+  async function fetchMenuValues() {
+    const [{ data: advanceTx }, { data: receipts }] = await Promise.all([
+      rawSupabase.from('transactions').select('id, date, advance_amount').eq('user_id', user.id).gt('advance_amount', 0),
+      rawSupabase.from('advance_receipts').select('transaction_id, amount').eq('user_id', user.id),
+    ])
+    setPendingAdvanceTotal(pendingAdvances(advanceTx || [], receipts || []).total)
+    try {
+      const settings = await loadNotificationSettings(user.id)
+      setNotifyOn(settings.enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted')
+    } catch { /* 読めないときはオフと表示する */ }
+  }
 
   async function fetchAll() {
     const { data: profileData } = await supabase.from('profiles').select('*').eq('id', user.id).single()
@@ -280,7 +302,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       case 'palette': return <svg {...p}><circle cx="12" cy="12" r="10"/><circle cx="8.5" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>
       case 'target': return <svg {...p}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
       case 'chart': return <svg {...p}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
-      case 'friends': return <svg {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       case 'display': return <svg {...p}><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
       case 'lock': return <svg {...p}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       case 'database': return <svg {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
@@ -293,10 +314,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const numInputStyle = { ...inputStyle, textAlign: 'right', WebkitAppearance: 'none', MozAppearance: 'textfield' }
   const fieldStyle = { display: 'flex', flexDirection: 'column', gap: '6px' }
   const unitInputWrapStyle = { display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', gap: '8px' }
-  const unitStyle = { fontSize: '13px', color: ink2, minWidth: '20px' }
+  const unitStyle = { fontSize: '15px', color: ink2, minWidth: '20px' }
   const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden', marginBottom: '12px' }
   const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }
-  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '13px', fontWeight: '600', color: accent, display: 'flex', alignItems: 'center', gap: '6px' }
+  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '600', color: accent, display: 'flex', alignItems: 'center', gap: '6px' }
 
   const Toggle = ({ value, onChange }) => (
     <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '13px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
@@ -311,7 +332,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     const label = saving ? '保存中...' : ok ? '✓ 保存しました' : err ? '✗ 失敗しました' : '保存する'
     return (
       <div style={{ padding: '14px 16px' }}>
-        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '14px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400' }}>
+        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400' }}>
           {label}
         </button>
       </div>
@@ -319,6 +340,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   }
 
   const isSideNav = navStyle === 'side'
+  const subPageColors = { accent, accentLight, surface, border, ink, muted, danger }
+  const openSettings = kind => navigate('/profile', { state: { settingsSub: kind } })
+  const closeSettings = () => navigate(-1)
   const avatarIsImage = avatar && avatar.startsWith('data:')
 
   return (
@@ -336,7 +360,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             </div>
             <button
               onClick={() => fileInputRef.current?.click()}
-              style={{ width: '100%', padding: '10px', marginBottom: '12px', background: accentLight, border: `1px dashed ${accent}`, borderRadius: '10px', color: accent, fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              style={{ width: '100%', padding: '10px', marginBottom: '12px', background: accentLight, border: `1px dashed ${accent}`, borderRadius: '10px', color: accent, fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               写真をアップロード
@@ -355,8 +379,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       {/* 画像クロップエディタ */}
       {showCropEditor && cropImageSrc && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div style={{ color: '#fff', fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>アイコン画像を編集</div>
-          <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整・スクロールでズーム</div>
+          <div style={{ color: '#fff', fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>アイコン画像を編集</div>
+          <div style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整・スクロールでズーム</div>
           <div
             style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: '50%', overflow: 'hidden', position: 'relative', cursor: cropDragStart ? 'grabbing' : 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
             onMouseDown={handleCropPointerDown}
@@ -381,16 +405,17 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </div>
           <div style={{ display: 'flex', gap: '12px', marginTop: '24px', width: `${CROP_SIZE}px` }}>
-            <button onClick={() => { setShowCropEditor(false); setCropImageSrc('') }} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '14px', cursor: 'pointer' }}>
+            <button onClick={() => { setShowCropEditor(false); setCropImageSrc('') }} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: 'pointer' }}>
               キャンセル
             </button>
-            <button onClick={handleCropSave} disabled={cropSaving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '14px', cursor: cropSaving ? 'default' : 'pointer', fontWeight: '600' }}>
+            <button onClick={handleCropSave} disabled={cropSaving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: cropSaving ? 'default' : 'pointer', fontWeight: '600' }}>
               {cropSaving ? '保存中...' : 'この範囲で決定'}
             </button>
           </div>
         </div>
       )}
 
+      {!settingsSub && <>
       {/* プロフィールカード */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
@@ -413,9 +438,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div style={{ flex: 1 }}>
             {nameEditing ? (
               <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前を入力..." style={{ flex: 1, padding: '4px 8px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink, fontSize: '14px', outline: 'none' }} autoFocus />
-                <button onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 10px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
-                <button onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '12px', cursor: 'pointer' }}>×</button>
+                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前を入力..." style={{ flex: 1, padding: '4px 8px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink, fontSize: '16px', outline: 'none' }} autoFocus />
+                <button onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 10px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '14px', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
+                <button onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '14px', cursor: 'pointer' }}>×</button>
               </div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
@@ -425,76 +450,65 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </button>
               </div>
             )}
-            <div style={{ fontSize: '12px', color: muted, ...MONO }}>{user.email}</div>
-            <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{isGitHub ? 'GitHubでログイン中' : 'メールでログイン中'}</div>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>登録日</div>
-            <div style={{ fontSize: '13px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
-          </div>
-          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
-            <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>使用期間</div>
-            <div style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
+            <div style={{ fontSize: '14px', color: muted, ...MONO }}>{user.email}</div>
+            <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{isGitHub ? 'GitHubでログイン中' : 'メールでログイン中'}</div>
           </div>
         </div>
       </div>
 
-      {/* クイックアクセスカード */}
-      <div style={{ padding: '14px 16px 6px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-          {[
-            { path: '/budget',    label: '予算',     sub: '使えるお金を設定', iconType: 'chart' },
-            { path: '/assets',    label: '資産',     sub: '口座・カード管理', iconType: 'list' },
-            { path: '/goals',     label: '貯金目標', sub: '目標とイベント',   iconType: 'target' },
-            { path: '/recurring', label: '固定費',   sub: '定期支出を管理',   iconType: 'repeat' },
-          ].map(card => {
-            const qiProps = { width: 22, height: 22, fill: 'none', stroke: accent, strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24' }
-            const cardIcon = (() => {
-              switch (card.iconType) {
-                case 'list': return <svg {...qiProps}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1.5" fill={accent} stroke="none"/><circle cx="3" cy="12" r="1.5" fill={accent} stroke="none"/><circle cx="3" cy="18" r="1.5" fill={accent} stroke="none"/></svg>
-                case 'target': return <svg {...qiProps}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill={accent} stroke="none"/></svg>
-                case 'friends': return <svg {...qiProps}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                case 'chart': return <svg {...qiProps}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
-                case 'repeat': return <svg {...qiProps}><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                default: return null
-              }
-            })()
-            return (
-              <button key={card.path} onClick={() => navigate(card.path)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 12px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: 'pointer', textAlign: 'left', transition: 'opacity 0.1s' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: accentLight, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  {cardIcon}
-                </div>
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: '700', color: ink }}>{card.label}</div>
-                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{card.sub}</div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <style>{`@media (min-width: 768px) { .profile-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; } }`}</style>
-
+      {/* メニュー */}
       <div style={{ padding: '14px 16px' }}>
-        <div className="profile-grid" style={{ display: 'flex', flexDirection: 'column' }}>
+        {[
+          {
+            title: 'お金の管理',
+            rows: [
+              { label: '貯金目標', onClick: () => navigate('/goals') },
+              { label: 'サブスク・固定費', onClick: () => navigate('/recurring') },
+              { label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
+              { label: '自動分類ルール', onClick: () => navigate('/rules') },
+            ],
+          },
+          {
+            title: 'アプリの設定',
+            rows: [
+              { label: '給料日・カード', value: `${payday}日・${creditPayday}日`, onClick: () => openSettings('payday') },
+              { label: 'スマホ通知', value: notifyOn ? 'オン' : 'オフ', onClick: () => openSettings('push') },
+              { label: '見た目', value: darkMode ? 'ダーク' : 'ライト', onClick: () => openSettings('look') },
+            ],
+          },
+          {
+            title: 'その他',
+            rows: [
+              { label: 'データ（CSV）', onClick: () => openSettings('data') },
+              { label: 'アカウント・アプリ情報', onClick: () => openSettings('account') },
+            ],
+          },
+        ].map(group => (
+          <div key={group.title} style={{ marginBottom: '16px' }}>
+            <div style={{ fontSize: '14px', fontWeight: '600', color: muted, margin: '0 2px 8px' }}>{group.title}</div>
+            {group.rows.map(row => (
+              <PickerRow key={row.label} label={row.label} value={row.value} placeholder="" onClick={row.onClick} colors={subPageColors} />
+            ))}
+          </div>
+        ))}
+      </div>
+      </>}
 
-          <div>
+      {settingsSub === 'payday' && (
+        <SubPage title="給料日・カード" onBack={closeSettings} colors={subPageColors}>
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="coin" />給料日・カード</div>
               <div style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                   <div style={fieldStyle}>
-                    <label style={{ fontSize: '12px', color: muted }}>給料日</label>
+                    <label style={{ fontSize: '14px', color: muted }}>給料日</label>
                     <div style={unitInputWrapStyle}>
                       <input type="text" inputMode="numeric" value={payday} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setPayday(''); return } const num = parseInt(val); if (num >= 1 && num <= 31) setPayday(num) }} onBlur={() => { if (!payday || payday < 1) setPayday(25) }} style={numInputStyle} />
                       <span style={unitStyle}>日</span>
                     </div>
                   </div>
                   <div style={fieldStyle}>
-                    <label style={{ fontSize: '12px', color: muted }}>クレカ支払日</label>
+                    <label style={{ fontSize: '14px', color: muted }}>クレカ支払日</label>
                     <div style={unitInputWrapStyle}>
                       <input type="text" inputMode="numeric" value={creditPayday} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { setCreditPayday(''); return } const num = parseInt(val); if (num >= 1 && num <= 31) setCreditPayday(num) }} onBlur={() => { if (!creditPayday || creditPayday < 1) setCreditPayday(25) }} style={{ ...numInputStyle, opacity: showCreditInfo ? 1 : 0.4 }} disabled={!showCreditInfo} />
                       <span style={unitStyle}>日</span>
@@ -503,8 +517,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '14px', borderBottom: `1px solid ${border}`, marginBottom: '14px' }}>
                   <div>
-                    <div style={{ fontSize: '13px', color: ink }}>クレジットカードを使う</div>
-                    <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
+                    <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
+                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
                   </div>
                   <Toggle value={showCreditInfo} onChange={() => setShowCreditInfo(v => !v)} />
                 </div>
@@ -512,6 +526,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
             </div>
 
+        </SubPage>
+      )}
+      {settingsSub === 'push' && (
+        <SubPage title="スマホ通知" onBack={closeSettings} colors={subPageColors}>
             <PushSettings
               userId={user.id}
               colors={{ accent, accentLight, border, ink, muted, inputBg }}
@@ -519,6 +537,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               sectionHeaderStyle={sectionHeaderStyle}
             />
 
+        </SubPage>
+      )}
+      {settingsSub === 'look' && (
+        <SubPage title="見た目" onBack={closeSettings} colors={subPageColors}>
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="palette" />アクセントカラー</div>
               <div style={{ padding: '18px 16px' }}>
@@ -538,15 +560,12 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <SaveBtn onSave={saveAccent} saving={accentSaving} message={accentMessage} />
             </div>
 
-          </div>
-
-          <div>
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="display" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
                 <div>
-                  <div style={{ fontSize: '14px', color: ink }}>ダークモード</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: muted, marginTop: '2px' }}>
+                  <div style={{ fontSize: '16px', color: ink }}>ダークモード</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '14px', color: muted, marginTop: '2px' }}>
                     {darkMode ? <MoonIcon size={13} color={muted} /> : <SunIcon size={13} color={muted} />}
                     <span>{darkMode ? 'ダークモード中' : 'ライトモード中'}</span>
                   </div>
@@ -555,104 +574,106 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
             </div>
 
+        </SubPage>
+      )}
+      {settingsSub === 'data' && (
+        <SubPage title="データ（CSV）" onBack={closeSettings} colors={subPageColors}>
+            <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}><SectionIcon type="database" />データ</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
+                <div>
+                  <div style={{ fontSize: '16px', color: ink }}>CSVエクスポート</div>
+                  <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
+                </div>
+                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
+                <div>
+                  <div style={{ fontSize: '16px', color: ink }}>CSVインポート</div>
+                  <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
+                </div>
+                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', cursor: 'pointer', color: '#fff' }}>取り込む</button>
+              </div>
+            </div>
+
+        </SubPage>
+      )}
+      {settingsSub === 'account' && (
+        <SubPage title="アカウント・アプリ情報" onBack={closeSettings} colors={subPageColors}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
+            <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>登録日</div>
+            <div style={{ fontSize: '15px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
+          </div>
+          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
+            <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>使用期間</div>
+            <div style={{ fontSize: '15px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
+          </div>
+        </div>
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="lock" />アカウント</div>
               <div style={rowStyle}>
                 <div>
-                  <div style={{ fontSize: '12px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
-                  <div style={{ fontSize: '14px', color: ink }}>{user.email}</div>
+                  <div style={{ fontSize: '14px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
+                  <div style={{ fontSize: '16px', color: ink }}>{user.email}</div>
                 </div>
-                <div style={{ fontSize: '11px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
+                <div style={{ fontSize: '13px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
               </div>
               {!isGitHub && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: showPwForm ? `1px solid ${border}` : 'none' }}>
-                    <div style={{ fontSize: '14px', color: ink }}>パスワード変更</div>
-                    <button onClick={() => setShowPwForm(!showPwForm)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '12px', cursor: 'pointer', color: ink2 }}>{showPwForm ? 'キャンセル' : '変更する'}</button>
+                    <div style={{ fontSize: '16px', color: ink }}>パスワード変更</div>
+                    <button onClick={() => setShowPwForm(!showPwForm)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '14px', cursor: 'pointer', color: ink2 }}>{showPwForm ? 'キャンセル' : '変更する'}</button>
                   </div>
                   {showPwForm && (
                     <div style={{ padding: '14px 16px' }}>
                       <div style={{ marginBottom: '8px' }}>
-                        <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
+                        <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
                         <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
                       </div>
                       <div style={{ marginBottom: '10px' }}>
-                        <div style={{ fontSize: '11px', color: muted, marginBottom: '4px' }}>確認</div>
+                        <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>確認</div>
                         <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
                       </div>
-                      {pwMessage && <div style={{ fontSize: '12px', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', background: pwMessageType === 'success' ? accentLight : '#fdf5f3', color: pwMessageType === 'success' ? accent : '#c8553d' }}>{pwMessage}</div>}
-                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
+                      {pwMessage && <div style={{ fontSize: '14px', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', background: pwMessageType === 'success' ? accentLight : '#fdf5f3', color: pwMessageType === 'success' ? accent : '#c8553d' }}>{pwMessage}</div>}
+                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '16px', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
                     </div>
                   )}
                 </div>
               )}
               {isGitHub && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
-                  <div style={{ fontSize: '14px', color: muted }}>パスワード</div>
-                  <div style={{ fontSize: '11px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
+                  <div style={{ fontSize: '16px', color: muted }}>パスワード</div>
+                  <div style={{ fontSize: '13px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
                 </div>
               )}
             </div>
 
             <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="database" />データ</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
-                <div>
-                  <div style={{ fontSize: '14px', color: ink }}>CSVエクスポート</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
-                </div>
-                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
-                <div>
-                  <div style={{ fontSize: '14px', color: ink }}>立替（まだもらっていないお金）</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>相手の分の管理と、受け取りの記録</div>
-                </div>
-                <button onClick={() => navigate('/advances')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>開く</button>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
-                <div>
-                  <div style={{ fontSize: '14px', color: ink }}>自動分類ルール</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>メモの言葉から、カテゴリを自動で決める</div>
-                </div>
-                <button onClick={() => navigate('/rules')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>設定する</button>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
-                <div>
-                  <div style={{ fontSize: '14px', color: ink }}>CSVインポート</div>
-                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
-                </div>
-                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', cursor: 'pointer', color: '#fff' }}>取り込む</button>
-              </div>
-            </div>
-
-            <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="info" />アプリ情報</div>
               <div style={rowStyle}>
-                <div style={{ fontSize: '14px', color: ink }}>バージョン</div>
-                <div style={{ fontSize: '12px', ...MONO, color: muted }}>v{app.version}</div>
+                <div style={{ fontSize: '16px', color: ink }}>バージョン</div>
+                <div style={{ fontSize: '14px', ...MONO, color: muted }}>v{app.version}</div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
-                <div style={{ fontSize: '14px', color: ink }}>制作</div>
-                <div style={{ fontSize: '12px', color: muted }}>my-kakeibo · 2026</div>
+                <div style={{ fontSize: '16px', color: ink }}>制作</div>
+                <div style={{ fontSize: '14px', color: muted }}>my-kakeibo · 2026</div>
               </div>
             </div>
 
             {!showLogoutConfirm ? (
-              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', color: '#c8553d', marginBottom: '12px' }}>ログアウト</button>
+              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '16px', cursor: 'pointer', color: '#c8553d', marginBottom: '12px' }}>ログアウト</button>
             ) : (
               <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '14px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当にログアウトしますか？</div>
+                <div style={{ fontSize: '16px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当にログアウトしますか？</div>
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  <button onClick={handleLogout} style={{ flex: 1, padding: '10px', background: '#c8553d', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}>ログアウト</button>
-                  <button onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', background: surface2, color: muted, border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}>キャンセル</button>
+                  <button onClick={handleLogout} style={{ flex: 1, padding: '10px', background: '#c8553d', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '16px', cursor: 'pointer' }}>ログアウト</button>
+                  <button onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', background: surface2, color: muted, border: 'none', borderRadius: '8px', fontSize: '16px', cursor: 'pointer' }}>キャンセル</button>
                 </div>
               </div>
             )}
-          </div>
-
-        </div>
-      </div>
+        </SubPage>
+      )}
     </div>
   )
 }

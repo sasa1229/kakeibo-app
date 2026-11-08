@@ -22,3 +22,18 @@ export function getTheme(darkMode, accentColor = 'rose') {
     inputBg: darkMode ? '#1c2030' : '#faf8f5',
   }
 }
+
+// 読みやすさの改善を適用した画面で使う文字色（背景との差 4.5 以上）
+const READABLE_ACCENT = {
+  rose: '#a8545e', sky: '#4f6d8c', green: '#44705f', yellow: '#756a18',
+  orchid: '#6f5f92', blue: '#4f6d8c', violet: '#7f6060',
+}
+
+export function getReadableColors(darkMode, accentColor = 'rose') {
+  const theme = getTheme(darkMode, accentColor)
+  return {
+    accent: darkMode ? theme.accent : (READABLE_ACCENT[accentColor] || theme.accent),
+    muted: darkMode ? '#a8b0c0' : '#6b635c',
+    danger: darkMode ? '#f87171' : '#b5462f',
+  }
+}
