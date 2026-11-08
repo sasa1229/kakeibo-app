@@ -53,23 +53,12 @@ export function calculateCashBudgetSpending(transactions, categories, manualSpen
   return { categorySpending, totalSpent: actualTotal + manualAdjustment }
 }
 
-export function calculateSimpleBudgetPlan({ income = 0, savingTarget = 0, cashSpent = 0, creditSpent = 0, cardPaymentDue = 0 }) {
-  const safeIncome = Math.max(0, Number(income) || 0)
-  const safeSaving = Math.max(0, Number(savingTarget) || 0)
-  const safeCash = Math.max(0, Number(cashSpent) || 0)
-  const safeCredit = Math.max(0, Number(creditSpent) || 0)
-  const safeCardPayment = Math.max(0, Number(cardPaymentDue) || 0)
-  const usableMoney = Math.max(0, safeIncome - safeSaving)
-  const dailyLifeMoney = usableMoney - safeCardPayment
-  const totalSpent = safeCash + safeCredit
-  return {
-    usableMoney,
-    dailyLifeMoney,
-    cardPaymentDue: safeCardPayment,
-    totalSpent,
-    remainingMoney: dailyLifeMoney - safeCash,
-    cashRate: totalSpent > 0 ? Math.round(safeCash / totalSpent * 100) : 0,
-  }
+// 月初の見通し：手元＋収入からクレカ支払いと貯金を引いた額に、今月のクレカ上限を足して「使えるお金」とする
+export function calculateSimpleBudgetPlan({ handAmount = 0, income = 0, cardPaymentDue = 0, savingTarget = 0, creditLimit = 0, categoryBudgetTotal = 0 }) {
+  const safe = value => Math.max(0, Number(value) || 0)
+  const cashUsable = safe(handAmount) + safe(income) - safe(cardPaymentDue) - safe(savingTarget)
+  const usableMoney = cashUsable + safe(creditLimit)
+  return { cashUsable, usableMoney, unallocated: usableMoney - safe(categoryBudgetTotal) }
 }
 
 export function calculateSafeToSpend(accountBalance, budgetRemaining) {

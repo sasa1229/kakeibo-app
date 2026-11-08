@@ -67,35 +67,14 @@ test('全体設定を優先し、以前のカテゴリ別設定も初回だけ�
   assert.equal(resolveDeferredBudgetMode({ '__include_deferred:食費': 1, [DEFERRED_BUDGET_KEY]: 0 }), false)
 })
 
-test('収入から先取り貯金と全支出を引いて残額を計算する', () => {
-  const plan = calculateSimpleBudgetPlan({
-    income: 200000,
-    savingTarget: 30000,
-    cashSpent: 50000,
-    creditSpent: 20000,
-    cardPaymentDue: 40000,
-  })
-  assert.deepEqual(plan, {
-    usableMoney: 170000,
-    dailyLifeMoney: 130000,
-    cardPaymentDue: 40000,
-    totalSpent: 70000,
-    remainingMoney: 80000,
-    cashRate: 71,
-  })
+test('手元と収入からクレカ支払いと貯金を引き、クレカ上限を足して使えるお金を出す', () => {
+  const plan = calculateSimpleBudgetPlan({ handAmount: 6996, income: 90000, cardPaymentDue: 30000, savingTarget: 10000, creditLimit: 30000, categoryBudgetTotal: 56000 })
+  assert.deepEqual(plan, { cashUsable: 56996, usableMoney: 86996, unallocated: 30996 })
 })
 
-test('新しいクレカ利用額は今期の現金生活費から二重に引かない', () => {
-  const plan = calculateSimpleBudgetPlan({
-    income: 100000,
-    savingTarget: 10000,
-    cashSpent: 20000,
-    creditSpent: 35000,
-    cardPaymentDue: 30000,
-  })
-  assert.equal(plan.cardPaymentDue, 30000)
-  assert.equal(plan.dailyLifeMoney, 60000)
-  assert.equal(plan.remainingMoney, 40000)
+test('支払いが手元と収入を超えたらマイナスのまま見せる', () => {
+  const plan = calculateSimpleBudgetPlan({ handAmount: 1000, cardPaymentDue: 5000, categoryBudgetTotal: 2000 })
+  assert.deepEqual(plan, { cashUsable: -4000, usableMoney: -4000, unallocated: -6000 })
 })
 
 test('実残高と予算残りの少ないほうを今使える金額にする', () => {
