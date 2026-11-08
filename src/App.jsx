@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import Login from './pages/Login'
 import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
+import { getReadableColors } from './lib/theme'
 
 const Home = lazy(() => import('./pages/Home'))
 const Add = lazy(() => import('./pages/Add'))
@@ -43,10 +44,9 @@ function SideNav({ darkMode, accentColor }) {
   const location = useLocation()
   const navigate = useNavigate()
   const P = PALETTE[accentColor] || PALETTE.rose
-  const accent = P.a
+  const { accent, muted } = getReadableColors(darkMode, accentColor)
   const accentLight = darkMode ? P.a + '22' : P.al
   const ink = darkMode ? '#e8eaf0' : '#1c1816'
-  const muted = darkMode ? '#8892a4' : '#9a918a'
   const activeBg = accentLight
 
   return (
@@ -59,7 +59,7 @@ function SideNav({ darkMode, accentColor }) {
               display: 'flex', alignItems: 'center', gap: '12px',
               padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
               background: accent, color: '#fff',
-              fontSize: '15px', fontWeight: '600', textAlign: 'left',
+              fontSize: '16px', fontWeight: '600', textAlign: 'left',
               margin: '6px 0',
             }}>
               <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -73,7 +73,7 @@ function SideNav({ darkMode, accentColor }) {
             padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
             background: active ? activeBg : 'none',
             color: active ? accent : muted,
-            fontSize: '15px', fontWeight: active ? '600' : '400',
+            fontSize: '16px', fontWeight: active ? '600' : '400',
             textAlign: 'left', transition: 'background 0.15s, color 0.15s',
           }}>
             <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -168,7 +168,7 @@ export default function App() {
   const sidebarBg = darkMode ? '#141720' : '#ffffff'
   const borderColor = darkMode ? '#252a3a' : '#e8e2da'
   const ink = darkMode ? '#e8eaf0' : '#1c1816'
-  const muted = darkMode ? '#8892a4' : '#9a918a'
+  const { muted } = getReadableColors(darkMode, accentColor)
 
   const commonProps = { session, darkMode, accentColor, setAccentColor }
 
@@ -225,12 +225,12 @@ export default function App() {
       }}>
         {/* ロゴ */}
         <div style={{ padding: '24px 20px 16px', borderBottom: `1px solid ${borderColor}` }}>
-          <div style={{ fontSize: '11px', fontFamily: 'monospace', letterSpacing: '0.1em', color: muted }}>KAKEIBO</div>
+          <div style={{ fontSize: '13px', fontFamily: 'monospace', letterSpacing: '0.1em', color: muted }}>KAKEIBO</div>
           <div style={{ fontSize: '20px', fontWeight: '700', color: ink, marginTop: '2px' }}>家計簿</div>
         </div>
         <SideNav darkMode={darkMode} accentColor={accentColor} />
         {/* ユーザー情報 */}
-        <div style={{ padding: '12px 16px', borderTop: `1px solid ${borderColor}`, fontSize: '12px', color: muted }}>
+        <div style={{ padding: '12px 16px', borderTop: `1px solid ${borderColor}`, fontSize: '14px', color: muted }}>
           <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {session.user.email}
           </div>

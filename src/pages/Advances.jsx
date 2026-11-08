@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { supabase } from '../lib/supabase'
-import { getTheme } from '../lib/theme'
+import { getReadableColors, getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { pendingAdvances, pendingByPerson } from '../lib/advances'
@@ -14,7 +14,8 @@ const RECENT_RECEIPTS = 10
 export default function Advances({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const isOnline = useOnlineStatus()
-  const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
+  const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
+  const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const userId = session.user.id
 
   const [transactions, setTransactions] = useState([])
@@ -140,10 +141,10 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
     })
   }
 
-  const inputStyle = { width: '100%', padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '14px', boxSizing: 'border-box' }
+  const inputStyle = { width: '100%', padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '16px', boxSizing: 'border-box' }
   const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '10px' }
-  const ghostButton = { flex: 1, padding: '9px', border: `1px solid ${border}`, borderRadius: '10px', background: surface, color: ink, fontSize: '13px', cursor: 'pointer' }
-  const primaryButton = { flex: 1, padding: '10px', border: 'none', borderRadius: '10px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }
+  const ghostButton = { flex: 1, padding: '9px', border: `1px solid ${border}`, borderRadius: '10px', background: surface, color: ink, fontSize: '15px', cursor: 'pointer' }
+  const primaryButton = { flex: 1, padding: '10px', border: 'none', borderRadius: '10px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
@@ -151,28 +152,28 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate(-1)} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '14px' }}>← 戻る</button>
+          <button onClick={() => navigate(-1)} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px' }}>← 戻る</button>
           <div style={{ fontSize: '19px', fontWeight: '700' }}>立替</div>
         </div>
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '12px', color: muted, lineHeight: 1.8, marginBottom: '12px' }}>
+        <div style={{ fontSize: '14px', color: muted, lineHeight: 1.8, marginBottom: '12px' }}>
           まとめて払った時の「相手の分」です。支出には自分の分だけが入り、相手からもらうと受け取り先の残高が増えます（収入にはなりません）。
           追加画面の「相手の分も払った」から登録できます。
         </div>
 
         {loading ? (
-          <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '13px' }}>読み込み中...</div>
+          <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px' }}>読み込み中...</div>
         ) : (
           <>
             <div style={{ ...cardStyle, background: accentLight, borderColor: `${accent}44` }}>
-              <div style={{ fontSize: '12px', color: muted }}>まだもらっていない合計（{pending.items.length}件）</div>
+              <div style={{ fontSize: '14px', color: muted }}>まだもらっていない合計（{pending.items.length}件）</div>
               <div style={{ fontSize: '28px', fontWeight: '800', color: accent, lineHeight: 1.3 }}>{yen(pending.total)}</div>
               {byPerson.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                   {byPerson.map(entry => (
-                    <span key={entry.person} style={{ fontSize: '12px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px 10px' }}>
+                    <span key={entry.person} style={{ fontSize: '14px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px 10px' }}>
                       {entry.person} {yen(entry.amount)}
                     </span>
                   ))}
@@ -181,7 +182,7 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
             </div>
 
             {pending.items.length === 0 ? (
-              <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '13px', padding: '26px 14px' }}>
+              <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '26px 14px' }}>
                 もらっていない立替はありません
               </div>
             ) : pending.items.map(item => {
@@ -190,17 +191,17 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
                 <div key={transaction.id} style={cardStyle}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '14px', fontWeight: '700', overflowWrap: 'anywhere' }}>
+                      <div style={{ fontSize: '16px', fontWeight: '700', overflowWrap: 'anywhere' }}>
                         {transaction.advance_person || '（名前なし）'}
                       </div>
-                      <div style={{ fontSize: '11px', color: muted, marginTop: '3px', lineHeight: 1.6 }}>
+                      <div style={{ fontSize: '13px', color: muted, marginTop: '3px', lineHeight: 1.6 }}>
                         {transaction.date}・{transaction.memo || transaction.category}
                         <br />全額 {yen(transaction.amount)} のうち相手の分 {yen(item.advance)}
                         {item.received > 0 && `（うち ${yen(item.received)} もらい済み）`}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{ fontSize: '11px', color: muted }}>あと</div>
+                      <div style={{ fontSize: '13px', color: muted }}>あと</div>
                       <div style={{ fontSize: '17px', fontWeight: '800' }}>{yen(item.remaining)}</div>
                     </div>
                   </div>
@@ -211,11 +212,11 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
                         <input type="number" inputMode="numeric" value={receiveForm.amount} onChange={e => setReceiveForm({ ...receiveForm, amount: e.target.value })} placeholder="もらった金額" style={inputStyle} />
                         <input type="date" value={receiveForm.date} onChange={e => setReceiveForm({ ...receiveForm, date: e.target.value })} style={inputStyle} />
                       </div>
-                      <div style={{ fontSize: '11px', color: muted, marginBottom: '6px' }}>受け取った口座・財布（残高が増えます）</div>
+                      <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>受け取った口座・財布（残高が増えます）</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                         {assets.map(asset => (
                           <button key={asset.id} onClick={() => setReceiveForm({ ...receiveForm, assetId: asset.id })}
-                            style={{ padding: '6px 12px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer', border: `1px solid ${receiveForm.assetId === asset.id ? accent : border}`, background: receiveForm.assetId === asset.id ? accent : surface, color: receiveForm.assetId === asset.id ? '#fff' : ink }}>
+                            style={{ padding: '6px 12px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', border: `1px solid ${receiveForm.assetId === asset.id ? accent : border}`, background: receiveForm.assetId === asset.id ? accent : surface, color: receiveForm.assetId === asset.id ? '#fff' : ink }}>
                             {asset.name}
                           </button>
                         ))}
@@ -234,7 +235,7 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button onClick={() => submitEdit(item)} disabled={busy} style={primaryButton}>変更を保存</button>
                         <button onClick={() => setEditing(null)} style={ghostButton}>やめる</button>
-                        <button onClick={() => confirmStop(item)} style={{ ...ghostButton, color: '#c8553d', borderColor: '#f5c4b3' }}>立替をやめる</button>
+                        <button onClick={() => confirmStop(item)} style={{ ...ghostButton, color: danger, borderColor: '#f5c4b3' }}>立替をやめる</button>
                       </div>
                     </div>
                   ) : (
@@ -249,18 +250,18 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
 
             {receipts.length > 0 && (
               <>
-                <div style={{ fontSize: '14px', fontWeight: '700', margin: '18px 0 9px' }}>最近の受け取り</div>
+                <div style={{ fontSize: '16px', fontWeight: '700', margin: '18px 0 9px' }}>最近の受け取り</div>
                 {receipts.slice(0, RECENT_RECEIPTS).map(receipt => {
                   const transaction = txById.get(receipt.transaction_id)
                   return (
                     <div key={receipt.id} style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '8px' }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: '600', overflowWrap: 'anywhere' }}>
+                        <div style={{ fontSize: '15px', fontWeight: '600', overflowWrap: 'anywhere' }}>
                           {transaction?.advance_person || transaction?.memo || '立替'} から {yen(receipt.amount)}
                         </div>
-                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>{receipt.received_on}・{assetName(receipt.asset_id)}</div>
+                        <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{receipt.received_on}・{assetName(receipt.asset_id)}</div>
                       </div>
-                      <button onClick={() => confirmUndo(receipt)} style={{ border: `1px solid ${border}`, background: surface, color: muted, borderRadius: '8px', padding: '5px 10px', fontSize: '12px', cursor: 'pointer' }}>取り消す</button>
+                      <button onClick={() => confirmUndo(receipt)} style={{ border: `1px solid ${border}`, background: surface, color: muted, borderRadius: '8px', padding: '5px 10px', fontSize: '14px', cursor: 'pointer' }}>取り消す</button>
                     </div>
                   )
                 })}

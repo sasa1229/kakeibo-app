@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
-import { getTheme } from '../lib/theme'
+import { getReadableColors, getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import { orderServices } from '../lib/paymentServices'
 import {
@@ -33,7 +33,8 @@ function formatMonth(key) {
 
 export default function RecurringSettings({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
-  const { dm, accent, accentLight, bg, surface, ink, muted, border, inputBg } = getTheme(darkMode, accentColor)
+  const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
+  const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const [schedules, setSchedules] = useState([])
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
@@ -160,8 +161,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
     else fetchAll()
   }
 
-  const inputStyle = { width: '100%', padding: '11px 12px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '14px', boxSizing: 'border-box' }
-  const labelStyle = { display: 'block', fontSize: '12px', color: muted, marginBottom: '5px' }
+  const inputStyle = { width: '100%', padding: '11px 12px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '16px', boxSizing: 'border-box' }
+  const labelStyle = { display: 'block', fontSize: '14px', color: muted, marginBottom: '5px' }
   const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '10px' }
   const yen = value => `¥${Math.round(value).toLocaleString()}`
 
@@ -171,13 +172,13 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '14px' }}>← 設定</button>
+          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
           <div style={{ fontSize: '19px', fontWeight: '700' }}>サブスク・定期支出</div>
         </div>
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '12px', color: muted, lineHeight: 1.7, marginBottom: '12px' }}>
+        <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7, marginBottom: '12px' }}>
           家賃やサブスクなど、決まった間隔で払うものを登録します。支払日の入力は不要で、
           <b style={{ color: ink }}>その月に入ると自動で1日付の支出として記録されます</b>。
         </div>
@@ -186,19 +187,19 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
           <div style={{ ...cardStyle, background: accentLight, borderColor: `${accent}44` }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '10px' }}>
               <div>
-                <div style={{ fontSize: '12px', color: muted }}>毎月の合計（{summary.count}件）</div>
+                <div style={{ fontSize: '14px', color: muted }}>毎月の合計（{summary.count}件）</div>
                 <div style={{ fontSize: '28px', fontWeight: '800', color: accent, lineHeight: 1.2 }}>{yen(summary.monthly)}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '11px', color: muted }}>1年間では</div>
+                <div style={{ fontSize: '13px', color: muted }}>1年間では</div>
                 <div style={{ fontSize: '16px', fontWeight: '700' }}>{yen(summary.yearly)}</div>
               </div>
             </div>
-            <div style={{ fontSize: '10px', color: muted, marginTop: '6px' }}>年払いなど月をまたぐものは、月あたりに割った金額で計算しています</div>
+            <div style={{ fontSize: '12px', color: muted, marginTop: '6px' }}>年払いなど月をまたぐものは、月あたりに割った金額で計算しています</div>
             {summary.categories.length > 1 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
                 {summary.categories.map(category => (
-                  <span key={category.name} style={{ fontSize: '11px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px 9px' }}>
+                  <span key={category.name} style={{ fontSize: '13px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px 9px' }}>
                     {category.name} {yen(category.amount)}
                   </span>
                 ))}
@@ -208,7 +209,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
         )}
 
         {!showForm && (
-          <button onClick={() => setShowForm(true)} style={{ width: '100%', padding: '13px', marginBottom: '14px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '14px', fontWeight: '700', cursor: 'pointer' }}>
+          <button onClick={() => setShowForm(true)} style={{ width: '100%', padding: '13px', marginBottom: '14px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}>
             ＋ 新しいサブスク・定期支出を追加
           </button>
         )}
@@ -233,7 +234,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
             </div>
             {form.payment_type === 'asset' && <div style={{ marginBottom: '10px' }}><label style={labelStyle}>口座・財布（記録時に残高から引かれます）</label><select value={form.asset_id} onChange={e => updateForm('asset_id', e.target.value)} style={inputStyle}><option value="">選択してください</option>{assets.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></div>}
             {form.payment_type === 'credit' && <div style={{ marginBottom: '10px' }}><label style={labelStyle}>クレカ・後払い</label><select value={form.credit_card} onChange={e => updateForm('credit_card', e.target.value)} style={inputStyle}><option value="">選択してください</option>{services.map(service => <option key={service.id} value={service.name}>{service.name}</option>)}</select></div>}
-            <div style={{ fontSize: '11px', color: muted, lineHeight: 1.6 }}>
+            <div style={{ fontSize: '13px', color: muted, lineHeight: 1.6 }}>
               「いつから」の月に入った時点で、1日付の支出として記録されます。
             </div>
             <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
@@ -243,9 +244,9 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
           </div>
         )}
 
-        <div style={{ fontSize: '14px', fontWeight: '700', margin: '18px 0 9px' }}>登録済み</div>
+        <div style={{ fontSize: '16px', fontWeight: '700', margin: '18px 0 9px' }}>登録済み</div>
         {schedules.length === 0 ? (
-          <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '13px', padding: '28px 14px' }}>まだ登録がありません</div>
+          <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '28px 14px' }}>まだ登録がありません</div>
         ) : schedules.map(schedule => {
           const interval = scheduleInterval(schedule)
           const dueNow = schedule.is_active && isScheduleDueInMonth(schedule, thisMonth)
@@ -255,8 +256,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
             <div key={schedule.id} style={{ ...cardStyle, opacity: schedule.is_active ? 1 : 0.65 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '14px', fontWeight: '700' }}>{schedule.name}</div>
-                  <div style={{ fontSize: '11px', color: muted, marginTop: '3px', lineHeight: 1.6 }}>
+                  <div style={{ fontSize: '16px', fontWeight: '700' }}>{schedule.name}</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '3px', lineHeight: 1.6 }}>
                     {schedule.category || 'カテゴリなし'}・{scheduleIntervalLabel(schedule)}
                     {interval > 1 && `・月あたり${yen(monthlyAmount(schedule))}`}
                     {schedule.credit_card ? `・${schedule.credit_card}` : asset ? `・${asset.name}` : ''}
@@ -264,7 +265,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
                   <div style={{ fontSize: '16px', fontWeight: '800' }}>{yen(schedule.amount)}</div>
-                  <div style={{ fontSize: '10px', color: !schedule.is_active ? muted : dueNow ? '#16a34a' : muted }}>
+                  <div style={{ fontSize: '12px', color: !schedule.is_active ? muted : dueNow ? '#16a34a' : muted }}>
                     {!schedule.is_active ? '停止中' : dueNow ? '今月分は記録済み' : next ? `次は${formatMonth(next)}` : ''}
                   </div>
                 </div>
@@ -272,7 +273,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
               <div style={{ display: 'flex', gap: '7px' }}>
                 <button onClick={() => startEdit(schedule)} style={{ flex: 1, padding: '7px', border: `1px solid ${border}`, borderRadius: '8px', background: surface, color: ink, cursor: 'pointer' }}>編集</button>
                 <button onClick={() => toggleSchedule(schedule)} style={{ flex: 1, padding: '7px', border: `1px solid ${border}`, borderRadius: '8px', background: surface, color: accent, cursor: 'pointer' }}>{schedule.is_active ? '一時停止' : '再開'}</button>
-                <button onClick={() => deleteSchedule(schedule)} style={{ padding: '7px 12px', border: '1px solid #f5c4b3', borderRadius: '8px', background: surface, color: '#c8553d', cursor: 'pointer' }}>削除</button>
+                <button onClick={() => deleteSchedule(schedule)} style={{ padding: '7px 12px', border: '1px solid #f5c4b3', borderRadius: '8px', background: surface, color: danger, cursor: 'pointer' }}>削除</button>
               </div>
             </div>
           )
