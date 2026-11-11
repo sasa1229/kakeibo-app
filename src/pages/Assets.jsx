@@ -343,7 +343,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 <div style={{ fontSize: '15px', color: ink, fontWeight: '500' }}>手元残高に含める</div>
                 <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>ONにすると手元残高の計算に含まれます</div>
               </div>
-              <button onClick={() => setForm(f => ({ ...f, include_in_balance: !f.include_in_balance }))} style={{
+              <button className="switch" onClick={() => setForm(f => ({ ...f, include_in_balance: !f.include_in_balance }))} style={{
                 width: '48px', height: '26px', borderRadius: '13px',
                 background: form.include_in_balance ? accent : border,
                 border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,

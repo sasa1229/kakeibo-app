@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 import {
   calculateCashBudgetSpending,
   calculateSimpleBudgetPlan,
-  calculateSafeToSpend,
-  calculateSpendingPace,
   DEFERRED_BUDGET_KEY,
   makeBudgetPeriodKey,
   resolveBudgetPeriod,
@@ -75,62 +73,4 @@ test('手元と収入からクレカ支払いと貯金を引き、クレカ上�
 test('支払いが手元と収入を超えたらマイナスのまま見せる', () => {
   const plan = calculateSimpleBudgetPlan({ handAmount: 1000, cardPaymentDue: 5000, categoryBudgetTotal: 2000 })
   assert.deepEqual(plan, { cashUsable: -4000, usableMoney: -4000, unallocated: -6000 })
-})
-
-test('実残高と予算残りの少ないほうを今使える金額にする', () => {
-  assert.equal(calculateSafeToSpend(80000, 60000), 60000)
-  assert.equal(calculateSafeToSpend(30000, 60000), 30000)
-  assert.equal(calculateSafeToSpend(30000, -1000), 0)
-})
-
-test('期間外ではペース計算しない', () => {
-  const pace = calculateSpendingPace({
-    periodStartKey: '2026-09-01', periodEndKey: '2026-09-30', todayKey: '2026-10-02',
-  })
-  assert.equal(pace.active, false)
-})
-
-test('期間の序盤は1日あたりの目安だけ返す', () => {
-  const pace = calculateSpendingPace({
-    periodStartKey: '2026-09-01', periodEndKey: '2026-09-30', todayKey: '2026-09-02',
-    safeToSpend: 29000, dailyLifeMoney: 100000, cashSpent: 5000,
-  })
-  assert.equal(pace.status, 'unknown')
-  assert.equal(pace.daysLeft, 29)
-  assert.equal(pace.dailyAllowance, 1000)
-})
-
-test('固定費を除いた変動費のペースで月末を見込む', () => {
-  // 10日経過・変動費20,000円（1日2,000円）・固定費50,000円。残り20日で+40,000円
-  const pace = calculateSpendingPace({
-    periodStartKey: '2026-09-01', periodEndKey: '2026-09-30', todayKey: '2026-09-10',
-    safeToSpend: 30000, dailyLifeMoney: 100000, cashSpent: 70000, fixedSpent: 50000,
-  })
-  assert.equal(pace.projectedSpent, 70000 + 2000 * 20)
-  assert.equal(pace.projectedRemaining, -10000)
-  assert.equal(pace.status, 'over')
-  assert.equal(pace.daysLeft, 21)
-})
-
-test('予算に収まる見込みなら順調、9割超なら注意', () => {
-  const base = {
-    periodStartKey: '2026-09-01', periodEndKey: '2026-09-30', todayKey: '2026-09-10',
-    safeToSpend: 50000, dailyLifeMoney: 100000,
-  }
-  assert.equal(calculateSpendingPace({ ...base, cashSpent: 20000 }).status, 'good')
-  // 10日で36,000円 → 残り20日で+72,000円 = 108,000円（超過）
-  assert.equal(calculateSpendingPace({ ...base, cashSpent: 36000 }).status, 'over')
-  // 10日で28,000円 → 28,000 + 56,000 = 84,000円 → 84%（順調）
-  assert.equal(calculateSpendingPace({ ...base, cashSpent: 28000 }).status, 'good')
-  // 10日で31,000円 → 31,000 + 62,000 = 93,000円 → 93%（注意）
-  assert.equal(calculateSpendingPace({ ...base, cashSpent: 31000 }).status, 'caution')
-})
-
-test('使える金額がなければ目安は0円になる', () => {
-  const pace = calculateSpendingPace({
-    periodStartKey: '2026-09-01', periodEndKey: '2026-09-30', todayKey: '2026-09-15',
-    safeToSpend: 0, dailyLifeMoney: 0, cashSpent: 0,
-  })
-  assert.equal(pace.dailyAllowance, 0)
-  assert.equal(pace.status, 'good')
 })

@@ -128,7 +128,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
                   引き落とし日の前に、金額と口座の残高をお知らせします（毎朝9時ごろ）
                 </div>
               </div>
-              <button onClick={toggle} disabled={busy} aria-label="カード引き落としの通知" aria-pressed={active}
+              <button className="switch" onClick={toggle} disabled={busy} aria-label="カード引き落としの通知" aria-pressed={active}
                 style={{ width: '48px', height: '26px', borderRadius: '13px', background: active ? accent : border, border: 'none', cursor: busy ? 'default' : 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0, opacity: busy ? 0.6 : 1 }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: active ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
               </button>

@@ -21,6 +21,13 @@ input, select, button, textarea {
   font-size: 16px;
 }
 
+/* スマホでは指で押しやすいよう、ボタンの高さを最低44pxにする（スイッチは見た目どおり） */
+@media (pointer: coarse) {
+  button:not(.switch) {
+    min-height: 44px;
+  }
+}
+
 a {
   text-decoration: none;
   color: inherit;

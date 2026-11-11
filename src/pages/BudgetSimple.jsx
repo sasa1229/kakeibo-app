@@ -523,11 +523,11 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '14px 16px 12px' }}>
         <div style={{ fontSize: '20px', fontWeight: '800', marginBottom: '12px' }}>予算</div>
         <div style={{ ...card, padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <button onClick={() => setCurrentDate(date => subMonths(date, 1))} style={{ border: 'none', background: accentLight, color: accent, borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '18px' }}>‹</button>
+          <button onClick={() => setCurrentDate(date => subMonths(date, 1))} style={{ border: 'none', background: accentLight, color: accent, borderRadius: '50%', width: '44px', height: '44px', cursor: 'pointer', fontSize: '18px' }}>‹</button>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '15px', fontWeight: '800' }}>{periodLabel}</div>
           </div>
-          <button onClick={() => setCurrentDate(date => addMonths(date, 1))} style={{ border: 'none', background: accentLight, color: accent, borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '18px' }}>›</button>
+          <button onClick={() => setCurrentDate(date => addMonths(date, 1))} style={{ border: 'none', background: accentLight, color: accent, borderRadius: '50%', width: '44px', height: '44px', cursor: 'pointer', fontSize: '18px' }}>›</button>
         </div>
       </div>
 

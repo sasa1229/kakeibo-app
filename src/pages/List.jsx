@@ -10,7 +10,6 @@ import { OptionList, SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import { fmtJST } from '../lib/utils'
-import { scheduleIntervalLabel } from '../lib/recurring'
 import { spendAmount } from '../lib/advances'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -134,8 +133,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
   const [goals, setGoals] = useState([])
-  const [recurringSchedules] = useState([])
-  const [showRecurringList, setShowRecurringList] = useState(false)
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
@@ -733,55 +730,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
 
-      {/* 定期払い一覧モーダル */}
-      {showRecurringList && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowRecurringList(false)} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '480px', maxHeight: '80vh', overflow: 'hidden', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '15px', fontWeight: 'bold', color: ink, display: 'flex', alignItems: 'center', gap: '6px' }}><ListIcn type="repeat" size={15} color={ink} /> 定期払い一覧</div>
-              <button onClick={() => setShowRecurringList(false)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '20px' }}>×</button>
-            </div>
-            <div style={{ overflowY: 'auto', padding: '8px 16px' }}>
-              {recurringSchedules.length === 0 ? (
-                <div style={{ textAlign: 'center', color: muted, padding: '40px', fontSize: '15px' }}>定期払いがまだありません</div>
-              ) : recurringSchedules.map(s => {
-                const asset = assets.find(a => a.id === s.asset_id)
-                return (
-                  <div key={s.id} style={{ padding: '12px 0', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '16px', fontWeight: 'bold', color: ink }}>{s.name}</span>
-                        {!s.is_active && <span style={{ fontSize: '12px', color: muted, background: border, padding: '1px 6px', borderRadius: '4px' }}>停止中</span>}
-                      </div>
-                      <div style={{ fontSize: '13px', color: muted }}>
-                        {scheduleIntervalLabel(s)} ¥{s.amount.toLocaleString()} · {s.category}
-                        {asset && <span style={{ color: asset.color, marginLeft: '6px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AssetIcon type={asset.type} size={11} color={asset.color} />{asset.name}</span>}
-                        {s.credit_card && <span style={{ color: accent, marginLeft: '6px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><ListIcn type="card" size={11} color={accent} />{s.credit_card}</span>}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 'bold', color: dm ? '#f87171' : '#c8553d' }}>-¥{s.amount.toLocaleString()}</span>
-                      <button onClick={async () => { await supabase.from('recurring_schedules').update({ is_active: !s.is_active }).eq('id', s.id); fetchData() }}
-                        style={{ fontSize: '13px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: `1px solid ${border}`, background: 'none', color: s.is_active ? '#f87171' : '#34d399' }}>
-                        {s.is_active ? '停止' : '再開'}
-                      </button>
-                      <button onClick={() => setDialog({
-                        title: 'この定期支払いを削除しますか？',
-                        message: 'この操作は取り消せません。',
-                        confirmLabel: '削除する', danger: true,
-                        onConfirm: async () => { await supabase.from('recurring_schedules').delete().eq('id', s.id); fetchData() },
-                      })}
-                        style={{ fontSize: '13px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', border: 'none', background: 'none', color: '#ef4444' }}>削除</button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {subPageContent}
 
       {!subPageContent && <>
@@ -799,11 +747,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
         <div style={{ background: surface, borderRadius: '12px', padding: '6px 10px', border: `1px solid ${border}`, marginBottom: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>‹</button>
+            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>‹</button>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
             </div>
-            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>›</button>
+            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>›</button>
           </div>
         </div>
 

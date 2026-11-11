@@ -52,11 +52,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
-  const [recurringName, setRecurringName] = useState('')
-  const [recurringAmount, setRecurringAmount] = useState('')
-  const [recurringCategory, setRecurringCategory] = useState('')
-  const [recurringMonths, setRecurringMonths] = useState('custom')
-  const [recurringMonthsCustom, setRecurringMonthsCustom] = useState('1')
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [showNumpad, setShowNumpad] = useState(false)
@@ -69,9 +64,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [transferTo, setTransferTo] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
   const [transferMemo, setTransferMemo] = useState('')
-  const [recurringPaymentType, setRecurringPaymentType] = useState('')
-  const [recurringAssetId, setRecurringAssetId] = useState('')
-  const [recurringCardName, setRecurringCardName] = useState('')
   const [assets, setAssets] = useState([])
   const [creditCards, setCreditCards] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
@@ -155,8 +147,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
         const first = data2.find(c => c.type === type && c.name === savedCategory) || data2.find(c => c.type === type)
         if (first) setCategory(first.name)
-        const expFirst = data2.find(c => c.type === 'expense')
-        if (expFirst) setRecurringCategory(expFirst.name)
       }
       return
     }
@@ -164,8 +154,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
     const first = data.find(c => c.type === type && c.name === savedCategory) || data.find(c => c.type === type)
     if (first) setCategory(first.name)
-    const expFirst = data.find(c => c.type === 'expense')
-    if (expFirst) setRecurringCategory(expFirst.name)
   }
 
   async function fetchAssets() {
@@ -301,11 +289,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const [y, m, d] = value.split('-').map(Number)
     setBillingMonth(format(addMonths(new Date(y, m - 1, d), 1), 'yyyy-MM'))
   }
-
-  // 実際の繰り返し月数（プリセット or カスタム入力）
-  const actualRecurringMonths = recurringMonths === 'custom'
-    ? (parseInt(recurringMonthsCustom) || 1)
-    : recurringMonths
 
   async function handleReceiptScan(file) {
     if (!file) return
@@ -528,33 +511,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setLoading(false)
   }
 
-  async function handleRecurring() {
-    if (!recurringName || !recurringAmount) return notify('名前と金額を入力してください')
-    setLoading(true)
-    const { error } = await supabase.from('recurring_schedules').insert({
-      user_id: session.user.id, name: recurringName, amount: parseInt(recurringAmount),
-      category: recurringCategory, payment_day: 1,
-      payment_months: actualRecurringMonths,
-      start_month: format(new Date(), 'yyyy-MM'),
-      asset_id: recurringAssetId || null, credit_card: recurringCardName || null,
-      is_credit: !!recurringCardName, is_active: true,
-    })
-    if (error) {
-      setNotice({
-        type: 'error', title: '定期払いを保存できませんでした',
-        message: getUserErrorMessage(error, '定期払いの保存に失敗しました'),
-        onRetry: handleRecurring,
-      })
-      setLoading(false)
-      return
-    }
-    // 今月分をすぐ明細へ記録する（失敗しても次にホームを開いたときに記録される）
-    if (isOnline) await supabase.rpc('apply_due_recurring')
-    setDone(true)
-    setTimeout(() => { setDone(false); navigate('/') }, 900)
-    setLoading(false)
-  }
-
   async function handleTransfer() {
     if (!transferAmount || parseInt(transferAmount) <= 0) return notify('金額を入力してください')
     if (!transferFrom) return notify('振替元を選んでください')
@@ -681,40 +637,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       )}
     </div>
   ) : null
-
-  // 資産ボタン
-  const AssetButtons = ({ value, onChange, excludeCredit = false }) => {
-    const list = excludeCredit ? assets.filter(a => a.type !== 'credit') : assets
-    return (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-        <button onClick={() => onChange('')} style={{
-          padding: '8px 14px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer',
-          border: `2px solid ${value === '' ? ink : border}`,
-          background: value === '' ? ink : surface, color: value === '' ? bg : ink,
-        }}>未選択</button>
-        {list.map(a => (
-          <button key={a.id} onClick={() => onChange(a.id)} style={{
-            padding: '8px 14px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer',
-            border: `2px solid ${value === a.id ? a.color : border}`,
-            background: value === a.id ? a.color : surface,
-            color: value === a.id ? '#fff' : ink,
-            display: 'flex', alignItems: 'center', gap: '5px',
-          }}>
-            <AssetIcon type={a.type} size={14} />
-            <span>{a.name}</span>
-            <span style={{ fontSize: '13px', opacity: 0.7 }}>¥{(a.balance||0).toLocaleString()}</span>
-          </button>
-        ))}
-      </div>
-    )
-  }
-
-  // 定期払いのクレカ一覧（payment_servicesのcredit_card種別 + credit_cardsテーブル両方対応）
-  const recurringCreditCardList = (() => {
-    const fromPs = paymentServices.filter(p => p.kind === 'credit_card')
-    if (fromPs.length > 0) return fromPs
-    return creditCards
-  })()
 
   // ── 選択画面の定義 ──
   const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
@@ -1150,154 +1072,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                 : loading ? '処理中...'
                 : !isOnline ? 'オフラインでは利用できません'
                 : isPointDiscount ? 'ポイントを適用する' : '追加する'}
-            </button>
-          </>
-        )}
-
-        {/* ── 定期タブ ── */}
-        {tab === 'recurring' && (
-          <>
-            <div style={{ background: dm ? '#1a1800' : '#fdf9ed', border: `1px solid ${dm ? '#3a3000' : '#f0d080'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '15px', color: dm ? '#d4a800' : '#b8860b', lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-              <AddIcn type="repeat" size={14} color={dm ? '#d4a800' : '#b8860b'} /><span>一度登録すると毎月（または数ヶ月ごと）自動で記録されます</span>
-            </div>
-
-            <div style={sectionGap}>
-              <label style={labelStyle}>支出名</label>
-              <input type="text" value={recurringName} onChange={e => setRecurringName(e.target.value)}
-                placeholder="例：Netflix、家賃..." style={inputStyle} />
-            </div>
-
-            <div style={sectionGap}>
-              <label style={labelStyle}>金額（1回の支払い）</label>
-              <input type="number" value={recurringAmount} onChange={e => setRecurringAmount(e.target.value)}
-                placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
-            </div>
-
-            <div style={sectionGap}>
-              <label style={labelStyle}>カテゴリ</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {getCats('expense').map(c => (
-                  <button key={c.id} onClick={() => setRecurringCategory(c.name)} style={{
-                    padding: '8px 16px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer',
-                    border: `2px solid ${recurringCategory === c.name ? c.color : border}`,
-                    background: recurringCategory === c.name ? c.color : surface,
-                    color: recurringCategory === c.name ? '#fff' : ink,
-                    fontWeight: recurringCategory === c.name ? '600' : '400',
-                    display: 'flex', alignItems: 'center', gap: '6px',
-                  }}>
-                    {c.icon && !c.icon.startsWith('ti-') ? (
-                      <CatIcon id={c.icon} size={14} color={recurringCategory === c.name ? 'rgba(255,255,255,0.9)' : c.color} />
-                    ) : (
-                      <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: recurringCategory === c.name ? 'rgba(255,255,255,0.8)' : c.color, display: 'inline-block', flexShrink: 0 }} />
-                    )}
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* ── 繰り返し間隔（プリセット＋直接入力） ── */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>繰り返し間隔</label>
-              {/* 直接入力欄（常時表示） */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <input
-                  type="number"
-                  value={recurringMonthsCustom}
-                  onChange={e => {
-                    setRecurringMonths('custom')
-                    setRecurringMonthsCustom(e.target.value)
-                  }}
-                  onBlur={e => {
-                    const v = Math.max(1, Math.min(24, parseInt(e.target.value) || 1))
-                    setRecurringMonthsCustom(String(v))
-                  }}
-                  min={1}
-                  max={24}
-                  style={{ ...inputStyle, maxWidth: '80px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }}
-                />
-                <span style={{ fontSize: '16px', color: muted }}>ヶ月ごと</span>
-              </div>
-              {/* プリセットショートカット */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '6px' }}>
-                {[
-                  { val: 1, label: '毎月' },
-                  { val: 2, label: '2ヶ月' },
-                  { val: 3, label: '3ヶ月' },
-                  { val: 6, label: '半年' },
-                ].map(opt => (
-                  <button key={opt.val} onClick={() => { setRecurringMonths('custom'); setRecurringMonthsCustom(String(opt.val)) }} style={{
-                    padding: '8px 2px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
-                    border: `2px solid ${actualRecurringMonths === opt.val ? dm ? '#d4a800' : '#b8860b' : border}`,
-                    background: actualRecurringMonths === opt.val ? (dm ? '#d4a800' : '#b8860b') : surface,
-                    color: actualRecurringMonths === opt.val ? '#fff' : muted,
-                    fontWeight: actualRecurringMonths === opt.val ? '700' : '400',
-                  }}>{opt.label}</button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '14px', color: muted, display: 'flex', alignItems: 'center', gap: '5px' }}><AddIcn type="calendar" size={13} color={muted} /> {actualRecurringMonths === 1 ? '毎月' : `${actualRecurringMonths}ヶ月ごと`} · 月初に自動記録</span>
-              <span style={{ fontSize: '16px', fontWeight: '700', color: dm ? '#d4a800' : '#b8860b' }}>今月から自動登録</span>
-            </div>
-
-            {/* 支払い元 */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>支払い元（任意）</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                {[
-                  { key: '',       label: '未設定', icn: null    },
-                  { key: 'asset',  label: '口座',   icn: 'bank'  },
-                  { key: 'credit', label: 'クレカ', icn: 'card'  },
-                ].map(opt => (
-                  <button key={opt.key} onClick={() => { setRecurringPaymentType(opt.key); setRecurringAssetId(''); setRecurringCardName('') }} style={{
-                    padding: '8px 16px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer',
-                    border: `2px solid ${recurringPaymentType === opt.key ? accent : border}`,
-                    background: recurringPaymentType === opt.key ? accent : surface,
-                    color: recurringPaymentType === opt.key ? '#fff' : muted,
-                    fontWeight: recurringPaymentType === opt.key ? '600' : '400',
-                    display: 'flex', alignItems: 'center', gap: '5px',
-                  }}>
-                    {opt.icn && <AddIcn type={opt.icn} size={13} color={recurringPaymentType === opt.key ? '#fff' : muted} />}
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              {recurringPaymentType === 'asset' && (
-                <AssetButtons value={recurringAssetId} onChange={setRecurringAssetId} />
-              )}
-              {recurringPaymentType === 'credit' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {recurringCreditCardList.length === 0 ? (
-                    <div style={{ fontSize: '15px', color: muted, padding: '10px 12px', background: surface, borderRadius: '10px', border: `1px solid ${border}` }}>
-                      カテゴリ管理からクレカを登録してください
-                    </div>
-                  ) : (
-                    recurringCreditCardList.map(c => (
-                      <button key={c.id} onClick={() => setRecurringCardName(c.name)} style={{
-                        padding: '8px 14px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer',
-                        border: `2px solid ${recurringCardName === c.name ? c.color : border}`,
-                        background: recurringCardName === c.name ? c.color : surface,
-                        color: recurringCardName === c.name ? '#fff' : ink,
-                        display: 'flex', alignItems: 'center', gap: '5px',
-                      }}><AddIcn type="card" size={12} color={recurringCardName === c.name ? '#fff' : (c.color || accent)} /> {c.name}</button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            <button onClick={handleRecurring} disabled={loading} style={{
-              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#d4a800' : '#b8860b'),
-              color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '16px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1,
-            }}>
-              {done
-                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 登録しました！</span>
-                : loading ? '登録中...'
-                : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="repeat" size={17} color="#fff" /> 定期支出を登録する</span>}
             </button>
           </>
         )}

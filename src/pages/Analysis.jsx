@@ -169,7 +169,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ background: surface, borderRadius: '14px', padding: '10px 16px', border: `1px solid ${border}`, marginBottom: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{
-              width: '34px', height: '34px', borderRadius: '50%', background: accentLight,
+              width: '44px', height: '44px', borderRadius: '50%', background: accentLight,
               border: `1px solid ${border}`, color: accent, fontSize: '18px',
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>‹</button>
@@ -177,7 +177,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
               <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
             </div>
             <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{
-              width: '34px', height: '34px', borderRadius: '50%', background: accentLight,
+              width: '44px', height: '44px', borderRadius: '50%', background: accentLight,
               border: `1px solid ${border}`, color: accent, fontSize: '18px',
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>›</button>
