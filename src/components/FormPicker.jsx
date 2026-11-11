@@ -56,7 +56,7 @@ export function OptionList({ options, value, onSelect, emptyText, colors }) {
             background: selected ? accentLight : surface,
             border: `${selected ? 2 : 1}px solid ${selected ? accent : border}`, borderRadius: '12px',
           }}>
-            {option.icon && <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px', flexShrink: 0 }}>{option.icon}</span>}
+            {option.icon && <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '20px', flexShrink: 0 }}>{option.icon}</span>}
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: '16px', fontWeight: selected ? '700' : '500', color: ink, overflowWrap: 'anywhere' }}>{option.label}</span>
               {option.description && <span style={{ display: 'block', fontSize: '13px', color: muted, marginTop: '2px', lineHeight: 1.5 }}>{option.description}</span>}

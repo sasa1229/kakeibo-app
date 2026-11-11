@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { spendAmount } from '../lib/advances'
 import { addDays, addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
-import { supabase } from '../lib/supabaseOffline'
+import { readCache, supabase } from '../lib/supabaseOffline'
+import { byManualOrder } from '../lib/cachedOrder'
 import { CatIcon } from '../lib/catIcons'
 import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { PickerRow, SubPage } from '../components/FormPicker'
@@ -85,6 +86,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const [categoryInput, setCategoryInput] = useState('')
   const [showOnlyUnset, setShowOnlyUnset] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
   const [message, setMessage] = useState('')
   const [dialog, setDialog] = useState(null)
 
@@ -163,8 +165,23 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   useEffect(() => { window.scrollTo(0, 0) }, [budgetSub])
 
   useEffect(() => {
+    function applyBudgetRows(rows) {
+      const budgetMap = {}
+      ;(rows || []).forEach(item => { budgetMap[item.category] = item.amount })
+      setAllBudgets(budgetMap)
+    }
     async function load() {
-      setLoading(true)
+      // 開いた直後は前回の内容をすぐ出し、最新の内容はこのあと読み込んで入れ替える
+      if (reloadKey === 0) {
+        const [cTx, cCats, cBudgets, cAssets] = await Promise.all(['transactions', 'categories', 'budgets', 'assets'].map(table => readCache(table, session.user.id)))
+        if (cTx && cCats && cBudgets) {
+          setTransactions(cTx)
+          setCategories(byManualOrder(cCats))
+          setAssets(byManualOrder(cAssets || []))
+          applyBudgetRows(cBudgets)
+          setLoading(false)
+        }
+      }
       const [{ data: tx }, { data: cats }, { data: storedBudgets }, { data: profile }, { data: storedAssets }] = await Promise.all([
         supabase.from('transactions').select('*').eq('user_id', session.user.id),
         supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
@@ -175,9 +192,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       setTransactions(tx || [])
       setCategories(cats || [])
       setAssets(storedAssets || [])
-      const budgetMap = {}
-      ;(storedBudgets || []).forEach(item => { budgetMap[item.category] = item.amount })
-      setAllBudgets(budgetMap)
+      applyBudgetRows(storedBudgets)
       if (profile?.payday) {
         setPayday(profile.payday)
         setPaydayInput(String(profile.payday))
@@ -185,7 +200,13 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       setLoading(false)
     }
     load()
-  }, [session.user.id])
+  }, [session.user.id, reloadKey])
+  // 下に引っ張って更新
+  useEffect(() => {
+    const handler = () => setReloadKey(key => key + 1)
+    window.addEventListener('app-refresh', handler)
+    return () => window.removeEventListener('app-refresh', handler)
+  }, [])
 
   function changeMode(nextMode) {
     setMode(nextMode)

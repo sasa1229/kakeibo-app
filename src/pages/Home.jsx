@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabaseOffline'
+import { readCache, supabase } from '../lib/supabaseOffline'
+import { byManualOrder } from '../lib/cachedOrder'
 import { format, addDays, addMonths, subMonths, endOfMonth } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
@@ -40,6 +41,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [cardSettings, setCardSettings] = useState([])
   const [dueCardNames, setDueCardNames] = useState([])
   const recurringApplied = useRef(false)
+  const cacheShownRef = useRef(false)
   const [hideAmounts, setHideAmounts] = useState(false)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -63,6 +65,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   )
 
   useEffect(() => { fetchData() }, [currentDate])
+  // 下に引っ張って更新
+  useEffect(() => {
+    const handler = () => fetchData()
+    window.addEventListener('app-refresh', handler)
+    return () => window.removeEventListener('app-refresh', handler)
+  }, [currentDate])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -77,8 +85,47 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     return () => window.removeEventListener('homeBudgetModeChange', handler)
   }, [])
 
+  function applyTransactions(txData) {
+    setAllTransactions(txData)
+    setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
+    setNextMonthCredits(txData.filter(t =>
+      (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
+      t.billing_month?.trim() === monthKey
+    ))
+    setThisMonthCredits(txData.filter(t =>
+      (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
+      t.date?.startsWith(monthKey)
+    ))
+  }
+
+  function applyBudgets(budgetData) {
+    const map = {}
+    budgetData.forEach(b => { map[b.category] = b.amount })
+    setAllBudgets(map)
+  }
+
+  // 開いた直後は前回の内容をすぐ出し、最新の内容はこのあと読み込んで入れ替える
+  async function showCached() {
+    const userId = session.user.id
+    const [txData, catData, profileRows, assetData, budgetData] = await Promise.all(
+      ['transactions', 'categories', 'profiles', 'assets', 'budgets'].map(table => readCache(table, userId)))
+    if (txData) applyTransactions(txData)
+    if (catData) setCategories(byManualOrder(catData))
+    if (assetData) setAssets(assetData)
+    if (budgetData) applyBudgets(budgetData)
+    const cachedProfile = profileRows?.[0]
+    if (cachedProfile) {
+      setProfile(previous => ({ ...previous, ...cachedProfile }))
+      if (cachedProfile.hide_amounts !== undefined) setHideAmounts(!!cachedProfile.hide_amounts)
+    }
+  }
+
   async function fetchData() {
     setLoading(true)
+    if (!cacheShownRef.current) {
+      cacheShownRef.current = true
+      await showCached()
+    }
     // 対象月に入ったサブスク・定期支出を、1日付の明細として自動記録する（画面を開いたときに1回）
     if (!recurringApplied.current && isOnline) {
       recurringApplied.current = true
@@ -92,25 +139,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('assets').select('*').eq('user_id', session.user.id),
       supabase.from('budgets').select('*').eq('user_id', session.user.id),
     ])
-    if (txData) {
-      setAllTransactions(txData)
-      setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
-      setNextMonthCredits(txData.filter(t =>
-        (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) &&
-        t.billing_month?.trim() === monthKey
-      ))
-      setThisMonthCredits(txData.filter(t =>
-        (t.is_credit || t.type === 'deferred' || t.type === 'credit') &&
-        t.date?.startsWith(monthKey)
-      ))
-    }
+    if (txData) applyTransactions(txData)
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
-    if (budgetData) {
-      const map = {}
-      budgetData.forEach(b => { map[b.category] = b.amount })
-      setAllBudgets(map)
-    }
+    if (budgetData) applyBudgets(budgetData)
     if (profileData) {
       setProfile(profileData)
       if (profileData.hide_amounts !== undefined) setHideAmounts(!!profileData.hide_amounts)
@@ -359,6 +391,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
   const openHomeSub = kind => navigate('/home', { state: { homeSub: kind } })
   const closeHomeSub = () => navigate(-1)
+  // 明細はその明細を使った月で開く（「戻る」で請求の一覧へ戻る）
+  const openBillDetail = t => {
+    sessionStorage.setItem('listMonth', t.date.slice(0, 7))
+    sessionStorage.removeItem('listFilterType')
+    navigate('/list', { state: { listSub: 'tx', listTxId: t.id } })
+  }
 
   // 今月の請求の画面（一覧・一括支払い・1件ずつの支払い）
   const billsPage = (() => {
@@ -388,7 +426,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         {nextMonthCredits.map(t => {
           const isPaid = t.is_paid
           return (
-            <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', opacity: isPaid ? 0.6 : 1 }}>
+            <div key={t.id} onClick={() => openBillDetail(t)} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', opacity: isPaid ? 0.6 : 1, cursor: 'pointer' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '16px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isPaid ? 'line-through' : 'none' }}>{t.memo || t.category}</div>
                 <div style={{ fontSize: '14px', color: muted, marginTop: '2px', lineHeight: 1.4 }}>{[t.credit_card, t.category, t.date.slice(5).replace('-', '/'), isPaid ? '支払済' : ''].filter(Boolean).join(' · ')}</div>
@@ -396,9 +434,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px', flexShrink: 0 }}>
                 <span style={{ fontSize: '16px', fontWeight: '700', color: isPaid ? muted : (t.amount < 0 ? greenC : ink) }}>{t.amount < 0 ? '+' : '-'}{yen(t.amount)}</span>
                 {isPaid ? (
-                  <button className="compact" onClick={() => handleUndoPayment(t)} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '14px', background: 'none', color: muted }}>戻す</button>
+                  <button className="compact" onClick={event => { event.stopPropagation(); handleUndoPayment(t) }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '14px', background: 'none', color: muted }}>戻す</button>
                 ) : (
-                  <button className="compact" onClick={async () => { await processPayment([t]); fetchData() }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: 'none', fontSize: '14px', fontWeight: '600', background: accent, color: '#fff' }}>支払った</button>
+                  <button className="compact" onClick={async event => { event.stopPropagation(); await processPayment([t]); fetchData() }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: 'none', fontSize: '14px', fontWeight: '600', background: accent, color: '#fff' }}>支払った</button>
                 )}
               </div>
             </div>

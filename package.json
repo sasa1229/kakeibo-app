@@ -22,6 +22,7 @@
     "test:goals": "node --test tests/goalSavings.test.js",
     "test:sort-order": "node --test tests/sortOrder.test.js",
     "test:due-dates": "node --test tests/dueDates.test.js",
+    "test:frequent": "node --test tests/frequentEntries.test.js",
     "test:db": "npx supabase test db --local supabase/tests/atomic_money_operations.test.sql",
     "test:db:subscriptions": "npx supabase test db --local supabase/tests/subscriptions_and_push.test.sql",
     "test:db:advances": "npx supabase test db --local supabase/tests/advances.test.sql",

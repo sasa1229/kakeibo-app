@@ -7,6 +7,8 @@
 }
 
 body {
+  /* ブラウザの引っ張って再読み込みは使わず、アプリの「引っ張って更新」を使う */
+  overscroll-behavior-y: contain;
   background: #faf8f5;
   color: #1c1816;
   font-family: 'M PLUS Rounded 1c', sans-serif;
@@ -23,13 +25,27 @@ input, select, button, textarea {
 
 /* スマホでは指で押しやすいよう、ボタンの高さを最低44pxにする（スイッチは見た目どおり） */
 @media (pointer: coarse) {
-  button:not(.switch):not(.compact) {
+  button:not(.switch):not(.compact):not(.swatch) {
     min-height: 44px;
   }
   /* 一覧の行の中など、大きいと邪魔になる小さなボタン */
   button.compact {
     min-height: 34px;
   }
+}
+
+/* iPhone の日付・月の入力欄は、幅100%でも枠からはみ出すことがあるので標準の見た目と最小幅をなくす */
+input[type="date"],
+input[type="month"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 a {

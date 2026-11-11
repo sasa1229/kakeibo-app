@@ -3,6 +3,13 @@ import db from './localDb'
 import { canQueueOfflineWrite, offlineWriteError } from './offlinePolicy'
 
 const cacheKey = (table, userId) => `${table}_${userId}`
+// 一部の行だけを取る絞り込み。これを使った結果は表全体の控えとして保存しない
+const PARTIAL_FILTERS = new Set(['neq', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'is', 'in', 'or', 'not', 'filter', 'match', 'contains', 'limit', 'range'])
+
+// 前回読み込んだ内容（スマホ内の控え）。画面をすぐ表示するために使い、最新の内容はあとで読み込む
+export async function readCache(table, userId) {
+  return fromCache(table, userId)
+}
 
 async function fromCache(table, userId) {
   try {
@@ -55,11 +62,14 @@ function createOfflineQuery(tableName, realQuery) {
         if (prop === 'finally') return fn => resolve$(target, tableName, state).finally(fn)
 
         return (...args) => {
+          if (PARTIAL_FILTERS.has(prop)) state.partial = true
           switch (prop) {
+            case 'select': state.columns = args[0] ?? '*'; break
             case 'eq':
               state.filters.push({ col: args[0], val: args[1] })
               if (args[0] === 'user_id') state.userId = args[1]
-              if (args[0] === 'id' && tableName === 'profiles') state.userId = args[1]
+              else if (args[0] === 'id' && tableName === 'profiles') state.userId = args[1]
+              else state.partial = true
               break
             case 'single': state.single = true; break
             case 'insert': {
@@ -98,7 +108,9 @@ async function resolve$(realTarget, tableName, state) {
       return { data: state.single ? null : [], error: null }
     }
     const result = await realTarget
-    if (!result.error && result.data !== undefined && state.userId) {
+    // 全部の列・全部の行を読んだときだけ控えを置き換える（一部だけ読んだ結果で控えを壊さない）
+    const wholeTable = !state.partial && (!state.columns || state.columns.trim() === '*')
+    if (!result.error && result.data !== undefined && state.userId && (wholeTable || tableName === 'profiles')) {
       if (state.single && result.data) {
         const existing = await fromCache(tableName, state.userId)
         const merged = existing?.length ? [{ ...existing[0], ...result.data }] : [result.data]

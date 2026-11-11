@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabaseOffline'
+import { readCache, supabase } from '../lib/supabaseOffline'
+import { byManualOrder } from '../lib/cachedOrder'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
 import { getReadableColors, getTheme } from '../lib/theme'
@@ -8,6 +9,8 @@ import { moveItem, sortOrderChanges } from '../lib/sortOrder'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
+import AssetBadge, { hasAssetImage } from '../components/AssetBadge'
+import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
@@ -65,6 +68,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const detailKind = location.state?.assetDetail || null
   const detailId = location.state?.assetDetailId || null
   const [reordering, setReordering] = useState(false)
+  const [iconCrop, setIconCrop] = useState(null)
+  const iconFileRef = useRef(null)
   const [reorderSaving, setReorderSaving] = useState(false)
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -91,6 +96,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const card = dm ? '#1a1f2e' : '#ffffff'
 
   useEffect(() => { fetchAssets() }, [])
+  // 下に引っ張って更新
+  useEffect(() => {
+    const handler = () => fetchAssets({ quiet: true })
+    window.addEventListener('app-refresh', handler)
+    return () => window.removeEventListener('app-refresh', handler)
+  }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [detailKind, detailId])
 
   function openDetail(kind, id) {
@@ -126,8 +137,19 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     return () => window.removeEventListener('navStyleChange', handler)
   }, [])
 
-  async function fetchAssets() {
-    setLoading(true)
+  async function fetchAssets({ quiet = false } = {}) {
+    let shown = false
+    // 開いた直後は前回の内容をすぐ出し、最新の内容はこのあと読み込んで入れ替える
+    if (!quiet && assets.length === 0) {
+      const [cAssets, cTx] = await Promise.all(['assets', 'transactions'].map(table => readCache(table, session.user.id)))
+      if (cAssets) {
+        setAssets(byManualOrder(cAssets))
+        if (cTx) setTransactions(cTx)
+        setLoading(false)
+        shown = true
+      }
+    }
+    if (!quiet && !shown) setLoading(true)
     setFetchError(false)
     const [{ data: aData, error: aErr }, { data: txData, error: txErr }] = await Promise.all([
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
@@ -155,7 +177,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     const { data: inserted, error } = await supabase.from('assets').insert({
       user_id: session.user.id, name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
-      icon: form.type,
+      icon: form.image || form.type,
       include_in_balance: form.include_in_balance !== false,
     }).select().single()
     if (error) {
@@ -181,7 +203,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     const { error } = await supabase.from('assets').update({
       name: form.name, type: form.type,
       balance: parseFloat(form.balance) || 0, color: form.color,
-      icon: form.type,
+      icon: form.image || form.type,
       include_in_balance: form.include_in_balance !== false,
     }).eq('id', showEdit.id)
     if (error) {
@@ -291,7 +313,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             )}
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false, currency }); setShowEdit(asset) }} style={detailAction}>編集</button>
+            <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false, currency, image: hasAssetImage(asset) ? asset.icon : '' }); setShowEdit(asset) }} style={detailAction}>編集</button>
             <button onClick={() => handleDelete(asset.id)} style={{ ...detailAction, color: danger }}>削除</button>
           </div>
         </SubPage>
@@ -302,6 +324,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   return (
     <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+
+      {iconCrop && (
+        <ImageCropper src={iconCrop.src} initialScale={iconCrop.initialScale} shape="square" outSize={96} title="口座のアイコンを編集" accent={accent}
+          onCancel={() => setIconCrop(null)} onSave={dataUrl => { setForm(f => ({ ...f, image: dataUrl })); setIconCrop(null) }} />
+      )}
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (
@@ -364,11 +391,28 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 ))}
               </div>
             </div>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ fontSize: '14px', color: muted, marginBottom: '6px', display: 'block' }}>アイコン画像</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <AssetBadge asset={{ type: form.type, color: form.color, icon: form.image }} size={44} />
+                <button onClick={() => iconFileRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '10px', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '14px', cursor: 'pointer' }}>
+                  {form.image ? '画像を変える' : '画像を選ぶ'}
+                </button>
+                {form.image && (
+                  <button onClick={() => setForm(f => ({ ...f, image: '' }))} style={{ padding: '6px 12px', borderRadius: '10px', border: 'none', background: 'none', color: danger, fontSize: '14px', cursor: 'pointer' }}>画像を外す</button>
+                )}
+              </div>
+              <input ref={iconFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={async event => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) setIconCrop(await loadImageForCrop(file))
+              }} />
+            </div>
             <div style={{ marginBottom: '20px' }}>
               <label style={{ fontSize: '14px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {COLORS.map(c => (
-                  <button key={c} onClick={() => setForm(f => ({ ...f, color: c }))} style={{
+                  <button key={c} className="swatch" onClick={() => setForm(f => ({ ...f, color: c }))} style={{
                     width: '28px', height: '28px', borderRadius: '50%', background: c,
                     border: form.color === c ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer',
                   }} />
@@ -418,19 +462,15 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
         {/* 左カラム：総資産・収支・資産一覧 */}
         <div>
-          {/* 総資産カード */}
-          <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '18px', marginBottom: '12px' }}>
-            <div style={{ fontSize: '14px', color: muted, marginBottom: '6px' }}>円資産合計</div>
-            <div style={{ fontSize: '30px', fontWeight: 'bold', color: accent, marginBottom: '4px' }}>
-              ¥{totalBalance.toLocaleString()}
+          {/* 総資産（あまり見ないので小さく） */}
+          <div style={{ background: card, borderRadius: '12px', border: `1px solid ${border}`, padding: '10px 14px', marginBottom: '12px', fontSize: '14px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+              <span style={{ color: muted }}>円資産合計（{assets.length}件{foreignAssetCount > 0 ? ` · 外貨${foreignAssetCount}件は除外` : ''}）</span>
+              <span style={{ color: ink, fontWeight: '700' }}>¥{totalBalance.toLocaleString()}</span>
             </div>
-            <div style={{ fontSize: '14px', color: muted, marginBottom: '16px' }}>
-              {assets.length}件の資産
-              {foreignAssetCount > 0 && <span> · 外貨{foreignAssetCount}件は合計から除外</span>}
-            </div>
-            <div style={{ background: accentLight, borderRadius: '10px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '14px', color: muted }}>生活に使う口座の合計</span>
-              <span style={{ fontSize: '15px', fontWeight: '700', color: accent }}>¥{livingBalance.toLocaleString()}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginTop: '4px' }}>
+              <span style={{ color: muted }}>生活に使う口座</span>
+              <span style={{ color: accent, fontWeight: '700' }}>¥{livingBalance.toLocaleString()}</span>
             </div>
           </div>
 
@@ -461,9 +501,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 const currency = assetCurrencies[asset.id] || 'JPY'
                 const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
                 const icon = (
-                  <span style={{ width: '42px', height: '42px', borderRadius: '12px', background: asset.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <AssetIcon type={asset.type} size={22} color={asset.color} />
-                  </span>
+                  <AssetBadge asset={asset} size={42} />
                 )
                 if (reordering) {
                   const arrow = disabled => ({ width: '42px', height: '42px', borderRadius: '10px', fontSize: '18px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })

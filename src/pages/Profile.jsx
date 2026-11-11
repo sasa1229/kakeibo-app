@@ -12,11 +12,10 @@ import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/payme
 import { getUserErrorMessage } from '../lib/userError'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
+import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import app from '../../package.json'
 
 const MONO = { fontFamily: 'monospace' }
-const CROP_SIZE = 240
-const OUT_SIZE = 200
 
 const AVATAR_EMOJIS = [
   '🐱','🐶','🐰','🐻','🐼','🐨','🦊','🐯',
@@ -97,10 +96,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [showCropEditor, setShowCropEditor] = useState(false)
   const [cropImageSrc, setCropImageSrc] = useState('')
-  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 })
-  const [cropScale, setCropScale] = useState(1)
-  const [cropDragStart, setCropDragStart] = useState(null)
-  const [cropSaving, setCropSaving] = useState(false)
+  const [cropInitialScale, setCropInitialScale] = useState(1)
   const fileInputRef = useRef(null)
 
   const user = session.user
@@ -273,81 +269,22 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     window.dispatchEvent(new Event('navStyleChange'))
   }
 
-  function handleFileSelect(e) {
+  async function handleFileSelect(e) {
     const file = e.target.files?.[0]
     if (!file) return
     e.target.value = ''
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onload = () => {
-        const maxDim = 800
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
-        const ctx = canvas.getContext('2d')
-        if (!ctx) return
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        const resizedSrc = canvas.toDataURL('image/jpeg', 0.92)
-        const initScale = Math.max(CROP_SIZE / canvas.width, CROP_SIZE / canvas.height)
-        setCropImageSrc(resizedSrc)
-        setCropScale(initScale)
-        setCropOffset({ x: 0, y: 0 })
-        setShowAvatarPicker(false)
-        setShowCropEditor(true)
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
+    const { src, initialScale } = await loadImageForCrop(file)
+    setCropImageSrc(src)
+    setCropInitialScale(initialScale)
+    setShowAvatarPicker(false)
+    setShowCropEditor(true)
   }
 
-  async function handleCropSave() {
-    if (!cropImageSrc) return
-    setCropSaving(true)
-    const img = new Image()
-    img.src = cropImageSrc
-    await new Promise(r => { img.onload = r; if (img.complete) r() })
-    const canvas = document.createElement('canvas')
-    canvas.width = OUT_SIZE
-    canvas.height = OUT_SIZE
-    const ctx = canvas.getContext('2d')
-    ctx.beginPath()
-    ctx.arc(OUT_SIZE / 2, OUT_SIZE / 2, OUT_SIZE / 2, 0, Math.PI * 2)
-    ctx.clip()
-    const ratio = OUT_SIZE / CROP_SIZE
-    const dw = img.naturalWidth * cropScale * ratio
-    const dh = img.naturalHeight * cropScale * ratio
-    const dx = OUT_SIZE / 2 + cropOffset.x * ratio - dw / 2
-    const dy = OUT_SIZE / 2 + cropOffset.y * ratio - dh / 2
-    ctx.drawImage(img, dx, dy, dw, dh)
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
+  async function handleCropSave(dataUrl) {
     await supabase.from('profiles').update({ avatar_emoji: dataUrl }).eq('id', user.id)
     setAvatar(dataUrl)
     setShowCropEditor(false)
     setCropImageSrc('')
-    setCropSaving(false)
-  }
-
-  function handleCropPointerDown(e) {
-    const point = e.touches ? e.touches[0] : e
-    setCropDragStart({ x: point.clientX, y: point.clientY, ox: cropOffset.x, oy: cropOffset.y })
-  }
-
-  function handleCropPointerMove(e) {
-    if (!cropDragStart) return
-    const point = e.touches ? e.touches[0] : e
-    const dx = point.clientX - cropDragStart.x
-    const dy = point.clientY - cropDragStart.y
-    setCropOffset({ x: cropDragStart.ox + dx, y: cropDragStart.oy + dy })
-  }
-
-  function handleCropPointerUp() { setCropDragStart(null) }
-
-  function handleCropWheel(e) {
-    e.preventDefault()
-    const delta = e.deltaY > 0 ? 0.92 : 1.08
-    setCropScale(s => Math.max(0.1, Math.min(12, s * delta)))
   }
 
   function SectionIcon({ type }) {
@@ -436,41 +373,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {/* 画像クロップエディタ */}
       {showCropEditor && cropImageSrc && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div style={{ color: '#fff', fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>アイコン画像を編集</div>
-          <div style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>ドラッグで位置を調整・スクロールでズーム</div>
-          <div
-            style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: '50%', overflow: 'hidden', position: 'relative', cursor: cropDragStart ? 'grabbing' : 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
-            onMouseDown={handleCropPointerDown}
-            onMouseMove={handleCropPointerMove}
-            onMouseUp={handleCropPointerUp}
-            onMouseLeave={handleCropPointerUp}
-            onTouchStart={handleCropPointerDown}
-            onTouchMove={handleCropPointerMove}
-            onTouchEnd={handleCropPointerUp}
-            onWheel={handleCropWheel}
-          >
-            <img
-              src={cropImageSrc}
-              alt=""
-              draggable={false}
-              style={{ position: 'absolute', top: '50%', left: '50%', transform: `translate(calc(-50% + ${cropOffset.x}px), calc(-50% + ${cropOffset.y}px)) scale(${cropScale})`, transformOrigin: 'center', maxWidth: 'none', userSelect: 'none', pointerEvents: 'none' }}
-            />
-          </div>
-          <div style={{ marginTop: '20px', width: `${CROP_SIZE}px`, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-            <input type="range" min="0.2" max="10" step="0.05" value={cropScale} onChange={e => setCropScale(parseFloat(e.target.value))} style={{ flex: 1, accentColor: accent }} />
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </div>
-          <div style={{ display: 'flex', gap: '12px', marginTop: '24px', width: `${CROP_SIZE}px` }}>
-            <button onClick={() => { setShowCropEditor(false); setCropImageSrc('') }} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: 'pointer' }}>
-              キャンセル
-            </button>
-            <button onClick={handleCropSave} disabled={cropSaving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: cropSaving ? 'default' : 'pointer', fontWeight: '600' }}>
-              {cropSaving ? '保存中...' : 'この範囲で決定'}
-            </button>
-          </div>
-        </div>
+        <ImageCropper src={cropImageSrc} initialScale={cropInitialScale} accent={accent}
+          onCancel={() => { setShowCropEditor(false); setCropImageSrc('') }} onSave={handleCropSave} />
       )}
 
       {!settingsSub && <>
@@ -641,7 +545,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                     { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
                     { key: 'violet', color: '#987878', label: 'Hushed Violet' },
                   ].map(c => (
-                    <button key={c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '40px', height: '40px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
+                    <button key={c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
                   ))}
                 </div>
               </div>

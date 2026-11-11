@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { CatIcon } from '../lib/catIcons'
-import { supabase } from '../lib/supabaseOffline'
+import { readCache, supabase } from '../lib/supabaseOffline'
+import { byManualOrder, byNewest } from '../lib/cachedOrder'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -125,6 +126,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     return new Date()
   })
   const [transactions, setTransactions] = useState([])
+  const cacheShownRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState(() => sessionStorage.getItem('listFilterType') || 'all')
@@ -185,6 +187,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }, [])
 
   useEffect(() => { fetchData() }, [currentDate])
+  // 下に引っ張って更新
+  useEffect(() => {
+    const handler = () => fetchData({ quiet: true })
+    window.addEventListener('app-refresh', handler)
+    return () => window.removeEventListener('app-refresh', handler)
+  }, [currentDate])
 
   useEffect(() => {
     if (!highlightId || loading || scrolledRef.current) return
@@ -195,8 +203,22 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     setTimeout(() => setShowHighlight(false), 2200)
   }, [loading, highlightId])
 
-  async function fetchData() {
-    setLoading(true)
+  async function fetchData({ quiet = false } = {}) {
+    let shown = false
+    // 開いた直後は前回の内容をすぐ出し、最新の内容はこのあと読み込んで入れ替える
+    if (!cacheShownRef.current) {
+      cacheShownRef.current = true
+      const [cTx, cCat, cAsset, cGoals] = await Promise.all(['transactions', 'categories', 'assets', 'goals'].map(table => readCache(table, session.user.id)))
+      if (cTx) {
+        setTransactions(byNewest(cTx).filter(t => t.date?.startsWith(monthKey)))
+        shown = true
+      }
+      if (cCat) setCategories(cCat)
+      if (cAsset) setAssets(byManualOrder(cAsset))
+      if (cGoals) setGoals(cGoals)
+      if (shown) setLoading(false)
+    }
+    if (!quiet && !shown) setLoading(true)
     const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),

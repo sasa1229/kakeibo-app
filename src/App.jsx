@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import Login from './pages/Login'
 import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
+import PullToRefresh from './components/PullToRefresh'
 import { getReadableColors } from './lib/theme'
 
 const Home = lazy(() => import('./pages/Home'))
@@ -263,6 +264,7 @@ export default function App() {
       {/* スマホ用BottomNav */}
       <BottomNav darkMode={darkMode} accentColor={accentColor} unreadCount={0} />
       <OfflineBanner />
+      <PullToRefresh darkMode={darkMode} accentColor={accentColor} />
     </BrowserRouter>
   )
 }

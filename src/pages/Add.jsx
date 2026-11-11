@@ -6,7 +6,7 @@ import CategoryManager from '../components/CategoryManager'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import { CatIcon } from '../lib/catIcons'
 import { getReadableColors, getTheme } from '../lib/theme'
-import AssetIcon from '../components/AssetIcon'
+import AssetBadge from '../components/AssetBadge'
 import AddIcn from '../components/AddIcn'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -18,6 +18,7 @@ import { findMatchingRule } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
+import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
 
 const TABS = [
   { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
@@ -82,6 +83,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [rules, setRules] = useState([])
+  const [frequentEntries, setFrequentEntries] = useState([])
   const [appliedRule, setAppliedRule] = useState(null)
   // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
   const categoryLockedRef = useRef(false)
@@ -107,12 +109,32 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     navigate(`${location.pathname}${location.search}`, { state: { ...location.state, addSub: kind } })
   }
   function closeSubPage() { navigate(-1) }
+  const swipeStartRef = useRef(null)
+  const swipeBackEnabled = subPage === 'category' || subPage === 'asset'
+  const swipeBackHandlers = swipeBackEnabled ? {
+    onTouchStart: event => {
+      const touch = event.touches[0]
+      swipeStartRef.current = event.touches.length === 1 && touch.clientX <= 32 ? { x: touch.clientX, y: touch.clientY } : null
+    },
+    onTouchEnd: event => {
+      const start = swipeStartRef.current
+      swipeStartRef.current = null
+      if (!start) return
+      const touch = event.changedTouches[0]
+      const dx = touch.clientX - start.x
+      if (dx > 70 && Math.abs(touch.clientY - start.y) < dx * 0.6) closeSubPage()
+    },
+  } : {}
 
   useEffect(() => {
     window.scrollTo(0, subPage ? 0 : formScrollRef.current)
   }, [subPage])
 
-  useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals(); fetchRules() }, [])
+  useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals(); fetchRules(); fetchFrequent() }, [])
+  // 開いたらすぐ金額を打てるようにする（iPhone は画面を触るまでキーボードを出さないことがある）
+  useEffect(() => {
+    if (!subPageRef.current && !requestedSavingGoalId) amountInputRef.current?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     if (savingDirection !== 'withdraw') return
     rawSupabase.from('transactions').select('type, amount, goal_id, category')
@@ -197,6 +219,28 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         setSavingGoalId(data[0].id)
       }
     }
+  }
+
+  async function fetchFrequent() {
+    const todayKey = format(new Date(), 'yyyy-MM-dd')
+    const { data } = await rawSupabase.from('transactions')
+      .select('type, memo, category, asset_id, amount, date, goal_id')
+      .eq('user_id', session.user.id)
+      .gte('date', format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd'))
+    if (data) setFrequentEntries(findFrequentEntries(data, { todayKey, limit: 20 }))
+  }
+
+  // 「よく使う」を押したら、種類・カテゴリ・口座・メモ・前回の金額を入れる（金額は変えられる）
+  function applyFrequent(entry) {
+    setType(entry.type)
+    setAppliedRule(null)
+    if (categories.some(c => c.type === entry.type && c.name === entry.category)) {
+      categoryLockedRef.current = true
+      setCategory(entry.category)
+    }
+    setMemo(entry.memo)
+    if (entry.assetId && assets.some(a => a.id === entry.assetId)) setSelectedAssetId(entry.assetId)
+    setAmount(String(entry.amount))
   }
 
   async function fetchRules() {
@@ -588,9 +632,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           </div>
           {advance.mode === 'equal' ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '10px' }}>
-              <button type="button" onClick={() => updateAdvance({ people: Math.max(MIN_PEOPLE, advance.people - 1) })} style={{ width: '38px', height: '38px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>−</button>
+              <button type="button" onClick={() => updateAdvance({ people: Math.max(MIN_PEOPLE, advance.people - 1) })} style={{ width: '44px', height: '44px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>−</button>
               <div style={{ fontSize: '16px', fontWeight: '700', color: ink, minWidth: '120px', textAlign: 'center' }}>{advance.people}人で割る<span style={{ fontSize: '13px', color: muted, fontWeight: '400' }}>（自分を含む）</span></div>
-              <button type="button" onClick={() => updateAdvance({ people: Math.min(MAX_PEOPLE, advance.people + 1) })} style={{ width: '38px', height: '38px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>＋</button>
+              <button type="button" onClick={() => updateAdvance({ people: Math.min(MAX_PEOPLE, advance.people + 1) })} style={{ width: '44px', height: '44px', borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }}>＋</button>
             </div>
           ) : (
             <input type="number" inputMode="numeric" value={advance.amount} onChange={e => updateAdvance({ amount: e.target.value })}
@@ -638,6 +682,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     </div>
   ) : null
 
+  // 「よく使う」は選んでいる種類（収入／支出）のものだけ出す
+  const shownFrequent = frequentEntries.filter(entry => entry.type === type).slice(0, 4)
+
   // ── 選択画面の定義 ──
   const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
   const yen = value => `¥${(Number(value) || 0).toLocaleString()}`
@@ -652,7 +699,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     ...(allowNone ? [{ key: '', label: '未選択', description: '残高を変えずに記録します' }] : []),
     ...assets
       .filter(asset => !(excludeCredit && asset.type === 'credit') && asset.id !== exclude)
-      .map(asset => ({ key: asset.id, label: asset.name, sub: yen(asset.balance), icon: <AssetIcon type={asset.type} size={16} /> })),
+      .map(asset => ({ key: asset.id, label: asset.name, sub: yen(asset.balance), icon: <AssetBadge asset={asset} size={28} /> })),
   ]
   const categoryOptions = list => list.map(c => ({
     key: c.name,
@@ -821,7 +868,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           onClose={() => { setShowCatManager(false); setCatManagerKey(k => k + 1); fetchCategories(); fetchAssets() }} />
       )}
 
-      {subPageContent}
+      {subPageContent && <div {...swipeBackHandlers}>{subPageContent}</div>}
 
       {!subPageContent && <>
       {/* ヘッダー */}
@@ -887,6 +934,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               ))}
             </div>
 
+            {shownFrequent.length > 0 && (
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '14px', color: muted, marginBottom: '6px' }}>よく使う</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {shownFrequent.map(entry => (
+                    <button key={[entry.type, entry.memo, entry.category, entry.assetId].join('|')} onClick={() => applyFrequent(entry)} style={{
+                      padding: '6px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer',
+                      border: `1px solid ${border}`, background: surface, color: ink, maxWidth: '100%',
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }}>
+                      {entry.memo || entry.category} <span style={{ color: entry.type === 'income' ? (dm ? '#4ade80' : '#15803d') : muted }}>¥{entry.amount.toLocaleString()}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* 金額 */}
             <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
               <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
@@ -895,7 +959,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   {showNumpad ? 'キーボード' : 'テンキー'}
                 </button>
               </label>
-              <input ref={amountInputRef} type="number" value={amount} onChange={e => setAmount(e.target.value)}
+              <input ref={amountInputRef} type="number" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)}
                 readOnly={showNumpad}
                 placeholder="0" style={{ ...inputStyle, fontSize: '24px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
             </div>
