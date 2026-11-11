@@ -83,7 +83,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [rules, setRules] = useState([])
-  const [frequentEntries, setFrequentEntries] = useState([])
+  const [frequentEntries, setFrequentEntries] = useState({ expense: [], income: [], card: [] })
   const [appliedRule, setAppliedRule] = useState(null)
   // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
   const categoryLockedRef = useRef(false)
@@ -224,17 +224,45 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   async function fetchFrequent() {
     const todayKey = format(new Date(), 'yyyy-MM-dd')
     const { data } = await rawSupabase.from('transactions')
-      .select('type, memo, category, asset_id, amount, date, goal_id')
+      .select('type, memo, category, asset_id, credit_card, amount, date, goal_id, is_recurring')
       .eq('user_id', session.user.id)
       .gte('date', format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd'))
-    if (data) setFrequentEntries(findFrequentEntries(data, { todayKey, limit: 20 }))
+    if (data) {
+      setFrequentEntries({
+        expense: findFrequentEntries(data, { todayKey, types: ['expense'] }),
+        income: findFrequentEntries(data, { todayKey, types: ['income'] }),
+        card: findFrequentEntries(data, { todayKey, types: ['credit', 'deferred'] }),
+      })
+    }
+  }
+
+  function clearForm() {
+    categoryLockedRef.current = false
+    setAppliedRule(null)
+    setAmount('')
+    setMemo('')
+    if (tab === 'deferred') {
+      setCardName('')
+      setDeferredBillingAssetId('')
+      const first = getCats('expense')[0]
+      if (first) setCategory(first.name)
+    } else {
+      handleTypeChange(type)
+      const savedAssetId = localStorage.getItem('addLastAssetId')
+      setSelectedAssetId(savedAssetId && assets.some(a => a.id === savedAssetId) ? savedAssetId : '')
+    }
   }
 
   // 「よく使う」を押したら、種類・カテゴリ・口座・メモ・前回の金額を入れる（金額は変えられる）
   function applyFrequent(entry) {
-    setType(entry.type)
+    if (entry.cardName) {
+      const service = [...paymentServices, ...creditCards].find(item => item.name === entry.cardName)
+      if (service) chooseCard(service)
+    } else {
+      setType(entry.type)
+    }
     setAppliedRule(null)
-    if (categories.some(c => c.type === entry.type && c.name === entry.category)) {
+    if (categories.some(c => c.type === (entry.cardName ? 'expense' : entry.type) && c.name === entry.category)) {
       categoryLockedRef.current = true
       setCategory(entry.category)
     }
@@ -683,7 +711,24 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   ) : null
 
   // 「よく使う」は選んでいる種類（収入／支出）のものだけ出す
-  const shownFrequent = frequentEntries.filter(entry => entry.type === type).slice(0, 4)
+  const shownFrequent = tab === 'deferred' ? (isPointDiscount ? [] : frequentEntries.card) : (frequentEntries[type] || [])
+
+  const frequentRow = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px', minWidth: 0 }}>
+      {shownFrequent.length > 0 && <span style={{ fontSize: '13px', color: muted, flexShrink: 0 }}>よく使う</span>}
+      {shownFrequent.map(entry => (
+        <button key={[entry.type, entry.memo, entry.category, entry.assetId, entry.cardName].join('|')} className="compact" onClick={() => applyFrequent(entry)} style={{
+          padding: '4px 10px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', minWidth: 0,
+          border: `1px solid ${border}`, background: surface, color: ink,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        }}>{entry.memo || entry.category}</button>
+      ))}
+      <button className="compact" onClick={clearForm} style={{
+        marginLeft: 'auto', padding: '4px 10px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', flexShrink: 0,
+        border: `1px solid ${border}`, background: 'none', color: muted,
+      }}>クリア</button>
+    </div>
+  )
 
   // ── 選択画面の定義 ──
   const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
@@ -934,22 +979,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               ))}
             </div>
 
-            {shownFrequent.length > 0 && (
-              <div style={{ marginBottom: '12px' }}>
-                <div style={{ fontSize: '14px', color: muted, marginBottom: '6px' }}>よく使う</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {shownFrequent.map(entry => (
-                    <button key={[entry.type, entry.memo, entry.category, entry.assetId].join('|')} onClick={() => applyFrequent(entry)} style={{
-                      padding: '6px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer',
-                      border: `1px solid ${border}`, background: surface, color: ink, maxWidth: '100%',
-                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>
-                      {entry.memo || entry.category} <span style={{ color: entry.type === 'income' ? (dm ? '#4ade80' : '#15803d') : muted }}>¥{entry.amount.toLocaleString()}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {frequentRow}
 
             {/* 金額 */}
             <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
@@ -1056,13 +1086,13 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* ── 後払い・クレカタブ ── */}
         {tab === 'deferred' && (
           <>
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
               {[
                 { key: false, label: '利用を記録' },
                 { key: true,  label: 'ポイントで減額' },
               ].map(opt => (
-                <button key={String(opt.key)} onClick={() => setIsPointDiscount(opt.key)} style={{
-                  flex: 1, padding: '10px 4px', borderRadius: '10px', fontSize: '15px', cursor: 'pointer',
+                <button key={String(opt.key)} className="compact" onClick={() => setIsPointDiscount(opt.key)} style={{
+                  flex: 1, padding: '6px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
                   border: `1.5px solid ${isPointDiscount === opt.key ? accent : border}`,
                   background: isPointDiscount === opt.key ? accent : surface,
                   color: isPointDiscount === opt.key ? '#fff' : muted,
@@ -1071,15 +1101,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               ))}
             </div>
 
-            {isPointDiscount ? (
-              <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '15px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                <AddIcn type="piggy" size={14} color={accent} /><span>ポイントを使った分だけ、選んだカードの請求月の支払い額を減らします。実際に減るのは支払い時です</span>
-              </div>
-            ) : (
-              <div style={{ background: accentLight, border: `1px solid ${accent}40`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '15px', color: accent, lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                <AddIcn type="card" size={14} color={accent} /><span>クレカ・後払いを記録します。使った日を入力すると請求月を自動計算します</span>
-              </div>
-            )}
+            {frequentRow}
 
             {/* 金額 */}
             <div style={sectionGap}>
@@ -1090,12 +1112,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
             {dateRow('使った日付')}
 
-            {/* 請求月バッジ */}
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '14px', color: muted }}>請求月（自動計算）</span>
-              <span style={{ fontSize: '16px', fontWeight: '700', color: accent }}>
-                {billingMonth.replace('-', '年')}月
-              </span>
+            {/* 請求月（使った日から自動で決まる） */}
+            <div style={{ fontSize: '13px', color: muted, margin: '-4px 2px 12px', textAlign: 'right' }}>
+              請求月 <b style={{ color: ink }}>{billingMonth.replace('-', '年')}月</b>
             </div>
 
             <PickerRow label="カード / 後払い" value={cardName} required onClick={() => openSubPage('card')} colors={pickerColors} />
