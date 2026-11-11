@@ -301,7 +301,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   })()
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '80px', paddingLeft: 0, maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '1100px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (

@@ -37,3 +37,10 @@ export function getReadableColors(darkMode, accentColor = 'rose') {
     danger: darkMode ? '#f87171' : '#b5462f',
   }
 }
+
+// 2色を混ぜる（t=0でa、1でb）。「← 戻る」などの文字色を背景から少し離して読みやすくする
+export function mixColor(a, b, t) {
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+  const [x, y] = [rgb(a), rgb(b)]
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
+}

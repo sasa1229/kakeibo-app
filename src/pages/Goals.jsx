@@ -418,7 +418,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   })()
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '960px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
       <ConfettiExplosion show={showConfetti} key={confettiKey} />
       <style>{`
         @media (min-width: 768px) {

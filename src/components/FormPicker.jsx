@@ -1,3 +1,5 @@
+import { mixColor } from '../lib/theme'
+
 // 入力画面をすっきりさせるための部品。
 // 画面には「項目名と今の選択」を PickerRow で1行ずつ並べ、押した先の SubPage で選ぶ。
 
@@ -29,7 +31,7 @@ export function SubPage({ title, onBack, colors, children }) {
   return (
     <div>
       <div style={{ position: 'sticky', top: 0, zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
+        <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
         <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>{children}</div>

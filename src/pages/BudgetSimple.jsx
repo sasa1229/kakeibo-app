@@ -4,7 +4,7 @@ import { spendAmount } from '../lib/advances'
 import { addDays, addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon } from '../lib/catIcons'
-import { getReadableColors, getTheme } from '../lib/theme'
+import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { PickerRow, SubPage } from '../components/FormPicker'
 import ConfirmDialog from '../components/ConfirmDialog'
 import {
@@ -295,13 +295,12 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     return limit > 0 && (categorySpending[category.name] || 0) > limit
   }).length
   const card = { background: surface, border: `1px solid ${border}`, borderRadius: '14px', padding: '14px 16px' }
-  const warning = moneyConfigured && unallocated < 0
-    ? `カテゴリ予算が使えるお金を¥${Math.abs(unallocated).toLocaleString()}超えています`
-    : creditLimit > 0 && creditSpent > creditLimit
-      ? `クレカを¥${(creditSpent - creditLimit).toLocaleString()}使いすぎています`
-      : budgetRemaining < 0
-        ? `予算を¥${Math.abs(budgetRemaining).toLocaleString()}超えています`
-        : ''
+  // 予算の割り振りすぎは「使えるお金の設定」の「まだ割り振れる」で分かるので、ここでは使いすぎだけ知らせる
+  const warning = creditLimit > 0 && creditSpent > creditLimit
+    ? `クレカを¥${(creditSpent - creditLimit).toLocaleString()}使いすぎています`
+    : budgetRemaining < 0
+      ? `予算を¥${Math.abs(budgetRemaining).toLocaleString()}超えています`
+      : ''
 
   if (loading) {
     return <div style={{ minHeight: '100vh', background: bg, color: muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>読み込み中...</div>
@@ -408,7 +407,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
               <MoneySetting label="月初の手元の金額" description="月の初めに口座にあるお金" value={handAmount} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(handKey, value)}>
                 {livingAccountBalance > 0 && livingAccountBalance !== handAmount && (
                   <button onClick={() => saveBudget(handKey, livingAccountBalance)}
-                    style={{ marginTop: '8px', border: `1px solid ${accent}55`, background: accentLight, color: accent, borderRadius: '7px', padding: '6px 9px', cursor: 'pointer', fontSize: '13px', fontWeight: '700' }}>
+                    style={{ marginTop: '8px', border: `1px solid ${accent}55`, background: accentLight, color: mixColor(accent, ink, 0.35), borderRadius: '7px', padding: '6px 9px', cursor: 'pointer', fontSize: '13px', fontWeight: '700' }}>
                     今の口座合計 ¥{livingAccountBalance.toLocaleString()} を入れる
                   </button>
                 )}
@@ -465,7 +464,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
                   <button onClick={() => setShowOnlyUnset(value => !value)} style={{ border: `1px solid ${showOnlyUnset ? accent : border}`, background: showOnlyUnset ? accentLight : surface2, color: showOnlyUnset ? accent : muted, borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', fontSize: '12px', fontWeight: '700' }}>
                     {showOnlyUnset ? 'すべて表示' : '未設定だけ'}
                   </button>
-                  <button onClick={copyPreviousBudgets} style={{ border: `1px solid ${accent}55`, background: accentLight, color: accent, borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', fontSize: '12px', fontWeight: '700' }}>
+                  <button onClick={copyPreviousBudgets} style={{ border: `1px solid ${accent}55`, background: accentLight, color: mixColor(accent, ink, 0.35), borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', fontSize: '12px', fontWeight: '700' }}>
                     前回からコピー
                   </button>
                 </div>
@@ -556,7 +555,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
               <div style={{ fontSize: '14px', color: muted, marginBottom: '2px' }}>予算の残り</div>
               {categoryBudgetTotal > 0 ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                  <span style={{ fontSize: '30px', fontWeight: '900', color: budgetRemaining < 0 ? danger : accent, lineHeight: 1.2 }}>{yen(budgetRemaining)}</span>
+                  <span style={{ fontSize: '20px', fontWeight: '800', color: budgetRemaining < 0 ? danger : accent, lineHeight: 1.3 }}>{yen(budgetRemaining)}</span>
                   <span style={{ fontSize: '13px', color: muted, textAlign: 'right', lineHeight: 1.5, flexShrink: 0 }}>
                     使った {yen(categorySpentTotal)}<br />予算 {yen(categoryBudgetTotal)}
                   </span>

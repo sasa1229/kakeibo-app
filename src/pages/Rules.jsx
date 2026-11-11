@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { getReadableColors, getTheme } from '../lib/theme'
+import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { RULE_TYPES, isDuplicateRule, planBulkApply, sortRules, suggestRules } from '../lib/categorizationRules'
@@ -160,7 +160,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
+          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
           <div style={{ fontSize: '19px', fontWeight: '700' }}>自動分類ルール</div>
         </div>
       </div>
@@ -228,7 +228,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
                 <div style={{ fontSize: '14px', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <span style={{ color: muted }}>{RULE_TYPES[rule.type]} →</span>
                   {color ? (
-                    <span style={{ background: color, color: '#fff', borderRadius: '999px', padding: '1px 9px' }}>{rule.category}</span>
+                    <span style={{ background: `${color}2e`, border: `1px solid ${color}`, color: ink, borderRadius: '999px', padding: '1px 9px' }}>{rule.category}</span>
                   ) : (
                     <span style={{ color: danger }}>{rule.category}（カテゴリが見つかりません）</span>
                   )}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
-import { getReadableColors, getTheme } from '../lib/theme'
+import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import { orderServices } from '../lib/paymentServices'
 import {
@@ -172,7 +172,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
+          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
           <div style={{ fontSize: '19px', fontWeight: '700' }}>サブスク・定期支出</div>
         </div>
       </div>

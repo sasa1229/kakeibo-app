@@ -597,7 +597,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh' }}>
 
       {/* 引き落とし先未設定モーダル */}
       {paymentAlertModal && (

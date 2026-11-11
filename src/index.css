@@ -23,8 +23,12 @@ input, select, button, textarea {
 
 /* スマホでは指で押しやすいよう、ボタンの高さを最低44pxにする（スイッチは見た目どおり） */
 @media (pointer: coarse) {
-  button:not(.switch) {
+  button:not(.switch):not(.compact) {
     min-height: 44px;
+  }
+  /* 一覧の行の中など、大きいと邪魔になる小さなボタン */
+  button.compact {
+    min-height: 34px;
   }
 }
 

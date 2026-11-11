@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
-import { getReadableColors, getTheme } from '../lib/theme'
+import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { loadNotificationSettings } from '../lib/push'
 import { pendingAdvances } from '../lib/advances'
@@ -372,7 +372,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const unitStyle = { fontSize: '15px', color: ink2, minWidth: '20px' }
   const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden', marginBottom: '12px' }
   const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }
-  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '600', color: accent, display: 'flex', alignItems: 'center', gap: '6px' }
+  const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '700', color: mixColor(accent, ink, 0.35), display: 'flex', alignItems: 'center', gap: '6px' }
 
   const Toggle = ({ value, onChange }) => (
     <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '13px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
@@ -387,7 +387,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     const label = saving ? '保存中...' : ok ? '✓ 保存しました' : err ? '✗ 失敗しました' : '保存する'
     return (
       <div style={{ padding: '14px 16px' }}>
-        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: ok ? '600' : '400' }}>
+        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: '700' }}>
           {label}
         </button>
       </div>
@@ -404,7 +404,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const avatarIsImage = avatar && avatar.startsWith('data:')
 
   return (
-    <div style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       <input ref={fileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFileSelect} />
 
@@ -673,14 +673,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <div style={{ fontSize: '16px', color: ink }}>CSVエクスポート</div>
                   <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
                 </div>
-                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
+                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '16px', color: ink }}>CSVインポート</div>
                   <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
                 </div>
-                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', cursor: 'pointer', color: '#fff' }}>取り込む</button>
+                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>取り込む</button>
               </div>
             </div>
 
@@ -724,7 +724,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                         <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
                       </div>
                       {pwMessage && <div style={{ fontSize: '14px', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', background: pwMessageType === 'success' ? accentLight : '#fdf5f3', color: pwMessageType === 'success' ? accent : '#c8553d' }}>{pwMessage}</div>}
-                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '16px', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
+                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
                     </div>
                   )}
                 </div>
@@ -750,7 +750,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             </div>
 
             {!showLogoutConfirm ? (
-              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '16px', cursor: 'pointer', color: '#c8553d', marginBottom: '12px' }}>ログアウト</button>
+              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '16px', cursor: 'pointer', color: danger, fontWeight: '700', marginBottom: '12px' }}>ログアウト</button>
             ) : (
               <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
                 <div style={{ fontSize: '16px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当にログアウトしますか？</div>

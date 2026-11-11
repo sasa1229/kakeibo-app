@@ -371,7 +371,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const redC = dm ? '#f08080' : '#b23a3a'
     const yelC = dm ? '#fbbf24' : '#92560a'
     const greenC = dm ? '#4ade80' : '#15803d'
-    const payButton = color => ({ flex: 1, minWidth: '140px', padding: '10px 12px', borderRadius: '12px', fontSize: '14px', cursor: 'pointer', background: color, border: 'none', color: '#fff', fontWeight: '600' })
+    const payButton = color => ({ padding: '6px 12px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer', background: color, border: 'none', color: '#fff', fontWeight: '600' })
     return (
       <SubPage title="今月の請求" onBack={closeHomeSub} colors={pageColors}>
         <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '10px' }}>
@@ -379,8 +379,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ fontSize: '26px', fontWeight: '700', color: ink, marginTop: '2px' }}>{yen(unpaid.reduce((s, t) => s + t.amount, 0))}</div>
           {unpaid.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
-              {creditItems.length > 0 && <button onClick={() => handleBulkPay('credit')} style={payButton(redC)}>クレカ {yen(creditTotal)} を一括</button>}
-              {deferredItems.length > 0 && <button onClick={() => handleBulkPay('deferred')} style={payButton(yelC)}>後払い {yen(deferredTotal)} を一括</button>}
+              {creditItems.length > 0 && <button className="compact" onClick={() => handleBulkPay('credit')} style={payButton(redC)}>クレカ {yen(creditTotal)} を一括</button>}
+              {deferredItems.length > 0 && <button className="compact" onClick={() => handleBulkPay('deferred')} style={payButton(yelC)}>後払い {yen(deferredTotal)} を一括</button>}
             </div>
           )}
         </div>
@@ -396,9 +396,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px', flexShrink: 0 }}>
                 <span style={{ fontSize: '16px', fontWeight: '700', color: isPaid ? muted : (t.amount < 0 ? greenC : ink) }}>{t.amount < 0 ? '+' : '-'}{yen(t.amount)}</span>
                 {isPaid ? (
-                  <button onClick={() => handleUndoPayment(t)} style={{ padding: '5px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '14px', background: 'none', color: muted }}>戻す</button>
+                  <button className="compact" onClick={() => handleUndoPayment(t)} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '14px', background: 'none', color: muted }}>戻す</button>
                 ) : (
-                  <button onClick={async () => { await processPayment([t]); fetchData() }} style={{ padding: '5px 12px', borderRadius: '8px', cursor: 'pointer', border: 'none', fontSize: '14px', fontWeight: '600', background: accent, color: '#fff' }}>支払った</button>
+                  <button className="compact" onClick={async () => { await processPayment([t]); fetchData() }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: 'none', fontSize: '14px', fontWeight: '600', background: accent, color: '#fff' }}>支払った</button>
                 )}
               </div>
             </div>
@@ -411,7 +411,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const isSideNav = navStyle === 'side'
 
   return (
-    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : '70px', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
+    <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', paddingLeft: 0, maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* 引き落とし先未設定カスタムモーダル */}
       {paymentAlertModal && (

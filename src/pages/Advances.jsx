@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { supabase } from '../lib/supabase'
-import { getReadableColors, getTheme } from '../lib/theme'
+import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { pendingAdvances, pendingByPerson } from '../lib/advances'
@@ -152,7 +152,7 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate(-1)} style={{ border: 'none', background: 'transparent', color: accent, cursor: 'pointer', fontSize: '16px' }}>← 戻る</button>
+          <button onClick={() => navigate(-1)} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px' }}>← 戻る</button>
           <div style={{ fontSize: '19px', fontWeight: '700' }}>立替</div>
         </div>
       </div>

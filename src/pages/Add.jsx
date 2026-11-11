@@ -810,7 +810,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       boxSizing: 'border-box',
     }}>
     <div style={{
-      paddingBottom: isSideNav ? '20px' : '80px',
+      paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))',
       maxWidth: '700px', margin: '0 auto',
       color: ink, minHeight: '100vh',
       boxSizing: 'border-box', overflowX: 'hidden',
