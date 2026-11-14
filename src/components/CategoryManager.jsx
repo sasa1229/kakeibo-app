@@ -289,9 +289,11 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
-          <div>
-            <div style={{ fontSize: '13px', fontFamily: 'monospace', color: muted, letterSpacing: '0.1em' }}>CATEGORY</div>
-            <div style={{ fontSize: '16px', fontWeight: '700', color: ink }}>カテゴリ管理</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ fontSize: '17px', fontWeight: '700', color: ink }}>カテゴリ管理</div>
+            {!loading && !adding && !orderDraft && filtered.length > 1 && (
+              <button className="compact" onClick={() => { setEditId(null); setOrderDraft(filtered) }} style={{ padding: '4px 12px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
+            )}
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted, padding: '4px 8px' }}>×</button>
         </div>
@@ -360,11 +362,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               </div>
             </div>
           )}
-          {!loading && !adding && !orderDraft && filtered.length > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
-              <button onClick={() => { setEditId(null); setOrderDraft(filtered) }} style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '15px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
-            </div>
-          )}
           {orderDraft ? orderDraft.map((item, index) => {
             const arrow = disabled => ({ width: '40px', height: '40px', borderRadius: '10px', fontSize: '17px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
             return (
@@ -430,23 +427,24 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                       ? <CatIcon id={item.icon} size={17} color={item.color} />
                       : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: item.color }} />}
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '15px', color: ink }}>{item.name}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '15px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
                     {isPaymentTab && (() => {
                       const billedAsset = assets.find(a => a.id === item.billing_asset_id)
                       const parts = [item.billing_day ? `毎月${item.billing_day}日` : '', billedAsset ? `→ ${billedAsset.name}` : ''].filter(Boolean)
-                      return parts.length ? <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{parts.join(' ')}</div> : null
+                      const isCard = item.kind === 'credit_card'
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px', minWidth: 0 }}>
+                          <span style={{ flexShrink: 0, fontSize: '12px', color: isCard ? danger : (dm ? '#c4b5fd' : '#6d28d9'), background: isCard ? (dm ? '#3a1a1a' : '#fdf5f3') : (dm ? '#2a2140' : '#f5f0ff'), padding: '1px 6px', borderRadius: '4px' }}>{isCard ? 'クレカ' : '後払い'}</span>
+                          {parts.length > 0 && <span style={{ fontSize: '12px', color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{parts.join(' ')}</span>}
+                        </div>
+                      )
                     })()}
                   </div>
-                  {isPaymentTab && (
-                    <span style={{ fontSize: '12px', color: item.kind === 'credit_card' ? danger : '#8b5cf6', background: item.kind === 'credit_card' ? '#fdf5f3' : '#f5f0ff', padding: '2px 6px', borderRadius: '4px', marginRight: '4px' }}>
-                      {item.kind === 'credit_card' ? 'クレカ' : '後払い'}
-                    </span>
-                  )}
                   <button onClick={() => { setEditId(item.id); setEditName(item.name); setEditColor(item.color); setEditBudget(item.budget ?? null); setEditIcon(item.icon || ''); setEditBillingAssetId(item.billing_asset_id || ''); setEditBillingDay(item.billing_day ?? '') }}
-                    style={{ background: 'none', border: 'none', fontSize: '14px', color: muted, cursor: 'pointer', padding: '4px 8px' }}>編集</button>
+                    className="compact" style={{ flexShrink: 0, background: 'none', border: 'none', fontSize: '14px', color: muted, cursor: 'pointer', padding: '4px 6px' }}>編集</button>
                   <button onClick={() => handleDelete(item)}
-                    style={{ background: 'none', border: 'none', fontSize: '14px', color: danger, cursor: 'pointer', padding: '4px 8px' }}>削除</button>
+                    className="compact" style={{ flexShrink: 0, background: 'none', border: 'none', fontSize: '14px', color: danger, cursor: 'pointer', padding: '4px 6px' }}>削除</button>
                 </div>
               )}
             </div>

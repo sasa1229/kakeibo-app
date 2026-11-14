@@ -257,7 +257,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setSelectedAssetId(savedAssetId && assets.some(a => a.id === savedAssetId) ? savedAssetId : '')
   }
 
-  // 「よく使う」を押したら、種類・カテゴリ・口座・メモ・前回の金額を入れる（金額は変えられる）
+  // 「よく使う」を押したら、種類・カテゴリ・支払い方法・メモを入れる（金額は毎回打つ）
   function applyFrequent(entry) {
     if (entry.cardName) {
       selectCard(entry.cardName)
@@ -270,7 +270,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setCategory(entry.category)
     }
     setMemo(entry.memo)
-    setAmount(String(entry.amount))
   }
 
   async function fetchRules() {
@@ -969,6 +968,21 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     </div>
   )
 
+  // 口座を横1列で選ぶ（振替・貯金用）。もう一度押すと選択を外す
+  const assetChipRow = (label, value, onChange, { exclude = null, more } = {}) => chipRow(label,
+    assets.filter(asset => asset.type !== 'credit' && asset.id !== exclude).map(asset => (
+      <button key={asset.id} className="compact" data-selected={value === asset.id} onClick={() => onChange(value === asset.id ? '' : asset.id)} style={chipStyle(value === asset.id, asset.color || accent)}>
+        <AssetBadge asset={asset} size={18} />{asset.name}
+      </button>
+    )), () => openSubPage(more))
+  const optionChips = (options, value, onChange) => (
+    <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+      {options.map(option => (
+        <button key={option.key} className="compact" onClick={() => onChange(option.key)} style={{ ...chipStyle(value === option.key), flex: 1, justifyContent: 'center' }}>{option.label}</button>
+      ))}
+    </div>
+  )
+
   const amountValue = tab === 'transfer' ? transferAmount : amount
   const setAmountValue = value => (tab === 'transfer' ? setTransferAmount(value) : setAmount(value))
   const memoValue = tab === 'transfer' ? transferMemo : memo
@@ -1133,7 +1147,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               <button onClick={() => setSavingDirection('deposit')} style={advancePill(savingDirection === 'deposit')}>貯金を入れる</button>
               <button onClick={() => setSavingDirection('withdraw')} style={advancePill(savingDirection === 'withdraw')}>貯金から出す</button>
             </div>
-            <PickerRow label="貯金目標" value={withdrawGoal?.label} required onClick={() => openSubPage('goal')} colors={pickerColors} />
+            {chipRow('貯金目標', goals.map(goal => (
+              <button key={goal.id} className="compact" data-selected={savingGoalId === goal.id} onClick={() => setSavingGoalId(goal.id)} style={chipStyle(savingGoalId === goal.id)}>{goal.label}</button>
+            )), () => openSubPage('goal'))}
             {savingDirection === 'withdraw' ? (
               <>
                 {withdrawSaved !== null && (
@@ -1141,17 +1157,19 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                     <span>「{withdrawGoal.label}」の貯金額</span><b>¥{withdrawSaved.toLocaleString()}</b>
                   </div>
                 )}
-                <PickerRow label="出したお金は？" value={withdrawMode === 'return' ? '口座・財布に戻す' : '貯金から直接使った'} onClick={() => openSubPage('withdrawMode')} colors={pickerColors} />
-                <PickerRow label="貯金がある口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('withdrawSavings')} colors={pickerColors} />
+                {assetChipRow('貯金がある口座', savingDestinationAssetId, setSavingDestinationAssetId, { more: 'withdrawSavings' })}
+                {optionChips([{ key: 'return', label: '口座・財布に戻す' }, { key: 'spend', label: '貯金から直接使った' }], withdrawMode, setWithdrawMode)}
                 {withdrawMode === 'return'
-                  ? <PickerRow label="戻す口座・財布" value={assetName(withdrawReturnAssetId)} required onClick={() => openSubPage('withdrawReturn')} colors={pickerColors} />
-                  : <PickerRow label="使ったもののカテゴリ" value={withdrawCategory} required onClick={() => openSubPage('withdrawCategory')} colors={pickerColors} />}
+                  ? assetChipRow('戻す口座・財布', withdrawReturnAssetId, setWithdrawReturnAssetId, { exclude: savingDestinationAssetId, more: 'withdrawReturn' })
+                  : chipRow('使ったもののカテゴリ', getCats('expense').map(c => (
+                    <button key={c.id || c.name} className="compact" data-selected={withdrawCategory === c.name} onClick={() => setWithdrawCategory(c.name)} style={chipStyle(withdrawCategory === c.name, c.color || accent)}>{c.name}</button>
+                  )), () => openSubPage('withdrawCategory'))}
               </>
             ) : (
               <>
-                <PickerRow label="貯金方法" value={savingMode === 'transfer' ? '口座から移す' : '直接入れる'} onClick={() => openSubPage('savingMethod')} colors={pickerColors} />
-                {savingMode === 'transfer' && <PickerRow label="お金を出す口座" value={assetName(savingSourceAssetId)} required onClick={() => openSubPage('savingSource')} colors={pickerColors} />}
-                <PickerRow label="お金を入れる口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('savingDestination')} colors={pickerColors} />
+                {optionChips([{ key: 'transfer', label: '口座から移す' }, { key: 'direct', label: '直接入れる' }], savingMode, setSavingMode)}
+                {savingMode === 'transfer' && assetChipRow('お金を出す口座', savingSourceAssetId, setSavingSourceAssetId, { exclude: savingDestinationAssetId, more: 'savingSource' })}
+                {assetChipRow('お金を入れる口座', savingDestinationAssetId, setSavingDestinationAssetId, { exclude: savingMode === 'transfer' ? savingSourceAssetId : null, more: 'savingDestination' })}
               </>
             )}
           </>
@@ -1160,8 +1178,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* 振替：口座の移動 */}
         {tab === 'transfer' && (
           <>
-            <PickerRow label="どこから" value={assetName(transferFrom)} required onClick={() => openSubPage('transferFrom')} colors={pickerColors} />
-            <PickerRow label="どこへ" value={assetName(transferTo)} required onClick={() => openSubPage('transferTo')} colors={pickerColors} />
+            {assetChipRow('どこから', transferFrom, id => { setTransferFrom(id); if (id && id === transferTo) setTransferTo('') }, { more: 'transferFrom' })}
+            {assetChipRow('どこへ', transferTo, setTransferTo, { exclude: transferFrom || null, more: 'transferTo' })}
           </>
         )}
 
