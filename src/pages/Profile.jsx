@@ -12,6 +12,7 @@ import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/payme
 import { getUserErrorMessage } from '../lib/userError'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
+import LoginMethods from '../components/LoginMethods'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import app from '../../package.json'
 
@@ -413,7 +414,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               </div>
             )}
             <div style={{ fontSize: '14px', color: muted, ...MONO }}>{user.email}</div>
-            <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{isGitHub ? 'GitHubでログイン中' : 'メールでログイン中'}</div>
+            <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{{ github: 'GitHubでログイン中', google: 'Googleでログイン中' }[user.app_metadata?.provider] || 'メールでログイン中'}</div>
           </div>
         </div>
       </div>
@@ -601,6 +602,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <div style={{ fontSize: '15px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>
         </div>
+            <div style={sectionStyle}>
+              <div style={sectionHeaderStyle}><SectionIcon type="lock" />ログイン方法</div>
+              <LoginMethods colors={subPageColors} rowStyle={rowStyle} />
+            </div>
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="lock" />アカウント</div>
               <div style={rowStyle}>

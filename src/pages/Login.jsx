@@ -52,6 +52,13 @@ useEffect(() => {
     setLoading(false)
   }
 
+  const handleGoogle = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin }
+    })
+  }
+
   const handleGitHub = async () => {
     await supabase.auth.signInWithOAuth({
       provider: 'github',
@@ -169,6 +176,12 @@ useEffect(() => {
             <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · {isSignUp ? 'アカウント作成' : 'ログイン'}
             </p>
+
+            <button onClick={handleGoogle} style={{
+              ...btnStyle('#ffffff', '#1c1816'), border: '1px solid #dadce0', marginBottom: '10px'
+            }}>
+              Googleでログイン
+            </button>
 
             <button onClick={handleGitHub} style={{
               ...btnStyle('#1c1816', '#fff'), marginBottom: '16px'
