@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
-import { format, addMonths, subDays } from 'date-fns'
+import { format, addDays, addMonths, subDays } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import { CatIcon } from '../lib/catIcons'
@@ -14,16 +14,17 @@ import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import { supabase as rawSupabase } from '../lib/supabase'
-import { findMatchingRule } from '../lib/categorizationRules'
+import { findMatchingRule, normalizeText } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
 import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
 
-const TABS = [
-  { key: 'normal',    label: '収支・貯金', icn: 'wallet' },
-  { key: 'deferred',  label: 'クレカ',     icn: 'card'   },
-  { key: 'transfer',  label: '振替',   icn: 'swap'   },
+// 上の切り替え。クレカは支出の「支払い方法」、貯金は振替の中で選ぶ
+const MODES = [
+  { key: 'expense', label: '支出' },
+  { key: 'income', label: '収入' },
+  { key: 'transfer', label: '振替' },
 ]
 
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
@@ -42,7 +43,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [type, setType] = useState(() => {
     const quickType = sessionStorage.getItem('quickAddType')
     if (quickType) sessionStorage.removeItem('quickAddType')
-    return quickType || localStorage.getItem('addLastType') || 'expense'
+    return quickType || 'expense'
   })
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
@@ -83,7 +84,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [rules, setRules] = useState([])
-  const [frequentEntries, setFrequentEntries] = useState({ expense: [], income: [], card: [] })
+  const [frequentEntries, setFrequentEntries] = useState({ expense: [], income: [] })
+  const [historyRows, setHistoryRows] = useState([])
+  const [memoFocused, setMemoFocused] = useState(false)
+  const memoInputRef = useRef(null)
   const [appliedRule, setAppliedRule] = useState(null)
   // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
   const categoryLockedRef = useRef(false)
@@ -110,7 +114,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
   function closeSubPage() { navigate(-1) }
   const swipeStartRef = useRef(null)
-  const swipeBackEnabled = subPage === 'category' || subPage === 'asset'
+  const swipeBackEnabled = subPage === 'category' || subPage === 'asset' || subPage === 'payment'
   const swipeBackHandlers = swipeBackEnabled ? {
     onTouchStart: event => {
       const touch = event.touches[0]
@@ -126,6 +130,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     },
   } : {}
 
+  useEffect(() => {
+    document.querySelectorAll('.chip-scroll [data-selected="true"]').forEach(el => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+  })
   useEffect(() => {
     window.scrollTo(0, subPage ? 0 : formScrollRef.current)
   }, [subPage])
@@ -226,12 +233,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const { data } = await rawSupabase.from('transactions')
       .select('type, memo, category, asset_id, credit_card, amount, date, goal_id, is_recurring')
       .eq('user_id', session.user.id)
-      .gte('date', format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd'))
+      .gte('date', format(subDays(new Date(), 365), 'yyyy-MM-dd'))
     if (data) {
+      setHistoryRows(data)
       setFrequentEntries({
-        expense: findFrequentEntries(data, { todayKey, types: ['expense'] }),
+        expense: findFrequentEntries(data, { todayKey, types: ['expense', 'credit', 'deferred'] }),
         income: findFrequentEntries(data, { todayKey, types: ['income'] }),
-        card: findFrequentEntries(data, { todayKey, types: ['credit', 'deferred'] }),
       })
     }
   }
@@ -241,25 +248,21 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setAppliedRule(null)
     setAmount('')
     setMemo('')
-    if (tab === 'deferred') {
-      setCardName('')
-      setDeferredBillingAssetId('')
-      const first = getCats('expense')[0]
-      if (first) setCategory(first.name)
-    } else {
-      handleTypeChange(type)
-      const savedAssetId = localStorage.getItem('addLastAssetId')
-      setSelectedAssetId(savedAssetId && assets.some(a => a.id === savedAssetId) ? savedAssetId : '')
-    }
+    setTab('normal')
+    setCardName('')
+    setDeferredBillingAssetId('')
+    setIsPointDiscount(false)
+    handleTypeChange(type === 'income' ? 'income' : 'expense')
+    const savedAssetId = localStorage.getItem('addLastAssetId')
+    setSelectedAssetId(savedAssetId && assets.some(a => a.id === savedAssetId) ? savedAssetId : '')
   }
 
   // 「よく使う」を押したら、種類・カテゴリ・口座・メモ・前回の金額を入れる（金額は変えられる）
   function applyFrequent(entry) {
     if (entry.cardName) {
-      const service = [...paymentServices, ...creditCards].find(item => item.name === entry.cardName)
-      if (service) chooseCard(service)
+      selectCard(entry.cardName)
     } else {
-      setType(entry.type)
+      selectAsset(entry.assetId && assets.some(a => a.id === entry.assetId) ? entry.assetId : '', entry.type)
     }
     setAppliedRule(null)
     if (categories.some(c => c.type === (entry.cardName ? 'expense' : entry.type) && c.name === entry.category)) {
@@ -267,7 +270,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setCategory(entry.category)
     }
     setMemo(entry.memo)
-    if (entry.assetId && assets.some(a => a.id === entry.assetId)) setSelectedAssetId(entry.assetId)
     setAmount(String(entry.amount))
   }
 
@@ -323,36 +325,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   function notify(message) {
     setNotice({ type: 'error', title: '入力を確認してください', message })
-  }
-
-  function handleTabChange(t) {
-    categoryLockedRef.current = false
-    setAppliedRule(null)
-    setTab(t)
-    if (t === 'normal') {
-      const savedType = localStorage.getItem('addLastType') || 'expense'
-      setType(savedType)
-      const savedCategory = localStorage.getItem(`addLastCategory:${savedType}`)
-      const first = getCats(savedType).find(c => c.name === savedCategory) || getCats(savedType)[0]
-      if (first) setCategory(first.name)
-    } else if (t === 'deferred') {
-      setCardName(''); setDeferredBillingAssetId(''); setSelectedAssetId(''); setIsPointDiscount(false)
-      const first = getCats('expense')[0]
-      if (first) setCategory(first.name)
-    }
-  }
-
-  function handleDateMode(mode) {
-    if (mode === 'today') {
-      const d = format(new Date(), 'yyyy-MM-dd')
-      setDate(d)
-      setBillingMonth(format(addMonths(new Date(), 1), 'yyyy-MM'))
-    } else if (mode === 'yesterday') {
-      const d = format(subDays(new Date(), 1), 'yyyy-MM-dd')
-      setDate(d)
-      const [y, m, day] = d.split('-').map(Number)
-      setBillingMonth(format(addMonths(new Date(y, m - 1, day), 1), 'yyyy-MM'))
-    }
   }
 
   function handleCustomDate(value) {
@@ -599,7 +571,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       p_from_asset_id: transferFrom,
       p_to_asset_id: transferTo,
       p_amount: amt,
-      p_date: format(new Date(), 'yyyy-MM-dd'),
+      p_date: date,
       p_memo: transferMemo || null,
     })
     if (error) {
@@ -711,7 +683,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   ) : null
 
   // 「よく使う」は選んでいる種類（収入／支出）のものだけ出す
-  const shownFrequent = tab === 'deferred' ? (isPointDiscount ? [] : frequentEntries.card) : (frequentEntries[type] || [])
+  const shownFrequent = isPointDiscount ? [] : tab === 'deferred' ? frequentEntries.expense : (frequentEntries[type] || [])
 
   const frequentRow = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px', minWidth: 0 }}>
@@ -798,6 +770,20 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       emptyText: 'クレカ・後払いサービスがまだありません',
       footer: { label: '＋ カード・サービスを追加・編集', onClick: () => setShowCatManager(true) },
     },
+    payment: {
+      title: '支払い方法', value: tab === 'deferred' ? `c:${cardName}` : `a:${selectedAssetId}`,
+      onSelect: key => (key.startsWith('c:') ? selectCard(key.slice(2)) : selectAsset(key.slice(2))),
+      options: [
+        { key: 'a:', label: '未選択', description: '残高を変えずに記録します' },
+        ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: `a:${asset.id}`, label: asset.name, sub: yen(asset.balance), icon: <AssetBadge asset={asset} size={28} /> })),
+        ...paymentServices.map(service => ({
+          key: `c:${service.name}`, label: service.name, description: service.kind === 'credit_card' ? 'クレカ' : '後払い',
+          icon: <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={service.color || accent} />,
+        })),
+      ],
+      emptyText: noAssets,
+      footer: { label: '＋ カード・サービスを追加・編集', onClick: () => setShowCatManager(true) },
+    },
     billingAsset: { title: '引き落とし先', value: deferredBillingAssetId, onSelect: setDeferredBillingAssetId, options: assetOptions(), emptyText: noAssets },
     transferFrom: {
       title: '振替元（どこから）', value: transferFrom,
@@ -814,7 +800,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   const backButtonStyle = { width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }
   const subPageContent = (() => {
-    if (subPage === 'other' && tab === 'normal' && type === 'expense') {
+    if (subPage === 'other' && (tab === 'deferred' || (tab === 'normal' && type === 'expense'))) {
       return (
         <SubPage title="その他" onBack={closeSubPage} colors={pickerColors}>
           <PickerRow label="立替・割り勘" value={advanceSummary} placeholder="なし" onClick={() => openSubPage('advance')} colors={pickerColors} />
@@ -856,37 +842,34 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     )
   })()
 
-  // 日付：今日／昨日／指定を1行に収める。指定を押すとカレンダーが開き、選んだ日がボタンに出る
+  // 日付：‹ › で1日ずつ動かし、真ん中を押すとカレンダーで選べる
   const todayKey = format(new Date(), 'yyyy-MM-dd')
   const yesterdayKey = format(subDays(new Date(), 1), 'yyyy-MM-dd')
-  const isCustomDate = date !== todayKey && date !== yesterdayKey
-  const customDateLabel = (() => {
-    if (!isCustomDate) return '指定'
+  const shiftDate = days => {
     const [y, m, d] = date.split('-').map(Number)
-    return y === new Date().getFullYear() ? `${m}/${d}` : `${y}/${m}/${d}`
+    handleCustomDate(format(addDays(new Date(y, m - 1, d), days), 'yyyy-MM-dd'))
+  }
+  const dateLabel = (() => {
+    const [y, m, d] = date.split('-').map(Number)
+    const week = '日月火水木金土'[new Date(y, m - 1, d).getDay()]
+    return `${y === new Date().getFullYear() ? '' : `${y}年`}${m}月${d}日(${week})`
   })()
-  const dateButtonStyle = active => ({
-    flex: 1, minWidth: 0, padding: '9px 2px', borderRadius: '9px', fontSize: '15px', cursor: 'pointer', textAlign: 'center', boxSizing: 'border-box',
-    border: `1.5px solid ${active ? accent : border}`,
-    background: active ? accent : surface,
-    color: active ? '#fff' : muted,
-    fontWeight: active ? '700' : '400',
-  })
+  const dateRelative = date === todayKey ? '今日' : date === yesterdayKey ? '昨日' : ''
+  const stepButton = { width: '40px', height: '40px', minHeight: '40px', flexShrink: 0, borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '20px', cursor: 'pointer' }
   const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }
   const memoInputStyle = { flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: ink, fontSize: '16px', textAlign: 'right', padding: '8px 0' }
-  const dateRow = label => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '6px 10px 6px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
-      <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: '6px' }}>
-        <button type="button" onClick={() => handleDateMode('today')} style={dateButtonStyle(date === todayKey)}>今日</button>
-        <button type="button" onClick={() => handleDateMode('yesterday')} style={dateButtonStyle(date === yesterdayKey)}>昨日</button>
-        <label style={{ ...dateButtonStyle(isCustomDate), position: 'relative', overflow: 'hidden' }}>
-          {customDateLabel}
-          <input type="date" aria-label="日付を指定" value={date} onChange={e => handleCustomDate(e.target.value)}
-            onClick={e => { try { e.currentTarget.showPicker?.() } catch { /* 対応していないブラウザは標準の動作に任せる */ } }}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
-        </label>
-      </div>
+  const dateRow = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+      <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{tab === 'deferred' ? '使った日' : '日付'}</span>
+      <button type="button" className="compact" aria-label="前の日" onClick={() => shiftDate(-1)} style={{ ...stepButton, marginLeft: 'auto' }}>‹</button>
+      <label style={{ position: 'relative', flex: '0 1 auto', minWidth: 0, textAlign: 'center', padding: '0 4px', cursor: 'pointer' }}>
+        <span style={{ fontSize: '16px', fontWeight: '700', color: ink, whiteSpace: 'nowrap' }}>{dateLabel}</span>
+        {dateRelative && <span style={{ fontSize: '13px', color: accent, marginLeft: '4px', fontWeight: '700' }}>{dateRelative}</span>}
+        <input type="date" aria-label="日付を選ぶ" value={date} onChange={e => handleCustomDate(e.target.value)}
+          onClick={e => { try { e.currentTarget.showPicker?.() } catch { /* 対応していないブラウザは標準の動作に任せる */ } }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 'none', padding: 0, minHeight: 0 }} />
+      </label>
+      <button type="button" className="compact" aria-label="次の日" onClick={() => shiftDate(1)} style={stepButton}>›</button>
     </div>
   )
 
@@ -895,6 +878,128 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   const isSideNav = navStyle === 'side'
 
+  // 今どの切り替えか：クレカ（deferred）は支出、貯金は振替の中
+  const mode = tab === 'transfer' || type === 'saving' ? 'transfer' : tab === 'deferred' ? 'expense' : (type === 'income' ? 'income' : 'expense')
+  const modeColor = key => (key === 'income' ? (dm ? '#4ade80' : '#15803d') : key === 'transfer' ? (dm ? '#60a5fa' : '#2563eb') : (dm ? '#f87171' : '#dc2626'))
+  function changeMode(next) {
+    if (next === mode) return
+    if (next === 'transfer') { setTab('transfer'); return }
+    setTab('normal')
+    setCardName('')
+    setDeferredBillingAssetId('')
+    setIsPointDiscount(false)
+    handleTypeChange(next)
+  }
+  function changeTransferKind(kind) {
+    if (kind === 'move') { setTab('transfer'); return }
+    setTab('normal')
+    handleTypeChange('saving')
+  }
+
+  // カテゴリ・支払い方法は、過去90日によく使った順に横1列で並べる
+  const usage = (() => {
+    const counts = { category: {}, asset: {}, card: {} }
+    const since = format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd')
+    for (const row of historyRows) {
+      if (row.is_recurring || row.goal_id || !row.date || row.date < since) continue
+      const kind = row.type === 'income' ? 'income' : ['expense', 'credit', 'deferred'].includes(row.type) ? 'expense' : null
+      if (kind !== mode) continue
+      if (row.category) counts.category[row.category] = (counts.category[row.category] || 0) + 1
+      if (row.type === 'credit' || row.type === 'deferred') {
+        if (row.credit_card) counts.card[row.credit_card] = (counts.card[row.credit_card] || 0) + 1
+      } else if (row.asset_id) {
+        counts.asset[row.asset_id] = (counts.asset[row.asset_id] || 0) + 1
+      }
+    }
+    return counts
+  })()
+  const byUsage = (list, count) => list.map((item, index) => ({ item, index, n: count(item) }))
+    .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item)
+  const orderedCategories = byUsage(getCats(mode === 'income' ? 'income' : 'expense'), c => usage.category[c.name] || 0)
+  const paymentItems = byUsage([
+    ...assets.filter(asset => asset.type !== 'credit').map(asset => ({
+      key: `a:${asset.id}`, label: asset.name, color: asset.color, n: usage.asset[asset.id] || 0,
+      badge: () => <AssetBadge asset={asset} size={18} />,
+    })),
+    ...(mode === 'expense' ? paymentServices.map(service => ({
+      key: `c:${service.name}`, label: service.name, color: service.color, n: usage.card[service.name] || 0,
+      badge: active => <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={14} color={active ? '#fff' : (service.color || accent)} />,
+    })) : []),
+  ], item => item.n)
+  const selectedPaymentKey = tab === 'deferred' ? `c:${cardName}` : selectedAssetId ? `a:${selectedAssetId}` : ''
+  function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
+    setTab('normal')
+    setCardName('')
+    setDeferredBillingAssetId('')
+    setIsPointDiscount(false)
+    setType(nextType)
+    setSelectedAssetId(id)
+  }
+  function selectCard(name) {
+    const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
+    if (!service) return
+    setTab('deferred')
+    setType('expense')
+    setIsPointDiscount(false)
+    setDeferredBillingAssetId('')
+    chooseCard(service)
+  }
+  // もう一度押すと選択を外す
+  function tapPayment(key) {
+    if (key === selectedPaymentKey) selectAsset('')
+    else if (key.startsWith('c:')) selectCard(key.slice(2))
+    else selectAsset(key.slice(2))
+  }
+  const chipStyle = (active, color = accent) => ({
+    flexShrink: 0, padding: '6px 12px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: '5px',
+    border: `1px solid ${active ? color : border}`, background: active ? color : surface,
+    color: active ? '#fff' : ink, fontWeight: active ? '700' : '400',
+  })
+  const chipRow = (label, chips, onMore) => (
+    <div style={{ marginBottom: '10px' }}>
+      <div style={{ fontSize: '13px', color: muted, marginBottom: '5px' }}>{label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="chip-scroll" style={{
+          flex: 1, minWidth: 0, display: 'flex', gap: '6px', overflowX: 'auto', padding: '1px 0 2px', scrollbarWidth: 'none',
+          WebkitMaskImage: 'linear-gradient(to right, #000 88%, transparent)', maskImage: 'linear-gradient(to right, #000 88%, transparent)',
+        }}>{chips}</div>
+        <button className="compact" onClick={onMore} style={{ flexShrink: 0, padding: '6px 8px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: 'none', background: 'none', color: accent, fontWeight: '700' }}>一覧 ›</button>
+      </div>
+    </div>
+  )
+
+  const amountValue = tab === 'transfer' ? transferAmount : amount
+  const setAmountValue = value => (tab === 'transfer' ? setTransferAmount(value) : setAmount(value))
+  const memoValue = tab === 'transfer' ? transferMemo : memo
+  // メモの候補：打った言葉を含む過去のメモ（よく使った順）と、そのメモでよく選んだカテゴリ
+  const memoSuggestions = (() => {
+    const query = normalizeText(memoValue)
+    if (!query || mode === 'transfer') return []
+    const types = mode === 'income' ? ['income'] : ['expense', 'credit', 'deferred']
+    const groups = new Map()
+    for (const row of historyRows) {
+      if (!types.includes(row.type) || !row.memo || row.is_recurring) continue
+      const key = normalizeText(row.memo)
+      if (!key.includes(query) || key === query) continue
+      const group = groups.get(key) || { memo: row.memo.trim(), count: 0, categories: {} }
+      group.count += 1
+      if (row.category) group.categories[row.category] = (group.categories[row.category] || 0) + 1
+      groups.set(key, group)
+    }
+    return [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 4)
+      .map(group => ({ memo: group.memo, category: Object.entries(group.categories).sort((a, b) => b[1] - a[1])[0]?.[0] || '' }))
+  })()
+  function applyMemoSuggestion(item) {
+    setMemo(item.memo)
+    setAppliedRule(null)
+    if (item.category && getCats(mode === 'income' ? 'income' : 'expense').some(c => c.name === item.category)) chooseCategory(item.category)
+  }
+  const submitLabel = tab === 'transfer' ? '振替する'
+    : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する')
+    : isPointDiscount ? 'ポイントを適用する' : '追加する'
+  const submitDoneLabel = tab === 'transfer' ? '振替しました！' : isPointDiscount ? '適用しました！' : '追加しました！'
+
   return (
     <div style={{
       paddingLeft: 0,
@@ -902,7 +1007,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       boxSizing: 'border-box',
     }}>
     <div style={{
-      paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))',
+      paddingBottom: isSideNav ? '20px' : 'calc(180px + env(safe-area-inset-bottom, 0px))',
       maxWidth: '700px', margin: '0 auto',
       color: ink, minHeight: '100vh',
       boxSizing: 'border-box', overflowX: 'hidden',
@@ -933,276 +1038,188 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         </div>
       </div>
 
-      {/* タブ */}
-      <div style={{ display: 'flex', background: surface, borderBottom: `1px solid ${border}` }}>
-        {TABS.map(t => (
-          <button key={t.key} onClick={() => handleTabChange(t.key)} style={{
-            flex: 1, padding: '8px 4px', background: 'none', border: 'none',
-            borderBottom: tab === t.key ? `2px solid ${accent}` : '2px solid transparent',
-            fontSize: '14px', cursor: 'pointer',
-            color: tab === t.key ? accent : muted,
-            fontWeight: tab === t.key ? '700' : '400',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-          }}>
-            <AddIcn type={t.icn} size={17} color={tab === t.key ? accent : muted} />
-            <span>{t.label}</span>
-          </button>
-        ))}
+      {/* 支出・収入・振替の切り替え */}
+      <div style={{ padding: '10px 16px 0' }}>
+        <div style={{ display: 'flex', gap: '4px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px' }}>
+          {MODES.map(item => {
+            const active = mode === item.key
+            const color = modeColor(item.key)
+            return (
+              <button key={item.key} onClick={() => changeMode(item.key)} style={{
+                flex: 1, padding: '8px 4px', borderRadius: '9px', fontSize: '16px', cursor: 'pointer',
+                border: `1.5px solid ${active ? color : 'transparent'}`, background: active ? `${color}1f` : 'transparent',
+                color: active ? color : muted, fontWeight: active ? '800' : '500',
+              }}>{item.label}</button>
+            )
+          })}
+        </div>
       </div>
 
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>
 
-        {/* ── 通常タブ ── */}
-        {tab === 'normal' && (
+        {mode === 'transfer' && (
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
+            <button className="compact" onClick={() => changeTransferKind('move')} style={{ ...chipStyle(tab === 'transfer', modeColor('transfer')), flex: 1, justifyContent: 'center' }}>口座の移動</button>
+            <button className="compact" onClick={() => changeTransferKind('saving')} style={{ ...chipStyle(type === 'saving' && tab !== 'transfer', modeColor('transfer')), flex: 1, justifyContent: 'center' }}>貯金</button>
+          </div>
+        )}
+
+        {mode !== 'transfer' && frequentRow}
+
+        {/* 金額 */}
+        <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
+          <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
+            <button className="compact" onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '13px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '6px', padding: '2px 8px', cursor: 'pointer' }}>
+              {showNumpad ? 'キーボード' : 'テンキー'}
+            </button>
+          </label>
+          <input ref={amountInputRef} type="number" inputMode="numeric" enterKeyHint="next" value={amountValue} onChange={e => setAmountValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); memoInputRef.current?.focus() } }}
+            readOnly={showNumpad}
+            placeholder="0" style={{ ...inputStyle, fontSize: '24px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
+        </div>
+        {showNumpad && (
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
+              <button key={k} onClick={() => {
+                if (k === '⌫') setAmountValue(amountValue.slice(0, -1))
+                else setAmountValue((amountValue === '0' ? k : amountValue + k).replace(/^0+(\d)/, '$1'))
+              }} style={{
+                padding: '18px 8px', borderRadius: '10px', fontSize: '20px', fontWeight: '600',
+                border: `1px solid ${border}`, background: k === '⌫' ? (dm ? '#2a1010' : '#fdf5f3') : surface,
+                color: k === '⌫' ? danger : ink, cursor: 'pointer',
+              }}>{k}</button>
+            ))}
+          </div>
+        )}
+
+        {/* 支出・収入：カテゴリと支払い方法を横1列で選ぶ */}
+        {(mode === 'expense' || mode === 'income') && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '12px' }}>
-              {[
-                { key: 'income',  label: '収入', icn: null,     color: dm ? '#4ade80' : '#16a34a' },
-                { key: 'expense', label: '支出', icn: null,     color: dm ? '#f87171' : '#dc2626' },
-                { key: 'saving',  label: '貯金', icn: 'piggy',  color: accent },
-              ].map(t => (
-                <button key={t.key} onClick={() => handleTypeChange(t.key)} style={{
-                  padding: '14px 4px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer',
-                  border: `2px solid ${type === t.key ? t.color : border}`,
-                  background: type === t.key ? (dm ? t.color + '22' : t.color + '12') : surface,
-                  color: type === t.key ? t.color : muted,
-                  fontWeight: type === t.key ? '700' : '400',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-                  boxSizing: 'border-box',
-                }}>
-                  {t.icn
-                    ? <AddIcn type={t.icn} size={18} color={type === t.key ? t.color : muted} />
-                    : <span style={{ fontSize: '18px', fontWeight: '700', lineHeight: 1 }}>{t.key === 'income' ? '＋' : '－'}</span>
-                  }
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
+            {!isPointDiscount && chipRow('カテゴリ', orderedCategories.map(c => (
+              <button key={c.id || c.name} className="compact" data-selected={category === c.name} onClick={() => chooseCategory(c.name)} style={chipStyle(category === c.name, c.color || accent)}>
+                {c.icon && !c.icon.startsWith('ti-')
+                  ? <CatIcon id={c.icon} size={14} color={category === c.name ? '#fff' : (c.color || accent)} />
+                  : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: category === c.name ? '#fff' : c.color, flexShrink: 0 }} />}
+                {c.name}
+              </button>
+            )), () => openSubPage('category'))}
 
-            {frequentRow}
+            {chipRow(mode === 'income' ? '入金先' : '支払い方法', paymentItems.map(item => (
+              <button key={item.key} className="compact" data-selected={item.key === selectedPaymentKey} onClick={() => tapPayment(item.key)} style={chipStyle(item.key === selectedPaymentKey, item.color || accent)}>
+                {item.badge(item.key === selectedPaymentKey)}{item.label}
+              </button>
+            )), () => openSubPage(mode === 'income' ? 'asset' : 'payment'))}
 
-            {/* 金額 */}
-            <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
-              <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
-                <span>金額</span>
-                <button onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '12px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '6px', padding: '2px 8px', cursor: 'pointer' }}>
-                  {showNumpad ? 'キーボード' : 'テンキー'}
+            {tab === 'deferred' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '-4px 2px 10px', fontSize: '13px', color: muted }}>
+                <span>請求月 <b style={{ color: ink }}>{billingMonth.replace('-', '年')}月</b></span>
+                <button className="compact" onClick={() => setIsPointDiscount(v => !v)} style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: `1px solid ${isPointDiscount ? accent : border}`, background: isPointDiscount ? accentLight : 'none', color: isPointDiscount ? accent : muted }}>
+                  ポイントで減額{isPointDiscount ? ' ✓' : ''}
                 </button>
-              </label>
-              <input ref={amountInputRef} type="number" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)}
-                readOnly={showNumpad}
-                placeholder="0" style={{ ...inputStyle, fontSize: '24px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
-            </div>
-            {showNumpad && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
-                  <button key={k} onClick={() => {
-                    if (k === '⌫') setAmount(v => v.slice(0, -1))
-                    else setAmount(v => (v === '0' ? k : v + k).replace(/^0+(\d)/, '$1'))
-                  }} style={{
-                    padding: '18px 8px', borderRadius: '10px', fontSize: '20px', fontWeight: '600',
-                    border: `1px solid ${border}`, background: k === '⌫' ? (dm ? '#2a1010' : '#fdf5f3') : surface,
-                    color: k === '⌫' ? danger : ink, cursor: 'pointer',
-                  }}>{k}</button>
-                ))}
               </div>
             )}
+            {tab === 'deferred' && !deferredBillingAssetId && (
+              <PickerRow label="引き落とし先" value="" placeholder="選んでください" required onClick={() => openSubPage('billingAsset')} colors={pickerColors} />
+            )}
+          </>
+        )}
 
-            {type === 'saving' ? (
+        {/* 振替：貯金 */}
+        {mode === 'transfer' && type === 'saving' && tab !== 'transfer' && (
+          <>
+            <div style={{ ...sectionGap, display: 'flex', gap: '6px' }}>
+              <button onClick={() => setSavingDirection('deposit')} style={advancePill(savingDirection === 'deposit')}>貯金を入れる</button>
+              <button onClick={() => setSavingDirection('withdraw')} style={advancePill(savingDirection === 'withdraw')}>貯金から出す</button>
+            </div>
+            <PickerRow label="貯金目標" value={withdrawGoal?.label} required onClick={() => openSubPage('goal')} colors={pickerColors} />
+            {savingDirection === 'withdraw' ? (
               <>
-                <div style={{ ...sectionGap, display: 'flex', gap: '6px' }}>
-                  <button onClick={() => setSavingDirection('deposit')} style={advancePill(savingDirection === 'deposit')}>貯金を入れる</button>
-                  <button onClick={() => setSavingDirection('withdraw')} style={advancePill(savingDirection === 'withdraw')}>貯金から出す</button>
-                </div>
-                <PickerRow label="貯金目標" value={withdrawGoal?.label} required onClick={() => openSubPage('goal')} colors={pickerColors} />
-                {savingDirection === 'withdraw' ? (
-                  <>
-                    {withdrawSaved !== null && (
-                      <div style={{ background: accentLight, borderRadius: '10px', padding: '9px 12px', marginBottom: '8px', fontSize: '15px', color: ink, display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-                        <span>「{withdrawGoal.label}」の貯金額</span><b>¥{withdrawSaved.toLocaleString()}</b>
-                      </div>
-                    )}
-                    <PickerRow label="出したお金は？" value={withdrawMode === 'return' ? '口座・財布に戻す' : '貯金から直接使った'} onClick={() => openSubPage('withdrawMode')} colors={pickerColors} />
-                    <PickerRow label="貯金がある口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('withdrawSavings')} colors={pickerColors} />
-                    {withdrawMode === 'return'
-                      ? <PickerRow label="戻す口座・財布" value={assetName(withdrawReturnAssetId)} required onClick={() => openSubPage('withdrawReturn')} colors={pickerColors} />
-                      : <PickerRow label="使ったもののカテゴリ" value={withdrawCategory} required onClick={() => openSubPage('withdrawCategory')} colors={pickerColors} />}
-                  </>
-                ) : (
-                  <>
-                    <PickerRow label="貯金方法" value={savingMode === 'transfer' ? '口座から移す' : '直接入れる'} onClick={() => openSubPage('savingMethod')} colors={pickerColors} />
-                    {savingMode === 'transfer' && <PickerRow label="お金を出す口座" value={assetName(savingSourceAssetId)} required onClick={() => openSubPage('savingSource')} colors={pickerColors} />}
-                    <PickerRow label="お金を入れる口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('savingDestination')} colors={pickerColors} />
-                  </>
+                {withdrawSaved !== null && (
+                  <div style={{ background: accentLight, borderRadius: '10px', padding: '9px 12px', marginBottom: '8px', fontSize: '15px', color: ink, display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                    <span>「{withdrawGoal.label}」の貯金額</span><b>¥{withdrawSaved.toLocaleString()}</b>
+                  </div>
                 )}
+                <PickerRow label="出したお金は？" value={withdrawMode === 'return' ? '口座・財布に戻す' : '貯金から直接使った'} onClick={() => openSubPage('withdrawMode')} colors={pickerColors} />
+                <PickerRow label="貯金がある口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('withdrawSavings')} colors={pickerColors} />
+                {withdrawMode === 'return'
+                  ? <PickerRow label="戻す口座・財布" value={assetName(withdrawReturnAssetId)} required onClick={() => openSubPage('withdrawReturn')} colors={pickerColors} />
+                  : <PickerRow label="使ったもののカテゴリ" value={withdrawCategory} required onClick={() => openSubPage('withdrawCategory')} colors={pickerColors} />}
               </>
             ) : (
               <>
-                <PickerRow label="カテゴリ" value={category} onClick={() => openSubPage('category')} colors={pickerColors} />
-                <PickerRow label="口座・資産" value={assetName(selectedAssetId)} placeholder="未選択" onClick={() => openSubPage('asset')} colors={pickerColors} />
+                <PickerRow label="貯金方法" value={savingMode === 'transfer' ? '口座から移す' : '直接入れる'} onClick={() => openSubPage('savingMethod')} colors={pickerColors} />
+                {savingMode === 'transfer' && <PickerRow label="お金を出す口座" value={assetName(savingSourceAssetId)} required onClick={() => openSubPage('savingSource')} colors={pickerColors} />}
+                <PickerRow label="お金を入れる口座" value={assetName(savingDestinationAssetId)} required onClick={() => openSubPage('savingDestination')} colors={pickerColors} />
               </>
             )}
-
-            {dateRow('日付')}
-
-            {/* メモ */}
-            <div style={sectionGap}>
-              <div style={memoRowStyle}>
-                <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
-                <input type="text" aria-label="メモ" value={memo} onChange={e => handleMemoChange(e.target.value)}
-                  placeholder={type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : '例：ランチ、ユニクロ'} style={memoInputStyle} />
-              </div>
-              {appliedRule && (
-                <div style={{ marginTop: '6px', fontSize: '14px', color: accent }}>
-                  ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
-                  <button onClick={() => navigate('/rules')} style={{ marginLeft: '8px', border: 'none', background: 'none', color: muted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>ルール設定</button>
-                </div>
-              )}
-            </div>
-
-            {type === 'expense' && <PickerRow label="その他" value={otherSummary} placeholder="なし" onClick={() => openSubPage('other')} colors={pickerColors} />}
-
-            {!isOnline && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '14px', color: dm ? '#fca5a5' : '#b91c1c' }}>
-                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
-              </div>
-            )}
-            <button onClick={handleSubmit} disabled={loading || !isOnline} style={{
-              width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
-              color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
-              opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
-              marginTop: '16px',
-            }}>
-              {done
-                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 追加しました！</span>
-                : loading ? '処理中...'
-                : !isOnline ? 'オフラインでは利用できません'
-                : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する') : '追加する'}
-            </button>
           </>
         )}
 
-        {/* ── 後払い・クレカタブ ── */}
-        {tab === 'deferred' && (
-          <>
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
-              {[
-                { key: false, label: '利用を記録' },
-                { key: true,  label: 'ポイントで減額' },
-              ].map(opt => (
-                <button key={String(opt.key)} className="compact" onClick={() => setIsPointDiscount(opt.key)} style={{
-                  flex: 1, padding: '6px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
-                  border: `1.5px solid ${isPointDiscount === opt.key ? accent : border}`,
-                  background: isPointDiscount === opt.key ? accent : surface,
-                  color: isPointDiscount === opt.key ? '#fff' : muted,
-                  fontWeight: isPointDiscount === opt.key ? '700' : '400',
-                }}>{opt.label}</button>
-              ))}
-            </div>
-
-            {frequentRow}
-
-            {/* 金額 */}
-            <div style={sectionGap}>
-              <label style={labelStyle}>{isPointDiscount ? '使うポイント（円換算）' : '使った金額'}</label>
-              <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
-                placeholder="0" style={{ ...inputStyle, fontSize: '22px', fontWeight: '700', textAlign: 'right' }} />
-            </div>
-
-            {dateRow('使った日付')}
-
-            {/* 請求月（使った日から自動で決まる） */}
-            <div style={{ fontSize: '13px', color: muted, margin: '-4px 2px 12px', textAlign: 'right' }}>
-              請求月 <b style={{ color: ink }}>{billingMonth.replace('-', '年')}月</b>
-            </div>
-
-            <PickerRow label="カード / 後払い" value={cardName} required onClick={() => openSubPage('card')} colors={pickerColors} />
-            {!isPointDiscount && <PickerRow label="カテゴリ" value={category} onClick={() => openSubPage('category')} colors={pickerColors} />}
-
-            {/* メモ */}
-            <div style={sectionGap}>
-              <div style={memoRowStyle}>
-                <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
-                <input type="text" aria-label="メモ" value={memo} onChange={e => handleMemoChange(e.target.value)}
-                  placeholder={isPointDiscount ? '例：誕生日ポイント' : '例：ユニクロ、SHEIN'} style={memoInputStyle} />
-              </div>
-              {appliedRule && (
-                <div style={{ marginTop: '6px', fontSize: '14px', color: accent }}>
-                  ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
-                  <button onClick={() => navigate('/rules')} style={{ marginLeft: '8px', border: 'none', background: 'none', color: muted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>ルール設定</button>
-                </div>
-              )}
-            </div>
-
-            {advanceApplicable && <PickerRow label="立替・割り勘" value={advanceSummary} placeholder="なし" onClick={() => openSubPage('advance')} colors={pickerColors} />}
-            <PickerRow label="引き落とし先" value={assetName(deferredBillingAssetId)} required onClick={() => openSubPage('billingAsset')} colors={pickerColors} />
-
-            {!isOnline && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '14px', color: dm ? '#fca5a5' : '#b91c1c' }}>
-                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
-              </div>
-            )}
-            <button onClick={handleSubmit} disabled={loading || !isOnline} style={{
-              width: '100%', padding: '18px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
-              color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
-              opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
-              marginTop: '24px',
-            }}>
-              {done
-                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> {isPointDiscount ? '適用しました！' : '追加しました！'}</span>
-                : loading ? '処理中...'
-                : !isOnline ? 'オフラインでは利用できません'
-                : isPointDiscount ? 'ポイントを適用する' : '追加する'}
-            </button>
-          </>
-        )}
-
-        {/* ── 振替タブ ── */}
+        {/* 振替：口座の移動 */}
         {tab === 'transfer' && (
           <>
-            <div style={{ background: dm ? '#0d1628' : '#eff6ff', border: `1px solid ${dm ? '#1e3a6e' : '#bfdbfe'}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '18px', fontSize: '15px', color: dm ? '#60a5fa' : '#1d4ed8', lineHeight: '1.6', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-              <AddIcn type="swap" size={14} color={dm ? '#60a5fa' : '#1d4ed8'} /><span>資産間の移動です。総資産は変わりません。</span>
-            </div>
-
-            <div style={sectionGap}>
-              <label style={labelStyle}>金額</label>
-              <input type="number" value={transferAmount} onChange={e => setTransferAmount(e.target.value)}
-                placeholder="0" style={{ ...inputStyle, fontSize: '18px', fontWeight: '600' }} />
-            </div>
-
-            <PickerRow label="振替元（どこから）" value={assetName(transferFrom)} required onClick={() => openSubPage('transferFrom')} colors={pickerColors} />
-            <PickerRow label="振替先（どこへ）" value={assetName(transferTo)} required onClick={() => openSubPage('transferTo')} colors={pickerColors} />
-
-            <div style={sectionGap}>
-              <div style={memoRowStyle}>
-                <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
-                <input type="text" aria-label="メモ" value={transferMemo} onChange={e => setTransferMemo(e.target.value)}
-                  placeholder="例：貯蓄用に移動" style={memoInputStyle} />
-              </div>
-            </div>
-
-            {!isOnline && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', fontSize: '14px', color: dm ? '#fca5a5' : '#b91c1c' }}>
-                <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
-              </div>
-            )}
-            <button onClick={handleTransfer} disabled={loading || !isOnline} style={{
-              width: '100%', padding: '16px', background: done ? (dm ? '#4ade80' : '#16a34a') : (dm ? '#60a5fa' : '#3b82f6'),
-              color: '#fff', border: 'none', borderRadius: '14px',
-              fontSize: '16px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
-              opacity: (loading || !isOnline) ? 0.7 : 1,
-            }}>
-              {done
-                ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> 振替しました！</span>
-                : loading ? '処理中...'
-                : !isOnline ? 'オフラインでは利用できません'
-                : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="swap" size={17} color="#fff" /> 振替する</span>}
-            </button>
+            <PickerRow label="どこから" value={assetName(transferFrom)} required onClick={() => openSubPage('transferFrom')} colors={pickerColors} />
+            <PickerRow label="どこへ" value={assetName(transferTo)} required onClick={() => openSubPage('transferTo')} colors={pickerColors} />
           </>
         )}
 
+        {dateRow}
+
+        {/* メモ（打つと過去のメモが候補に出る） */}
+        <div style={{ ...sectionGap, position: 'relative' }}>
+          <div style={memoRowStyle}>
+            <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
+            <input ref={memoInputRef} type="text" aria-label="メモ" enterKeyHint="done" value={memoValue}
+              onChange={e => (tab === 'transfer' ? setTransferMemo(e.target.value) : handleMemoChange(e.target.value))}
+              onFocus={() => setMemoFocused(true)} onBlur={() => setTimeout(() => setMemoFocused(false), 150)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
+              placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isPointDiscount ? '例：誕生日ポイント' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
+          </div>
+          {memoFocused && memoSuggestions.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+              {memoSuggestions.map(item => (
+                <button key={item.memo} className="compact" onMouseDown={e => e.preventDefault()} onClick={() => applyMemoSuggestion(item)} style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', border: `1px solid ${border}`, background: surface, color: ink }}>
+                  {item.memo}{item.category ? <span style={{ color: muted, fontSize: '12px' }}>・{item.category}</span> : null}
+                </button>
+              ))}
+            </div>
+          )}
+          {appliedRule && (
+            <div style={{ marginTop: '6px', fontSize: '14px', color: accent }}>
+              ルール「{appliedRule.keyword}」で「{appliedRule.category}」を選びました
+              <button onClick={() => navigate('/rules')} style={{ marginLeft: '8px', border: 'none', background: 'none', color: muted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>ルール設定</button>
+            </div>
+          )}
+        </div>
+
+        {mode === 'expense' && !isPointDiscount && <PickerRow label="その他" value={otherSummary} placeholder="なし" onClick={() => openSubPage('other')} colors={pickerColors} />}
+
+        {!isOnline && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '14px', color: dm ? '#fca5a5' : '#b91c1c' }}>
+            <span aria-hidden="true">！</span>残高を安全に保つため、この操作はオンライン時のみ行えます
+          </div>
+        )}
+
+        {/* 追加するボタン：スマホでは下のメニューのすぐ上に固定する */}
+        <div style={isSideNav ? { marginTop: '16px' } : {
+          position: 'fixed', zIndex: 90, left: '50%', transform: 'translateX(-50%)', width: 'min(calc(100% - 32px), 668px)',
+          bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))',
+        }}>
+          <button onClick={tab === 'transfer' ? handleTransfer : handleSubmit} disabled={loading || !isOnline} style={{
+            width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
+            color: '#fff', border: 'none', borderRadius: '14px', boxShadow: isSideNav ? 'none' : '0 4px 14px rgba(0,0,0,0.18)',
+            fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
+            opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
+          }}>
+            {done
+              ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> {submitDoneLabel}</span>
+              : loading ? '処理中...'
+              : !isOnline ? 'オフラインでは利用できません'
+              : submitLabel}
+          </button>
+        </div>
       </div>
       </>}
       </div>
