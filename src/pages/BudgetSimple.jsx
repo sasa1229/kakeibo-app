@@ -186,7 +186,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
         supabase.from('transactions').select('*').eq('user_id', session.user.id),
         supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
         supabase.from('budgets').select('*').eq('user_id', session.user.id),
-        supabase.from('profiles').select('payday').eq('id', session.user.id).single(),
+        supabase.from('profiles').select('payday, budget_mode').eq('id', session.user.id).single(),
         supabase.from('assets').select('id,name,type,balance,include_in_balance').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       ])
       setTransactions(tx || [])
@@ -196,6 +196,10 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       if (profile?.payday) {
         setPayday(profile.payday)
         setPaydayInput(String(profile.payday))
+      }
+      // この端末で選んでいる予算の期間を、通知の計算用にデータベースへそろえる
+      if (profile && profile.budget_mode !== mode) {
+        supabase.from('profiles').update({ budget_mode: mode }).eq('id', session.user.id).then(() => {})
       }
       setLoading(false)
     }
@@ -213,6 +217,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     const useCycle = nextMode === 'cycle'
     localStorage.setItem('budgetUseCycle', String(useCycle))
     localStorage.setItem('homeBudgetMode', nextMode)
+    supabase.from('profiles').update({ budget_mode: nextMode }).eq('id', session.user.id).then(() => {})
     window.dispatchEvent(new Event('homeBudgetModeChange'))
     setCurrentDate(new Date())
   }

@@ -47,7 +47,7 @@ select vault.create_secret('<CRON_SECRET>', 'push_cron_secret');
 
 select cron.schedule(
   'daily-card-reminders',
-  '0 0 * * *',  -- 毎日 0:00 UTC = 9:00 JST
+  '0 * * * *',  -- 1時間ごと（カードの通知は 9:00 JST だけ。記録・予算・振り返りは各自の設定時間）
   $$
   select net.http_post(
     url := 'https://<PROJECT_REF>.supabase.co/functions/v1/push-notify',
@@ -91,3 +91,9 @@ iOS 16.4 以上で、**Safari の共有ボタンから「ホーム画面に追�
 | 「通知がブロックされています」 | 端末・ブラウザの設定でこのアプリの通知を許可する |
 | 毎朝の通知が来ない | `select * from cron.job_run_details order by start_time desc limit 5;` で実行結果を確認 |
 | 一度届いた通知が再送されない | 仕様。同じ日・同じカードは 1 回だけ（`notification_log`） |
+
+## 記録のリマインド・予算の通知・週1回の振り返り（2026-11-14 追加）
+
+- 設定画面の「この端末で通知を受け取る」を ON にした端末に、ON にした通知だけを送ります。
+- 定期実行は1時間ごと（`cron.alter_job(1, schedule := '0 * * * *')` で変更済み）。
+- 判定は `supabase/functions/_shared/notifications.js`（テスト: `tests/notifications.test.js`）。

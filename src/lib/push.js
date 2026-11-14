@@ -80,21 +80,33 @@ export async function sendTestPush() {
   return data
 }
 
+// 記録のリマインドで選べる時間
+export const RECORD_HOUR_OPTIONS = [18, 19, 20, 21, 22, 23]
+
 export async function loadNotificationSettings(userId) {
   const { data, error } = await supabase.from('notification_settings')
-    .select('card_reminder_enabled, card_reminder_days_before').eq('user_id', userId).maybeSingle()
+    .select('card_reminder_enabled, card_reminder_days_before, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled')
+    .eq('user_id', userId).maybeSingle()
   if (error) throw error
   return {
     enabled: data?.card_reminder_enabled ?? false,
     daysBefore: data?.card_reminder_days_before ?? 3,
+    recordEnabled: data?.record_reminder_enabled ?? false,
+    recordHour: data?.record_reminder_hour ?? 21,
+    budgetEnabled: data?.budget_alert_enabled ?? false,
+    weeklyEnabled: data?.weekly_review_enabled ?? false,
   }
 }
 
-export async function saveNotificationSettings(userId, { enabled, daysBefore }) {
+export async function saveNotificationSettings(userId, settings) {
   const { error } = await supabase.from('notification_settings').upsert({
     user_id: userId,
-    card_reminder_enabled: enabled,
-    card_reminder_days_before: daysBefore,
+    card_reminder_enabled: settings.enabled,
+    card_reminder_days_before: settings.daysBefore,
+    record_reminder_enabled: settings.recordEnabled,
+    record_reminder_hour: settings.recordHour,
+    budget_alert_enabled: settings.budgetEnabled,
+    weekly_review_enabled: settings.weeklyEnabled,
     updated_at: new Date().toISOString(),
   }, { onConflict: 'user_id' })
   if (error) throw error

@@ -1,6 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
-import { buildCardReminders, jstDateKey, mergeCardSettings } from '../_shared/cardReminders.js'
+import { addDaysToKey, buildCardReminders, mergeCardSettings } from '../_shared/cardReminders.js'
+import {
+  BUDGET_ALERT_HOURS, WEEKLY_REVIEW_HOUR, budgetPeriod, buildBudgetAlerts, buildWeeklyReview,
+  categoryLimits, jstDayStartIso, jstParts, spendingByCategory,
+} from '../_shared/notifications.js'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,7 +15,7 @@ type Subscription = { id: string; endpoint: string; p256dh: string; auth: string
 type Payload = { title: string; body: string; url?: string; tag?: string }
 
 // 認証は関数内で行う:
-//  - Cron: x-cron-secret ヘッダーが CRON_SECRET と一致（毎朝のカード引き落としリマインド）
+//  - Cron: x-cron-secret ヘッダーが CRON_SECRET と一致（1時間ごと。カードは朝9時、ほかは各自の設定時間）
 //  - 利用者: ログインJWT（設定画面の「テスト通知」）
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -32,7 +36,7 @@ Deno.serve(async (req) => {
     const providedSecret = req.headers.get('x-cron-secret')
     if (cronSecret && providedSecret) {
       if (!safeEqual(providedSecret, cronSecret)) return json({ error: 'Unauthorized' }, 401)
-      return json(await runDailyReminders(admin))
+      return json(await runScheduled(admin))
     }
 
     const authorization = req.headers.get('Authorization')
@@ -62,29 +66,135 @@ Deno.serve(async (req) => {
   }
 })
 
-async function runDailyReminders(admin: ReturnType<typeof createClient>) {
-  const todayKey = jstDateKey()
-  const { data: settings, error } = await admin
-    .from('notification_settings')
-    .select('user_id, card_reminder_days_before')
-    .eq('card_reminder_enabled', true)
-  if (error) throw error
-
-  let users = 0
+async function runScheduled(admin: ReturnType<typeof createClient>) {
+  const { dateKey: todayKey, hour, weekday } = jstParts()
+  let cardUsers = 0
   let sent = 0
-  for (const setting of settings ?? []) {
-    users++
+
+  // カード引き落としのお知らせは毎朝9時だけ
+  if (hour === 9) {
+    const { data: settings, error } = await admin
+      .from('notification_settings')
+      .select('user_id, card_reminder_days_before')
+      .eq('card_reminder_enabled', true)
+    if (error) throw error
+    for (const setting of settings ?? []) {
+      cardUsers++
+      try {
+        sent += await remindUser(admin, setting.user_id, setting.card_reminder_days_before, todayKey)
+      } catch (userError) {
+        console.error('reminder failed', setting.user_id, userError)
+      }
+    }
+  }
+
+  // 記録のリマインド・予算の通知・週1回の振り返り
+  const { data: others, error: othersError } = await admin
+    .from('notification_settings')
+    .select('user_id, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled')
+    .or('record_reminder_enabled.eq.true,budget_alert_enabled.eq.true,weekly_review_enabled.eq.true')
+  if (othersError) throw othersError
+  for (const setting of others ?? []) {
     try {
-      sent += await remindUser(admin, setting.user_id, setting.card_reminder_days_before, todayKey)
+      sent += await notifyHabits(admin, setting, { todayKey, hour, weekday })
     } catch (userError) {
-      console.error('reminder failed', setting.user_id, userError)
+      console.error('habit notification failed', setting.user_id, userError)
     }
   }
 
   // 古い送信ログを掃除する（60日より前）
   const cutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10)
   await admin.from('notification_log').delete().lt('sent_on', cutoff)
-  return { date: todayKey, users, sent }
+  return { date: todayKey, hour, cardUsers, habitUsers: others?.length ?? 0, sent }
+}
+
+type HabitSetting = {
+  user_id: string; record_reminder_enabled: boolean; record_reminder_hour: number
+  budget_alert_enabled: boolean; weekly_review_enabled: boolean
+}
+
+async function notifyHabits(
+  admin: ReturnType<typeof createClient>, setting: HabitSetting,
+  { todayKey, hour, weekday }: { todayKey: string; hour: number; weekday: number },
+) {
+  const userId = setting.user_id
+  const wantRecord = setting.record_reminder_enabled && hour === setting.record_reminder_hour
+  const wantWeekly = setting.weekly_review_enabled && weekday === 0 && hour === WEEKLY_REVIEW_HOUR
+  const wantBudget = setting.budget_alert_enabled && hour >= BUDGET_ALERT_HOURS[0] && hour <= BUDGET_ALERT_HOURS[1]
+  if (!wantRecord && !wantWeekly && !wantBudget) return 0
+
+  const subscriptions = await loadSubscriptions(admin, userId)
+  if (subscriptions.length === 0) return 0
+  let sent = 0
+
+  // 記録のリマインド：今日まだ1件も記録していない（自動記録のサブスクは数えない）
+  if (wantRecord) {
+    const { count, error } = await admin.from('transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).gte('created_at', jstDayStartIso(todayKey)).or('is_recurring.is.null,is_recurring.eq.false')
+    if (error) throw error
+    if (!count) {
+      sent += await sendOnce(admin, subscriptions, userId, 'record', todayKey, todayKey, {
+        title: '今日の支出を記録しましたか？', body: '1分で記録しておきましょう', url: '/add', tag: `record-${todayKey}`,
+      })
+    }
+  }
+
+  if (!wantWeekly && !wantBudget) return sent
+
+  const [{ data: profile }, { data: budgetRows }, { data: categories }] = await Promise.all([
+    admin.from('profiles').select('payday, budget_mode').eq('id', userId).maybeSingle(),
+    admin.from('budgets').select('category, amount').eq('user_id', userId),
+    admin.from('categories').select('name').eq('user_id', userId).eq('type', 'expense'),
+  ])
+  const period = budgetPeriod({ todayKey, mode: profile?.budget_mode ?? 'calendar', payday: profile?.payday ?? 25 })
+  const since = [period.startKey, addDaysToKey(todayKey, -13)].sort()[0]
+  const { data: transactions, error: txError } = await admin.from('transactions')
+    .select('type, category, amount, advance_amount, date')
+    .eq('user_id', userId).gte('date', since).lte('date', period.endKey > todayKey ? period.endKey : todayKey)
+  if (txError) throw txError
+  const limits = categoryLimits({ budgetRows: budgetRows ?? [], categoryNames: (categories ?? []).map(c => c.name), period })
+  const spending = spendingByCategory(transactions ?? [], period.startKey, period.endKey)
+
+  // 予算の通知：同じ期間・カテゴリ・段階（8割／超えた）は1回だけ
+  if (wantBudget) {
+    for (const alert of buildBudgetAlerts({ limits, spending, periodId: period.periodId })) {
+      const { count } = await admin.from('notification_log')
+        .select('ref', { count: 'exact', head: true })
+        .eq('user_id', userId).eq('kind', 'budget').eq('ref', alert.ref)
+      if (count) continue
+      sent += await sendOnce(admin, subscriptions, userId, 'budget', alert.ref, todayKey, {
+        title: alert.title, body: alert.body, url: alert.url, tag: `budget-${alert.ref}`,
+      })
+    }
+  }
+
+  if (wantWeekly) {
+    const review = buildWeeklyReview({ transactions: transactions ?? [], todayKey, limits, spending })
+    sent += await sendOnce(admin, subscriptions, userId, 'weekly', review.ref, todayKey, {
+      title: review.title, body: review.body, url: review.url, tag: `weekly-${review.ref}`,
+    })
+  }
+  return sent
+}
+
+// 先にログを入れて二重送信を防ぐ。1台にも届かなければログを戻して次回に再送する
+async function sendOnce(
+  admin: ReturnType<typeof createClient>, subscriptions: Subscription[],
+  userId: string, kind: string, ref: string, todayKey: string, payload: Payload,
+) {
+  const { error } = await admin.from('notification_log').insert({ user_id: userId, kind, ref, sent_on: todayKey })
+  if (error) {
+    if (error.code !== '23505') console.error('log insert failed', error)
+    return 0
+  }
+  const delivered = await sendToSubscriptions(admin, subscriptions, payload)
+  if (delivered === 0) {
+    await admin.from('notification_log').delete()
+      .eq('user_id', userId).eq('kind', kind).eq('ref', ref).eq('sent_on', todayKey)
+    return 0
+  }
+  return 1
 }
 
 async function remindUser(
