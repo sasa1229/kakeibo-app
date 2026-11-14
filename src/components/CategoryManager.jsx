@@ -285,8 +285,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
-      <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto' }}>
+      <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

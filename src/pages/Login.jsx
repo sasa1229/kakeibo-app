@@ -2,6 +2,25 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { signInAsDemo } from '../lib/demo'
 
+// パスワード欄：右の目のアイコンで、入力した文字の表示と非表示を切り替える
+function PasswordInput({ style, ...props }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div style={{ position: 'relative' }}>
+      <input {...props} type={visible ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        style={{ ...style, paddingRight: '46px' }} />
+      <button type="button" className="compact" onClick={() => setVisible(v => !v)} aria-label={visible ? 'パスワードを隠す' : 'パスワードを表示'}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: '44px', minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: '#6b635c' }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {visible && <line x1="3" y1="3" x2="21" y2="21" />}
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -103,7 +122,7 @@ useEffect(() => {
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', border: '1px solid #e8e2da',
-    borderRadius: '4px', fontSize: '14px', fontFamily: 'inherit',
+    borderRadius: '4px', fontSize: '16px', fontFamily: 'inherit',
     outline: 'none', boxSizing: 'border-box', background: '#faf8f5',
   }
 
@@ -133,11 +152,11 @@ useEffect(() => {
             </p>
             <div style={{ marginBottom: '10px' }}>
               <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
-              <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
+              <PasswordInput value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '16px' }}>
               <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>パスワード確認</div>
-              <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
+              <PasswordInput value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
             </div>
             {message && (
               <div style={{
@@ -197,7 +216,7 @@ useEffect(() => {
             )}
 
             <button onClick={handleGoogle} style={{
-              ...btnStyle('#ffffff', '#1c1816'), border: '1px solid #dadce0', marginBottom: '10px'
+              ...btnStyle('#1c1816', '#fff'), marginBottom: '10px'
             }}>
               Googleでログイン
             </button>
@@ -221,7 +240,7 @@ useEffect(() => {
 
             <div style={{ marginBottom: '8px' }}>
               <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>パスワード</div>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+              <PasswordInput value={password} onChange={e => setPassword(e.target.value)}
                 placeholder="6文字以上"
                 onKeyDown={e => e.key === 'Enter' && handleAuth()}
                 style={inputStyle} />

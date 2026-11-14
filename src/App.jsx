@@ -6,6 +6,7 @@ import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
 import PullToRefresh from './components/PullToRefresh'
 import { isDemoUser } from './lib/demo'
+import { clearOtherAccountStorage } from './lib/accountStorage'
 import { getReadableColors } from './lib/theme'
 
 const Home = lazy(() => import('./pages/Home'))
@@ -109,6 +110,7 @@ export default function App() {
         window.history.replaceState({}, document.title, window.location.pathname)
       }
       const { data: { session } } = await supabase.auth.getSession()
+      clearOtherAccountStorage(session?.user)
       setSession(session)
       if (session) {
         const { data: prof } = await supabase.from('profiles').select('dark_mode, accent_color').eq('id', session.user.id).single()
@@ -119,6 +121,7 @@ export default function App() {
     }
     initAuth()
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      clearOtherAccountStorage(session?.user)
       setSession(session)
       if (session) fetchDarkMode(session.user.id)
     })
