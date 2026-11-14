@@ -701,6 +701,78 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     </div>
   )
 
+  // 今どの切り替えか：クレカ（deferred）は支出、貯金は振替の中
+  const mode = tab === 'transfer' || type === 'saving' ? 'transfer' : tab === 'deferred' ? 'expense' : (type === 'income' ? 'income' : 'expense')
+  const modeColor = key => (key === 'income' ? (dm ? '#4ade80' : '#15803d') : key === 'transfer' ? (dm ? '#60a5fa' : '#2563eb') : (dm ? '#f87171' : '#dc2626'))
+  function changeMode(next) {
+    if (next === mode) return
+    if (next === 'transfer') { setTab('transfer'); return }
+    setTab('normal')
+    setCardName('')
+    setDeferredBillingAssetId('')
+    setIsPointDiscount(false)
+    handleTypeChange(next)
+  }
+  function changeTransferKind(kind) {
+    if (kind === 'move') { setTab('transfer'); return }
+    setTab('normal')
+    handleTypeChange('saving')
+  }
+
+  // カテゴリ・支払い方法は、過去90日によく使った順に横1列で並べる
+  const usage = (() => {
+    const counts = { category: {}, asset: {}, card: {} }
+    const since = format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd')
+    for (const row of historyRows) {
+      if (row.is_recurring || row.goal_id || !row.date || row.date < since) continue
+      const kind = row.type === 'income' ? 'income' : ['expense', 'credit', 'deferred'].includes(row.type) ? 'expense' : null
+      if (kind !== mode) continue
+      if (row.category) counts.category[row.category] = (counts.category[row.category] || 0) + 1
+      if (row.type === 'credit' || row.type === 'deferred') {
+        if (row.credit_card) counts.card[row.credit_card] = (counts.card[row.credit_card] || 0) + 1
+      } else if (row.asset_id) {
+        counts.asset[row.asset_id] = (counts.asset[row.asset_id] || 0) + 1
+      }
+    }
+    return counts
+  })()
+  const byUsage = (list, count) => list.map((item, index) => ({ item, index, n: count(item) }))
+    .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item)
+  const orderedCategories = byUsage(getCats(mode === 'income' ? 'income' : 'expense'), c => usage.category[c.name] || 0)
+  const paymentItems = byUsage([
+    ...assets.filter(asset => asset.type !== 'credit').map(asset => ({
+      key: `a:${asset.id}`, label: asset.name, color: asset.color, n: usage.asset[asset.id] || 0,
+      badge: () => <AssetBadge asset={asset} size={18} />,
+    })),
+    ...(mode === 'expense' ? paymentServices.map(service => ({
+      key: `c:${service.name}`, label: service.name, color: service.color, n: usage.card[service.name] || 0,
+      badge: active => <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={14} color={active ? '#fff' : (service.color || accent)} />,
+    })) : []),
+  ], item => item.n)
+  const selectedPaymentKey = tab === 'deferred' ? `c:${cardName}` : selectedAssetId ? `a:${selectedAssetId}` : ''
+  function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
+    setTab('normal')
+    setCardName('')
+    setDeferredBillingAssetId('')
+    setIsPointDiscount(false)
+    setType(nextType)
+    setSelectedAssetId(id)
+  }
+  function selectCard(name) {
+    const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
+    if (!service) return
+    setTab('deferred')
+    setType('expense')
+    setIsPointDiscount(false)
+    setDeferredBillingAssetId('')
+    chooseCard(service)
+  }
+  // もう一度押すと選択を外す
+  function tapPayment(key) {
+    if (key === selectedPaymentKey) selectAsset('')
+    else if (key.startsWith('c:')) selectCard(key.slice(2))
+    else selectAsset(key.slice(2))
+  }
   // ── 選択画面の定義 ──
   const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
   const yen = value => `¥${(Number(value) || 0).toLocaleString()}`
@@ -711,9 +783,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     const billingId = service.billing_asset_id || billingMap[String(service.id)] || creditCards.find(c => c.name === service.name)?.billing_asset_id
     if (billingId) setDeferredBillingAssetId(billingId)
   }
-  const assetOptions = ({ excludeCredit = false, exclude = null, allowNone = false } = {}) => [
+  const assetOptions = ({ excludeCredit = false, exclude = null, allowNone = false, list = assets } = {}) => [
     ...(allowNone ? [{ key: '', label: '未選択', description: '残高を変えずに記録します' }] : []),
-    ...assets
+    ...list
       .filter(asset => !(excludeCredit && asset.type === 'credit') && asset.id !== exclude)
       .map(asset => ({ key: asset.id, label: asset.name, sub: yen(asset.balance), icon: <AssetBadge asset={asset} size={28} /> })),
   ]
@@ -728,10 +800,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const pickers = {
     category: {
       title: 'カテゴリ', value: category, onSelect: chooseCategory,
-      options: categoryOptions(getCats(tab === 'deferred' ? 'expense' : type)), emptyText: 'カテゴリがまだありません',
+      options: categoryOptions(orderedCategories), emptyText: 'カテゴリがまだありません',
       footer: { label: '＋ カテゴリを追加・編集', onClick: () => setShowCatManager(true) },
     },
-    asset: { title: '口座・資産', value: selectedAssetId, onSelect: setSelectedAssetId, options: assetOptions({ allowNone: true }) },
+    asset: { title: '口座・資産', value: selectedAssetId, onSelect: setSelectedAssetId, options: assetOptions({ allowNone: true, list: byUsage(assets, asset => usage.asset[asset.id] || 0) }) },
     goal: {
       title: '貯金目標', value: savingGoalId, onSelect: setSavingGoalId,
       options: goals.map(goal => ({ key: goal.id, label: goal.label })), emptyText: '貯金目標がまだありません',
@@ -774,11 +846,15 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       onSelect: key => (key.startsWith('c:') ? selectCard(key.slice(2)) : selectAsset(key.slice(2))),
       options: [
         { key: 'a:', label: '未選択', description: '残高を変えずに記録します' },
-        ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: `a:${asset.id}`, label: asset.name, sub: yen(asset.balance), icon: <AssetBadge asset={asset} size={28} /> })),
-        ...paymentServices.map(service => ({
-          key: `c:${service.name}`, label: service.name, description: service.kind === 'credit_card' ? 'クレカ' : '後払い',
-          icon: <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={service.color || accent} />,
-        })),
+        ...paymentItems.map(item => {
+          const asset = assets.find(a => `a:${a.id}` === item.key)
+          if (asset) return { key: item.key, label: asset.name, sub: yen(asset.balance), icon: <AssetBadge asset={asset} size={28} /> }
+          const service = paymentServices.find(s => `c:${s.name}` === item.key)
+          return {
+            key: item.key, label: service.name, description: service.kind === 'credit_card' ? 'クレカ' : '後払い',
+            icon: <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={service.color || accent} />,
+          }
+        }),
       ],
       emptyText: noAssets,
       footer: { label: '＋ カード・サービスを追加・編集', onClick: () => setShowCatManager(true) },
@@ -877,78 +953,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   const isSideNav = navStyle === 'side'
 
-  // 今どの切り替えか：クレカ（deferred）は支出、貯金は振替の中
-  const mode = tab === 'transfer' || type === 'saving' ? 'transfer' : tab === 'deferred' ? 'expense' : (type === 'income' ? 'income' : 'expense')
-  const modeColor = key => (key === 'income' ? (dm ? '#4ade80' : '#15803d') : key === 'transfer' ? (dm ? '#60a5fa' : '#2563eb') : (dm ? '#f87171' : '#dc2626'))
-  function changeMode(next) {
-    if (next === mode) return
-    if (next === 'transfer') { setTab('transfer'); return }
-    setTab('normal')
-    setCardName('')
-    setDeferredBillingAssetId('')
-    setIsPointDiscount(false)
-    handleTypeChange(next)
-  }
-  function changeTransferKind(kind) {
-    if (kind === 'move') { setTab('transfer'); return }
-    setTab('normal')
-    handleTypeChange('saving')
-  }
-
-  // カテゴリ・支払い方法は、過去90日によく使った順に横1列で並べる
-  const usage = (() => {
-    const counts = { category: {}, asset: {}, card: {} }
-    const since = format(subDays(new Date(), FREQUENT_DAYS), 'yyyy-MM-dd')
-    for (const row of historyRows) {
-      if (row.is_recurring || row.goal_id || !row.date || row.date < since) continue
-      const kind = row.type === 'income' ? 'income' : ['expense', 'credit', 'deferred'].includes(row.type) ? 'expense' : null
-      if (kind !== mode) continue
-      if (row.category) counts.category[row.category] = (counts.category[row.category] || 0) + 1
-      if (row.type === 'credit' || row.type === 'deferred') {
-        if (row.credit_card) counts.card[row.credit_card] = (counts.card[row.credit_card] || 0) + 1
-      } else if (row.asset_id) {
-        counts.asset[row.asset_id] = (counts.asset[row.asset_id] || 0) + 1
-      }
-    }
-    return counts
-  })()
-  const byUsage = (list, count) => list.map((item, index) => ({ item, index, n: count(item) }))
-    .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item)
-  const orderedCategories = byUsage(getCats(mode === 'income' ? 'income' : 'expense'), c => usage.category[c.name] || 0)
-  const paymentItems = byUsage([
-    ...assets.filter(asset => asset.type !== 'credit').map(asset => ({
-      key: `a:${asset.id}`, label: asset.name, color: asset.color, n: usage.asset[asset.id] || 0,
-      badge: () => <AssetBadge asset={asset} size={18} />,
-    })),
-    ...(mode === 'expense' ? paymentServices.map(service => ({
-      key: `c:${service.name}`, label: service.name, color: service.color, n: usage.card[service.name] || 0,
-      badge: active => <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={14} color={active ? '#fff' : (service.color || accent)} />,
-    })) : []),
-  ], item => item.n)
-  const selectedPaymentKey = tab === 'deferred' ? `c:${cardName}` : selectedAssetId ? `a:${selectedAssetId}` : ''
-  function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
-    setTab('normal')
-    setCardName('')
-    setDeferredBillingAssetId('')
-    setIsPointDiscount(false)
-    setType(nextType)
-    setSelectedAssetId(id)
-  }
-  function selectCard(name) {
-    const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
-    if (!service) return
-    setTab('deferred')
-    setType('expense')
-    setIsPointDiscount(false)
-    setDeferredBillingAssetId('')
-    chooseCard(service)
-  }
-  // もう一度押すと選択を外す
-  function tapPayment(key) {
-    if (key === selectedPaymentKey) selectAsset('')
-    else if (key.startsWith('c:')) selectCard(key.slice(2))
-    else selectAsset(key.slice(2))
-  }
   const chipStyle = (active, color = accent) => ({
     flexShrink: 0, padding: '6px 12px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap',
     display: 'inline-flex', alignItems: 'center', gap: '5px',

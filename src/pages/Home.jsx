@@ -591,23 +591,26 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                   使った {yen(categorySpentTotal)}<br />予算 {yen(categoryBudgetTotal)}
                 </span>
               </div>
-              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: `1px solid ${border}`, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                {budgetedCats.map(({ name, spent, limit }) => {
+              {/* 1列：名前と残り＋使った割合のバー。超えたもの・残りが少ないものを上に */}
+              <div style={{ marginTop: '10px', paddingTop: '2px', borderTop: `1px solid ${border}` }}>
+                {[...budgetedCats].sort((a, b) => (a.limit - a.spent) / a.limit - (b.limit - b.spent) / b.limit).map(({ name, spent, limit }) => {
                   const left = limit - spent
                   const over = left < 0
                   const low = !over && left < limit * 0.1
                   const icon = getCatIcon(name)
-                  const color = over ? danger : low ? (dm ? '#fb923c' : '#c2410c') : ink
+                  const warn = dm ? '#fb923c' : '#c2410c'
+                  const color = over ? danger : low ? warn : ink
                   return (
-                    <div key={name} style={{ background: over ? (dm ? '#301818' : '#fff5f5') : (dm ? '#1c2030' : '#f7f4f0'), borderRadius: '8px', padding: '7px 9px', minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px', color: muted, minWidth: 0 }}>
+                    <div key={name} style={{ padding: '9px 0 1px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '5px' }}>
                         {icon
-                          ? <CatIcon id={icon} size={13} color={getCatColor(name)} />
+                          ? <CatIcon id={icon} size={14} color={getCatColor(name)} />
                           : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: getCatColor(name), flexShrink: 0 }} />}
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                        <span style={{ flex: 1, minWidth: 0, fontSize: '14px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                        <span style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{over ? '−' : ''}{yen(left)}</span>
                       </div>
-                      <div style={{ fontSize: '15px', fontWeight: '800', color, marginTop: '1px', whiteSpace: 'nowrap' }}>
-                        {over ? `${yen(left)} 超過` : `残り ${yen(left)}`}
+                      <div style={{ height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: over ? danger : low ? warn : getCatColor(name), borderRadius: '3px' }} />
                       </div>
                     </div>
                   )
