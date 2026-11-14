@@ -42,7 +42,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [dueCardNames, setDueCardNames] = useState([])
   const recurringApplied = useRef(false)
   const cacheShownRef = useRef(false)
-  const [hideAmounts, setHideAmounts] = useState(false)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
@@ -116,7 +115,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const cachedProfile = profileRows?.[0]
     if (cachedProfile) {
       setProfile(previous => ({ ...previous, ...cachedProfile }))
-      if (cachedProfile.hide_amounts !== undefined) setHideAmounts(!!cachedProfile.hide_amounts)
     }
   }
 
@@ -145,7 +143,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     if (budgetData) applyBudgets(budgetData)
     if (profileData) {
       setProfile(profileData)
-      if (profileData.hide_amounts !== undefined) setHideAmounts(!!profileData.hide_amounts)
       // 今日が引き落とし日で、今月の未払いがあるカードを知らせる（登録のない明細だけ以前の支払日を使う）
       const [{ data: services }, { data: legacyCards }] = await Promise.all([
         supabase.from('payment_services').select('name, billing_day, billing_asset_id').eq('user_id', session.user.id),
@@ -387,7 +384,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const pendingAdvance = pendingAdvances(allTransactions, advanceReceipts)
   const dueCredits = nextMonthCredits.filter(t => !t.is_paid && dueCardNames.includes(t.credit_card || ''))
 
-  const yen = value => (hideAmounts ? '¥ ****' : `¥${Math.abs(value).toLocaleString()}`)
+  const yen = value => `¥${Math.abs(value).toLocaleString()}`
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
   const openHomeSub = kind => navigate('/home', { state: { homeSub: kind } })
   const closeHomeSub = () => navigate(-1)
@@ -422,6 +419,10 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </div>
           )}
         </div>
+        {showCredit && thisMonthCreditTotal !== 0 && (
+          <PickerRow label="来月の請求予定" value={yen(thisMonthCreditTotal)} colors={pageColors}
+            onClick={() => { sessionStorage.setItem('listMonth', monthKey); sessionStorage.setItem('listFilterType', 'card_group'); navigate('/list') }} />
+        )}
         {nextMonthCredits.length === 0 && <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '28px 12px' }}>この月の請求はありません</div>}
         {nextMonthCredits.map(t => {
           const isPaid = t.is_paid
@@ -527,7 +528,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px 16px' }}>
 
-        {/* 年月ナビ + 隠すボタン */}
+        {/* 年月ナビ + 設定（アイコン） */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '20px', flexShrink: 0 }}>‹</button>
@@ -535,10 +536,6 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '20px', flexShrink: 0 }}>›</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button onClick={async () => { const v = !hideAmounts; setHideAmounts(v); await supabase.from('profiles').update({ hide_amounts: v }).eq('id', session.user.id) }}
-              style={{ background: surface, border: `1px solid ${border}`, borderRadius: '20px', padding: '5px 12px', color: muted, fontSize: '13px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <HmIcn type={hideAmounts ? 'eye' : 'eye-off'} size={12} color={muted} /> {hideAmounts ? '表示' : '隠す'}
-            </button>
             {(() => {
               const av = profile.avatar_emoji
               const isImg = av?.startsWith('data:')
@@ -570,27 +567,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           )}
         </div>
 
-        {/* PC: 2列 / スマホ: 1列 */}
-        <div className="home-header-body" style={{ display: 'flex', flexDirection: 'column' }}>
-
-          {/* 右：収入/支出/貯金 + 給料日バー */}
-          <div className="home-hdr-right">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
-              {[
-                { label: '収入', val: income, color: dm ? '#4ade80' : '#16a34a' },
-                { label: '支出', val: expense, color: dm ? '#f87171' : '#dc2626' },
-                { label: '貯金', val: saving, color: accent },
-              ].map(item => (
-                <div key={item.label} style={{ background: surface, borderRadius: '10px', padding: '8px 10px', border: dm ? `1px solid ${border}` : 'none', boxShadow: dm ? 'none' : '0 1px 6px rgba(0,0,0,0.07)' }}>
-                  <div style={{ fontSize: '13px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-                  <div style={{ fontSize: '15px', fontWeight: '600', color: item.color }}>
-                    {hideAmounts ? '****' : `¥${item.val.toLocaleString()}`}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
+        <div style={{ display: 'flex', gap: '18px', fontSize: '15px', color: muted }}>
+          <span>収入 <b style={{ color: dm ? '#4ade80' : '#15803d' }}>¥{income.toLocaleString()}</b></span>
+          <span>支出 <b style={{ color: danger }}>¥{expense.toLocaleString()}</b></span>
         </div>
       </div>
 
@@ -606,30 +585,29 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                 <span style={{ fontSize: '20px', fontWeight: '800', color: budgetRemaining < 0 ? danger : accent, lineHeight: 1.3 }}>
-                  {budgetRemaining < 0 && !hideAmounts ? '-' : ''}{yen(budgetRemaining)}
+                  {budgetRemaining < 0 ? '-' : ''}{yen(budgetRemaining)}
                 </span>
                 <span style={{ fontSize: '13px', color: muted, textAlign: 'right', lineHeight: 1.5, flexShrink: 0 }}>
                   使った {yen(categorySpentTotal)}<br />予算 {yen(categoryBudgetTotal)}
                 </span>
               </div>
-              <div style={{ marginTop: '12px', paddingTop: '4px', borderTop: `1px solid ${border}` }}>
+              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: `1px solid ${border}`, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {budgetedCats.map(({ name, spent, limit }) => {
                   const left = limit - spent
                   const over = left < 0
+                  const low = !over && left < limit * 0.1
                   const icon = getCatIcon(name)
+                  const color = over ? danger : low ? (dm ? '#fb923c' : '#c2410c') : ink
                   return (
-                    <div key={name} style={{ padding: '9px 0 0' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
+                    <div key={name} style={{ background: over ? (dm ? '#301818' : '#fff5f5') : (dm ? '#1c2030' : '#f7f4f0'), borderRadius: '8px', padding: '7px 9px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px', color: muted, minWidth: 0 }}>
                         {icon
-                          ? <CatIcon id={icon} size={15} color={getCatColor(name)} />
-                          : <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCatColor(name), flexShrink: 0 }} />}
-                        <span style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-                        <span style={{ fontSize: '16px', fontWeight: '800', color: over ? danger : ink, flexShrink: 0 }}>
-                          {over ? `${yen(left)} 超過` : `残り ${yen(left)}`}
-                        </span>
+                          ? <CatIcon id={icon} size={13} color={getCatColor(name)} />
+                          : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: getCatColor(name), flexShrink: 0 }} />}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
                       </div>
-                      <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: over ? danger : getCatColor(name), borderRadius: '3px' }} />
+                      <div style={{ fontSize: '15px', fontWeight: '800', color, marginTop: '1px', whiteSpace: 'nowrap' }}>
+                        {over ? `${yen(left)} 超過` : `残り ${yen(left)}`}
                       </div>
                     </div>
                   )
@@ -642,10 +620,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {pendingAdvance.total > 0 && <PickerRow label="立替中" value={yen(pendingAdvance.total)} onClick={() => navigate('/advances')} colors={pageColors} />}
-        {nextMonthCredits.length > 0 && <PickerRow label="今月の請求" value={yen(nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0))} onClick={() => openHomeSub('bills')} colors={pageColors} />}
-        {showCredit && thisMonthCreditTotal !== 0 && (
-          <PickerRow label="来月の請求予定" value={yen(thisMonthCreditTotal)} colors={pageColors}
-            onClick={() => { sessionStorage.setItem('listMonth', monthKey); sessionStorage.setItem('listFilterType', 'card_group'); navigate('/list') }} />
+        {(nextMonthCredits.length > 0 || (showCredit && thisMonthCreditTotal !== 0)) && (
+          <button type="button" onClick={() => openHomeSub('bills')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: 'pointer', textAlign: 'left' }}>
+            <span style={{ flex: 1, fontSize: '15px', color: muted }}>カードの請求</span>
+            <span style={{ textAlign: 'right', lineHeight: 1.5, fontSize: '14px', color: muted }}>
+              今月 <b style={{ color: ink, fontSize: '15px' }}>{yen(nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0))}</b><br />
+              来月 <b style={{ color: ink, fontSize: '15px' }}>{yen(thisMonthCreditTotal)}</b>
+            </span>
+            <span aria-hidden="true" style={{ fontSize: '18px', color: muted }}>›</span>
+          </button>
         )}
       </div>
       </>}

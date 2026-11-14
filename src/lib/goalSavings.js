@@ -18,3 +18,33 @@ export function estimateGoalSaved(goal, transactions) {
     .reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
   return deposits - goalWithdrawn(transactions, goal.id)
 }
+
+// 似た言葉ならイベントの貯金として数える（スペースを除き、2文字ずつ照らし合わせる）
+function fuzzyMatch(memo, keyword) {
+  if (!memo || !keyword) return false
+  const m = memo.toLowerCase().replace(/\s/g, '')
+  const k = keyword.toLowerCase().replace(/\s/g, '')
+  if (m.includes(k)) return true
+  for (let i = 0; i <= k.length - 2; i++) {
+    if (m.includes(k.slice(i, i + 2))) return true
+  }
+  return false
+}
+
+// 目標・イベントの今の貯金額。目標は紐づけのない古い貯金をカテゴリで、イベントはメモの言葉で数える
+export function goalCurrentAmount(goal, transactions) {
+  if (!goal.is_event) return estimateGoalSaved(goal, transactions)
+  const savings = (transactions || []).filter(transaction => transaction.type === 'saving')
+  const linked = savings.filter(transaction => transaction.goal_id === goal.id).reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+  const byMemo = savings
+    .filter(transaction => !transaction.goal_id && fuzzyMatch(transaction.memo || '', goal.keyword))
+    .reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+  return linked + byMemo - goalWithdrawn(transactions, goal.id)
+}
+
+// 累計貯金：貯金の合計 − 貯金から直接使った支出
+export function totalGoalSavings(transactions) {
+  const list = transactions || []
+  return list.filter(transaction => transaction.type === 'saving').reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+    - list.filter(transaction => transaction.type === 'expense' && transaction.goal_id).reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+}

@@ -424,7 +424,6 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           {
             title: 'お金の管理',
             rows: [
-              { label: '貯金目標', onClick: () => navigate('/goals') },
               { label: 'サブスク・固定費', onClick: () => navigate('/recurring') },
               { label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
               { label: '自動分類ルール', onClick: () => navigate('/rules') },

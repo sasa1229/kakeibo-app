@@ -34,7 +34,6 @@ const PALETTE = {
 const navItems = [
   { path: '/home',    label: 'ホーム',   icon: 'ti-home' },
   { path: '/list',    label: '明細',     icon: 'ti-list' },
-  { path: '/goals',   label: '目標',     icon: 'ti-target' },
   { path: '/budget',  label: '予算',     icon: 'ti-wallet' },
   { path: '/add',     label: '追加',     icon: 'ti-plus', isAdd: true },
   { path: '/assets',  label: '資産',     icon: 'ti-building-bank' },
