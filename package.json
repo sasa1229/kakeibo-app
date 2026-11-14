@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test \"tests/**/*.test.js\"",
     "test:offline": "node --test tests/offlinePolicy.test.js",
     "test:budget": "node --test tests/budgetPeriods.test.js",
     "test:errors": "node --test tests/userError.test.js",
