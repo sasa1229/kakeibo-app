@@ -48,3 +48,12 @@ export function totalGoalSavings(transactions) {
   return list.filter(transaction => transaction.type === 'saving').reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
     - list.filter(transaction => transaction.type === 'expense' && transaction.goal_id).reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
 }
+
+// 今の目標の金額：口座を選んでいればその口座の残高、選んでいなければ手で入れた金額
+export function goalAmount(goal, assets) {
+  if (goal?.asset_id) {
+    const asset = (assets || []).find(item => item.id === goal.asset_id)
+    if (asset) return Number(asset.balance) || 0
+  }
+  return Number(goal?.manual_amount) || 0
+}

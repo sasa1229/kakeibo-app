@@ -148,14 +148,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       .eq('user_id', session.user.id).or('type.eq.saving,goal_id.not.is.null')
       .then(({ data }) => { if (data) setGoalTransactions(data) })
   }, [savingDirection])
+  // 貯金目標の画面の「振替で貯金する」から来たら、振替先にその口座を入れておく
   useEffect(() => {
-    if (requestedSavingGoalId) {
-      setTab('normal')
-      setType('saving')
-      setSavingGoalId(requestedSavingGoalId)
-      if (searchParams.get('withdraw') === '1') setSavingDirection('withdraw')
+    const transferToId = searchParams.get('transferTo')
+    if (transferToId) {
+      setTab('transfer')
+      setTransferTo(transferToId)
     }
-  }, [requestedSavingGoalId])
+  }, [searchParams])
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -1075,13 +1075,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>
 
-        {mode === 'transfer' && (
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
-            <button className="compact" onClick={() => changeTransferKind('move')} style={{ ...chipStyle(tab === 'transfer', modeColor('transfer')), flex: 1, justifyContent: 'center' }}>口座の移動</button>
-            <button className="compact" onClick={() => changeTransferKind('saving')} style={{ ...chipStyle(type === 'saving' && tab !== 'transfer', modeColor('transfer')), flex: 1, justifyContent: 'center' }}>貯金</button>
-          </div>
-        )}
-
         {mode !== 'transfer' && frequentRow}
 
         {/* 金額 */}
@@ -1140,41 +1133,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             )}
             {tab === 'deferred' && !deferredBillingAssetId && (
               <PickerRow label="引き落とし先" value="" placeholder="選んでください" required onClick={() => openSubPage('billingAsset')} colors={pickerColors} />
-            )}
-          </>
-        )}
-
-        {/* 振替：貯金 */}
-        {mode === 'transfer' && type === 'saving' && tab !== 'transfer' && (
-          <>
-            <div style={{ ...sectionGap, display: 'flex', gap: '6px' }}>
-              <button onClick={() => setSavingDirection('deposit')} style={advancePill(savingDirection === 'deposit')}>貯金を入れる</button>
-              <button onClick={() => setSavingDirection('withdraw')} style={advancePill(savingDirection === 'withdraw')}>貯金から出す</button>
-            </div>
-            {chipRow('貯金目標', goals.map(goal => (
-              <button key={goal.id} className="compact" data-selected={savingGoalId === goal.id} onClick={() => setSavingGoalId(goal.id)} style={chipStyle(savingGoalId === goal.id)}>{goal.label}</button>
-            )), () => openSubPage('goal'))}
-            {savingDirection === 'withdraw' ? (
-              <>
-                {withdrawSaved !== null && (
-                  <div style={{ background: accentLight, borderRadius: '10px', padding: '9px 12px', marginBottom: '8px', fontSize: '15px', color: ink, display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-                    <span>「{withdrawGoal.label}」の貯金額</span><b>¥{withdrawSaved.toLocaleString()}</b>
-                  </div>
-                )}
-                {assetChipRow('貯金がある口座', savingDestinationAssetId, setSavingDestinationAssetId, { more: 'withdrawSavings' })}
-                {optionChips([{ key: 'return', label: '口座・財布に戻す' }, { key: 'spend', label: '貯金から直接使った' }], withdrawMode, setWithdrawMode)}
-                {withdrawMode === 'return'
-                  ? assetChipRow('戻す口座・財布', withdrawReturnAssetId, setWithdrawReturnAssetId, { exclude: savingDestinationAssetId, more: 'withdrawReturn' })
-                  : chipRow('使ったもののカテゴリ', getCats('expense').map(c => (
-                    <button key={c.id || c.name} className="compact" data-selected={withdrawCategory === c.name} onClick={() => setWithdrawCategory(c.name)} style={chipStyle(withdrawCategory === c.name, c.color || accent)}>{c.name}</button>
-                  )), () => openSubPage('withdrawCategory'))}
-              </>
-            ) : (
-              <>
-                {optionChips([{ key: 'transfer', label: '口座から移す' }, { key: 'direct', label: '直接入れる' }], savingMode, setSavingMode)}
-                {savingMode === 'transfer' && assetChipRow('お金を出す口座', savingSourceAssetId, setSavingSourceAssetId, { exclude: savingDestinationAssetId, more: 'savingSource' })}
-                {assetChipRow('お金を入れる口座', savingDestinationAssetId, setSavingDestinationAssetId, { exclude: savingMode === 'transfer' ? savingSourceAssetId : null, more: 'savingDestination' })}
-              </>
             )}
           </>
         )}

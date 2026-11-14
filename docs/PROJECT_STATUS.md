@@ -93,6 +93,7 @@
 - 追加画面の振替・貯金の口座と貯金目標も横1列で選ぶ。よく使うは金額を入れない。カテゴリ管理の並び替えは上の見出しの隣（予算・ホームの一覧の順番用）
 - 貯金目標の一覧画面をなくし、資産画面の一番下に目標・イベントを並べる（計算は `goalCurrentAmount` / `totalGoalSavings`）。`/goals` は詳しい画面（`goalDetailId`）と追加（`goalNew`）だけで、それ以外は資産画面へ
 - ホームの予算は1列＋使った割合のバー。残りの割合が少ない順（超過が上）、超過は赤・残り1割未満はオレンジ。収入・支出は1行、カードの請求は今月・来月を1行に。「隠す」ボタンは削除（金額は常に表示）
+- 貯金目標は「どの口座で貯めるか」を選ぶ（`goals.asset_id`、1口座1目標）。目標の金額＝その口座の残高、口座なしは手入力（`goals.manual_amount`）。計算は `goalAmount`。貯金は振替で口座へ移すだけ（追加画面の「振替 → 貯金」は廃止）。マイグレーション `20261114000300`・`20261114000400`
 - デモ（ポートフォリオ用）：ログイン画面の「デモで試す」→ Edge Function `demo-login`（秘密 `DEMO_EMAIL` / `DEMO_PASSWORD`）がログインしてトークンだけ返す。デモかどうかは `app_metadata.demo`。毎朝4時（JST）に `reset_demo_account()`（Vault の `demo_user_id` / `demo_password`）がデータ・パスワード・連携・通知をもとに戻し、先月と今月の見本データを入れ直す（マイグレーション `20261114000200`、作成は `scripts/make-demo-reset-migration.mjs`）
 - Googleログインと連携：ログイン画面に「Googleでログイン」、設定 → アカウント・アプリ情報 の「ログイン方法」から Google を連携・解除（`src/components/LoginMethods.jsx`、Supabase の Allow manual linking が必要）。Google Cloud の OAuth はテスト中（テストユーザーのみ）
 - 通知を追加：記録のリマインド（選んだ時間、その日まだ記録がなければ）・予算の通知（8割／超えた、期間ごとに1回、8〜22時）・週1回の振り返り（日曜20時）。判定は `supabase/functions/_shared/notifications.js`、設定は `notification_settings`、予算の期間は `profiles.budget_mode`（マイグレーション `20261114000100`）。定期実行は1時間ごと（カードは朝9時だけ）

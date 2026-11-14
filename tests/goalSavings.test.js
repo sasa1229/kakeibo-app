@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { estimateGoalSaved, goalWithdrawn, goalCurrentAmount, totalGoalSavings } from '../src/lib/goalSavings.js'
+import { estimateGoalSaved, goalWithdrawn, goalCurrentAmount, totalGoalSavings, goalAmount } from '../src/lib/goalSavings.js'
 
 const goal = { id: 'g1', label: '旅行', keyword: '旅行' }
 const transactions = [
@@ -39,4 +39,11 @@ test('イベントはメモの言葉で数え、累計貯金は貯金から直�
   ]
   assert.equal(goalCurrentAmount(event, transactions), 3500)
   assert.equal(totalGoalSavings(transactions), 5500)
+})
+
+test('目標の金額は、口座を選んでいればその口座の残高、選んでいなければ手で入れた金額', () => {
+  const assets = [{ id: 'a1', balance: 45000 }]
+  assert.equal(goalAmount({ asset_id: 'a1', manual_amount: 999 }, assets), 45000)
+  assert.equal(goalAmount({ asset_id: null, manual_amount: 20000 }, assets), 20000)
+  assert.equal(goalAmount({ asset_id: 'gone', manual_amount: null }, assets), 0)
 })

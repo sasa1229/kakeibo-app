@@ -1,6 +1,6 @@
 // デモ用アカウントを毎朝もとに戻す DB 関数（マイグレーション）を作る。
 // 見本データはその日を基準に「先月と今月」の分を入れ直すので、いつ見ても今月の画面になる。
-// 使い方: node scripts/make-demo-reset-migration.mjs
+// 使い方: node scripts/make-demo-reset-migration.mjs [出力するマイグレーションのファイル名]
 import { writeFileSync } from 'node:fs'
 
 const q = v => `'${String(v).replace(/'/g, "''")}'`
@@ -104,7 +104,7 @@ declare
   v_today date := (now() at time zone 'Asia/Tokyo')::date;
   v_cur date := date_trunc('month', (now() at time zone 'Asia/Tokyo'))::date;
   v_prev date := (date_trunc('month', (now() at time zone 'Asia/Tokyo')) - interval '1 month')::date;
-  v_mizuho uuid; v_wallet uuid; v_paypay uuid; v_saving uuid; v_goal uuid;
+  v_mizuho uuid; v_wallet uuid; v_paypay uuid; v_saving uuid;
 begin
   select decrypted_secret::uuid into v_user from vault.decrypted_secrets where name = 'demo_user_id';
   if v_user is null then return; end if;
@@ -164,12 +164,10 @@ ${txLines}
     (v_user, 'Netflix', 1490, '娯楽・趣味', 1, 1, to_char(v_prev, 'YYYY-MM'), v_mizuho, '楽天カード', true, true, to_char(v_cur, 'YYYY-MM')),
     (v_user, 'スマホ代', 2970, '通信費', 1, 1, to_char(v_prev, 'YYYY-MM'), v_mizuho, null, false, true, to_char(v_cur, 'YYYY-MM'));
 
-  insert into public.goals (user_id, label, target_amount, color, keyword, due_date, is_event, priority) values
-    (v_user, '東京移住費', 300000, '#3b82f6', '東京移住費', to_char(v_cur + interval '4 months', 'YYYY') || '年' || to_char(v_cur + interval '4 months', 'FMMM') || '月', false, 1),
-    (v_user, '生活防衛費', 500000, '#10b981', '生活防衛費', '', false, 2);
-  select id into v_goal from public.goals where user_id = v_user and label = '東京移住費';
-  insert into public.transactions (user_id, type, amount, date, category, memo, asset_id, source_asset_id, saving_mode, goal_id, created_at)
-  values (v_user, 'saving', 30000, v_prev + 25, '東京移住費', '先取り貯金', v_saving, v_mizuho, 'transfer', v_goal, (v_prev + 25)::timestamp + interval '3 hours');
+  -- 貯金目標は口座を選ぶ（目標の金額＝その口座の残高）
+  insert into public.goals (user_id, label, target_amount, color, keyword, due_date, is_event, priority, asset_id, manual_amount) values
+    (v_user, '東京移住費', 300000, '#3b82f6', '東京移住費', to_char(v_cur + interval '4 months', 'YYYY') || '年' || to_char(v_cur + interval '4 months', 'FMMM') || '月', false, 1, v_saving, null),
+    (v_user, '生活防衛費', 500000, '#10b981', '生活防衛費', '', false, 2, null, 20000);
 
 ${budgetLines}
 end;
@@ -186,5 +184,7 @@ begin
 end
 $do$;
 `
-writeFileSync(new URL('../supabase/migrations/20261114000200_demo_reset.sql', import.meta.url), sql)
+// 作るたびに新しいマイグレーションとして出す（引数で名前を指定。既定は最新の版）
+const target = process.argv[2] || '20261114000400_demo_reset_goal_asset.sql'
+writeFileSync(new URL(`../supabase/migrations/${target}`, import.meta.url), sql)
 console.log('ok', rows.length)

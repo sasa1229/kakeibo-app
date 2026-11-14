@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { goalCurrentAmount } from '../lib/goalSavings'
+import { goalAmount } from '../lib/goalSavings'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { differenceInDays } from 'date-fns'
@@ -16,7 +16,7 @@ const PRESET_COLORS = [
 ]
 
 
-function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, accent = '#c47880' }) {
+function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, accent = '#c47880', assets = [], usedAssetIds = [] }) {
   const border = dm ? '#252a3a' : '#e8e2da'
   const inputBg = dm ? '#1c2030' : '#faf8f5'
   const ink = dm ? '#e8eaf0' : '#1c1816'
@@ -50,14 +50,24 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
           <input type="number" value={data.priority} onChange={e => onChange('priority', e.target.value)} placeholder="1" style={inputStyle} />
         </div>
       </div>
-      {isEvent && (
+      <div style={{ marginBottom: '10px' }}>
+        <label style={labelStyle}>どの口座で貯める？</label>
+        <select value={data.asset_id || ''} onChange={e => onChange('asset_id', e.target.value)} style={{ ...inputStyle, height: '40px' }}>
+          <option value="">口座を選ばない（金額を手で入れる）</option>
+          {assets.filter(asset => asset.type !== 'credit').map(asset => (
+            <option key={asset.id} value={asset.id} disabled={usedAssetIds.includes(asset.id)}>
+              {asset.name}（¥{(Number(asset.balance) || 0).toLocaleString()}）{usedAssetIds.includes(asset.id) ? ' ・ほかの目標で使用中' : ''}
+            </option>
+          ))}
+        </select>
+        <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>
+          {data.asset_id ? 'この口座の残高が、目標の金額になります。貯金は「振替」でこの口座に移すだけです' : '口座を選ぶと、口座の残高から自動で金額が出ます'}
+        </div>
+      </div>
+      {!data.asset_id && (
         <div style={{ marginBottom: '10px' }}>
-          <label style={labelStyle}>キーワード（メモの一部と一致すれば反映）</label>
-          <input value={data.keyword} onChange={e => onChange('keyword', e.target.value)}
-            placeholder="例：東京旅行" style={inputStyle} />
-          <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>
-            メモに一部含まれていれば自動で反映されます
-          </div>
+          <label style={labelStyle}>今の金額（円）</label>
+          <input type="number" inputMode="numeric" value={data.manual_amount ?? ''} onChange={e => onChange('manual_amount', e.target.value)} placeholder="0" style={inputStyle} />
         </div>
       )}
       <div style={{ marginBottom: '12px' }}>
@@ -94,15 +104,14 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   const surface2 = dm ? '#1c2030' : '#f5f2ee'
   const ink2 = dm ? '#c8d0e0' : '#4a4540'
 
-  const [savings, setSavings] = useState([])
+  const [assets, setAssets] = useState([])
   const [goals, setGoals] = useState([])
-  const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [newIsEvent, setNewIsEvent] = useState(false)
-  const [newGoal, setNewGoal] = useState({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99 })
-  const [newEvent, setNewEvent] = useState({ label: '', target_amount: '', color: '#f97316', keyword: '', due_date: '', is_event: true, priority: 99 })
+  const [newGoal, setNewGoal] = useState({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99, asset_id: '', manual_amount: '' })
+  const [newEvent, setNewEvent] = useState({ label: '', target_amount: '', color: '#f97316', keyword: '', due_date: '', is_event: true, priority: 99, asset_id: '', manual_amount: '' })
   const [editGoalId, setEditGoalId] = useState(null)
   const [editGoalData, setEditGoalData] = useState(null)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -121,15 +130,13 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
   async function fetchAll() {
     setLoading(true)
     const [
-      { data: savData }, { data: goalData }, { data: profileData }, { data: txData },
+      { data: assetData }, { data: goalData }, { data: profileData },
     ] = await Promise.all([
-      supabase.from('transactions').select('*').eq('user_id', session.user.id).eq('type', 'saving'),
+      supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('priority'),
       supabase.from('profiles').select('goals_initialized').eq('id', session.user.id).single(),
-      supabase.from('transactions').select('*').eq('user_id', session.user.id),
     ])
-    if (savData) setSavings(savData)
-    if (txData) setTransactions(txData)
+    if (assetData) setAssets(assetData)
     // 初回ログイン時だけ「貯金」1件のみ挿入
     const alreadyHasGoals = goalData && goalData.length > 0
     if (!profileData?.goals_initialized && !alreadyHasGoals) {
@@ -165,9 +172,10 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       target_amount: parseInt(data.target_amount), color: data.color,
       keyword: data.keyword || data.label, due_date: data.due_date,
       is_event: isEvent, priority: parseInt(data.priority) || 99,
+      asset_id: data.asset_id || null, manual_amount: data.asset_id ? null : (parseInt(data.manual_amount) || 0),
     })
-    setNewGoal({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99 })
-    setNewEvent({ label: '', target_amount: '', color: '#f97316', keyword: '', due_date: '', is_event: true, priority: 99 })
+    setNewGoal({ label: '', target_amount: '', color: '#2d6a4f', keyword: '', due_date: '', is_event: false, priority: 99, asset_id: '', manual_amount: '' })
+    setNewEvent({ label: '', target_amount: '', color: '#f97316', keyword: '', due_date: '', is_event: true, priority: 99, asset_id: '', manual_amount: '' })
     navigate(-1)
   }
 
@@ -192,6 +200,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       label: editGoalData.label, target_amount: parseInt(editGoalData.target_amount),
       color: editGoalData.color, keyword: editGoalData.keyword,
       due_date: editGoalData.due_date, priority: parseInt(editGoalData.priority) || 99,
+      asset_id: editGoalData.asset_id || null, manual_amount: editGoalData.asset_id ? null : (parseInt(editGoalData.manual_amount) || 0),
     }).eq('id', editGoalId)
     setEditGoalId(null); setEditGoalData(null); fetchAll()
   }
@@ -230,7 +239,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     return Math.max(0, differenceInDays(target, new Date()))
   }
 
-  const goalCurrent = goal => goalCurrentAmount(goal, transactions)
+  const goalCurrent = goal => goalAmount(goal, assets)
+  const usedAssetIds = exceptId => goals.filter(goal => goal.asset_id && goal.id !== exceptId).map(goal => goal.asset_id)
 
   function goalPct(goal, current) {
     return goal.target_amount > 0 ? Math.min(100, Math.round(current / goal.target_amount * 100)) : 0
@@ -250,6 +260,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
     const remaining = goal.target_amount - current
     const fields = [
       ['貯金額', `¥${current.toLocaleString()}`],
+      ['貯める口座', assets.find(asset => asset.id === goal.asset_id)?.name || '選んでいない（金額は手入力）'],
       ['目標金額', `¥${goal.target_amount.toLocaleString()}`],
       ['残り', remaining > 0 ? `¥${remaining.toLocaleString()}` : '達成'],
       ...(goal.due_date ? [['期限', goal.due_date]] : []),
@@ -261,7 +272,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
       <SubPage title={goal.label} onBack={closeGoal} colors={pageColors}>
         {editGoalId === goal.id ? (
           <GoalForm data={editGoalData} onChange={handleEditGoalChange} onSave={handleEditGoalSave} accent={accent}
-            onCancel={() => { setEditGoalId(null); setEditGoalData(null) }} saveLabel="保存する" isEvent={goal.is_event} dm={dm} />
+            onCancel={() => { setEditGoalId(null); setEditGoalData(null) }} saveLabel="保存する" isEvent={goal.is_event} dm={dm}
+            assets={assets} usedAssetIds={usedAssetIds(goal.id)} />
         ) : (
           <>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }}>
@@ -281,14 +293,17 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                 </div>
               ))}
             </div>
-            <button onClick={() => navigate(`/add?savingGoal=${goal.id}`)} style={{ width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>
-              {goal.is_event ? 'このイベントに貯金する' : 'この目標に貯金する'}
-            </button>
-            {current > 0 && (
-              <button onClick={() => navigate(`/add?savingGoal=${goal.id}&withdraw=1`)} style={{ ...action, width: '100%', marginBottom: '8px' }}>貯金から出す（引き出す・使った）</button>
+            {goal.asset_id ? (
+              <button onClick={() => navigate(`/add?transferTo=${goal.asset_id}`)} style={{ width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>
+                振替で貯金する（{assets.find(asset => asset.id === goal.asset_id)?.name}へ移す）
+              </button>
+            ) : (
+              <div style={{ fontSize: '14px', color: muted, lineHeight: 1.6, marginBottom: '10px' }}>
+                「編集」で貯める口座を選ぶと、口座の残高から自動で金額が出ます。口座を選ばない場合は、「編集」で今の金額を直せます。
+              </div>
             )}
             <div style={{ display: 'flex', gap: '8px' }}>
-              <button onClick={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority }) }} style={action}>編集</button>
+              <button onClick={() => { setEditGoalId(goal.id); setEditGoalData({ label: goal.label, target_amount: goal.target_amount, color: goal.color, keyword: goal.keyword || '', due_date: goal.due_date || '', priority: goal.priority, asset_id: goal.asset_id || '', manual_amount: goal.manual_amount ?? '' }) }} style={action}>編集</button>
               <button onClick={() => handleDeleteGoal(goal.id)} style={{ ...action, color: danger }}>削除</button>
             </div>
           </>
@@ -314,7 +329,8 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
           </div>
           <GoalForm data={newIsEvent ? newEvent : newGoal} onChange={newIsEvent ? handleNewEventChange : handleNewGoalChange}
             onSave={() => handleAddGoal(newIsEvent ? newEvent : newGoal, newIsEvent)} accent={accent}
-            onCancel={() => navigate(-1)} saveLabel="追加する" isEvent={newIsEvent} dm={dm} />
+            onCancel={() => navigate(-1)} saveLabel="追加する" isEvent={newIsEvent} dm={dm}
+            assets={assets} usedAssetIds={usedAssetIds(null)} />
         </SubPage>
       )}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />

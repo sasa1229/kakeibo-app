@@ -10,7 +10,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import AssetBadge, { hasAssetImage } from '../components/AssetBadge'
-import { goalCurrentAmount, totalGoalSavings } from '../lib/goalSavings'
+import { goalAmount } from '../lib/goalSavings'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -546,14 +546,15 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ marginTop: '18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 2px 8px' }}>
                 <span style={{ fontSize: '15px', fontWeight: '600', color: ink }}>
-                  貯金目標<span style={{ fontSize: '13px', fontWeight: '400', color: muted }}>（累計 ¥{totalGoalSavings(transactions).toLocaleString()}）</span>
+                  貯金目標
                 </span>
                 <button className="compact" onClick={() => navigate('/goals', { state: { goalNew: true } })} style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', background: 'none', border: 'none', color: accent, fontWeight: '700' }}>＋ 目標を追加</button>
               </div>
               {goals.length === 0 ? (
                 <div style={{ fontSize: '14px', color: muted, padding: '12px 4px' }}>まだ目標がありません</div>
               ) : goals.map(goal => {
-                const current = goalCurrentAmount(goal, transactions)
+                const current = goalAmount(goal, assets)
+                const goalAsset = assets.find(asset => asset.id === goal.asset_id)
                 const pct = goal.target_amount > 0 ? Math.min(100, Math.max(0, Math.round(current / goal.target_amount * 100))) : 0
                 return (
                   <button key={goal.id} onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer' }}>
@@ -562,7 +563,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                       <span style={{ fontSize: '14px', color: ink, flexShrink: 0 }}><b>¥{current.toLocaleString()}</b><span style={{ color: muted }}> / ¥{(goal.target_amount || 0).toLocaleString()}</span></span>
                       <span aria-hidden="true" style={{ fontSize: '16px', color: muted, flexShrink: 0 }}>›</span>
                     </div>
-                    {goal.is_event && <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>イベント{goal.due_date ? `・${goal.due_date}` : ''}</div>}
+                    <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{[goalAsset ? goalAsset.name : '金額は手入力', goal.is_event ? `イベント${goal.due_date ? `・${goal.due_date}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
                     <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden', marginTop: '6px' }}>
                       <div style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
                     </div>
