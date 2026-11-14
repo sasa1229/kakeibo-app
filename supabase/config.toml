@@ -416,3 +416,6 @@ enabled = true
 # push-notify は Cron（x-cron-secret）と利用者（JWT）の両方から呼ぶため、認証は関数内で行う
 [functions.push-notify]
 verify_jwt = false
+
+[functions.demo-login]
+verify_jwt = false

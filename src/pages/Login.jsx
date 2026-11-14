@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import { signInAsDemo } from '../lib/demo'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -49,6 +50,13 @@ useEffect(() => {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) { setMessage('メールかパスワードが違います'); setMessageType('error') }
     }
+    setLoading(false)
+  }
+
+  const handleDemo = async () => {
+    setLoading(true)
+    const { error } = await signInAsDemo(supabase)
+    if (error) { setMessage('デモにログインできませんでした。時間をおいて試してください'); setMessageType('error') }
     setLoading(false)
   }
 
@@ -176,6 +184,17 @@ useEffect(() => {
             <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · {isSignUp ? 'アカウント作成' : 'ログイン'}
             </p>
+
+            {!isSignUp && (
+              <button onClick={handleDemo} disabled={loading} style={{
+                ...btnStyle('#2d6a4f', '#fff'), fontWeight: '700', marginBottom: '6px'
+              }}>
+                デモで試す（ログイン不要）
+              </button>
+            )}
+            {!isSignUp && (
+              <p style={{ fontSize: '11px', color: '#9a918a', margin: '0 0 14px', textAlign: 'center' }}>見本データ入りのアカウントで触れます。データは毎朝もとに戻ります</p>
+            )}
 
             <button onClick={handleGoogle} style={{
               ...btnStyle('#ffffff', '#1c1816'), border: '1px solid #dadce0', marginBottom: '10px'

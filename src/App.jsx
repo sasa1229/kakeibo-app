@@ -5,6 +5,7 @@ import Login from './pages/Login'
 import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
 import PullToRefresh from './components/PullToRefresh'
+import { isDemoUser } from './lib/demo'
 import { getReadableColors } from './lib/theme'
 
 const Home = lazy(() => import('./pages/Home'))
@@ -232,13 +233,18 @@ export default function App() {
         {/* ユーザー情報 */}
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${borderColor}`, fontSize: '14px', color: muted }}>
           <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {session.user.email}
+            {isDemoUser(session.user) ? 'デモ用アカウント' : session.user.email}
           </div>
         </div>
       </div>
 
       {/* メインコンテンツ */}
       <div className="main-content">
+          {isDemoUser(session.user) && (
+            <div style={{ background: darkMode ? '#3a3000' : '#fff7d6', color: darkMode ? '#fde68a' : '#7a5b00', fontSize: '13px', textAlign: 'center', padding: '6px 12px' }}>
+              デモ用のアカウントです。自由に触ってOK・データは毎朝4時にもとに戻ります
+            </div>
+          )}
           <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
             <Routes>
               <Route path="/" element={<Navigate to="/add" replace />} />

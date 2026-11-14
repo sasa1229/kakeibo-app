@@ -13,6 +13,7 @@ import { getUserErrorMessage } from '../lib/userError'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
 import LoginMethods from '../components/LoginMethods'
+import { isDemoUser } from '../lib/demo'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import app from '../../package.json'
 
@@ -112,6 +113,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     return Math.floor((todayJST - createdJST) / (1000 * 60 * 60 * 24))
   })() : 0
   const isGitHub = user.app_metadata?.provider === 'github'
+  const isDemo = isDemoUser(user)
 
   const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
@@ -413,7 +415,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </button>
               </div>
             )}
-            <div style={{ fontSize: '14px', color: muted, ...MONO }}>{user.email}</div>
+            <div style={{ fontSize: '14px', color: muted, ...MONO }}>{isDemo ? 'デモ用アカウント' : user.email}</div>
             <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{{ github: 'GitHubでログイン中', google: 'Googleでログイン中' }[user.app_metadata?.provider] || 'メールでログイン中'}</div>
           </div>
         </div>
@@ -522,12 +524,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       )}
       {settingsSub === 'push' && (
         <SubPage title="スマホ通知" onBack={closeSettings} colors={subPageColors}>
-            <PushSettings
+            {isDemo ? (
+              <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモ用のアカウントでは、スマホ通知は使えません。</div>
+            ) : <PushSettings
               userId={user.id}
               colors={{ accent, accentLight, border, ink, muted, inputBg }}
               sectionStyle={sectionStyle}
               sectionHeaderStyle={sectionHeaderStyle}
-            />
+            />}
 
         </SubPage>
       )}
@@ -602,20 +606,22 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <div style={{ fontSize: '15px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>
         </div>
-            <div style={sectionStyle}>
-              <div style={sectionHeaderStyle}><SectionIcon type="lock" />ログイン方法</div>
-              <LoginMethods colors={subPageColors} rowStyle={rowStyle} />
-            </div>
+            {!isDemo && (
+              <div style={sectionStyle}>
+                <div style={sectionHeaderStyle}><SectionIcon type="lock" />ログイン方法</div>
+                <LoginMethods colors={subPageColors} rowStyle={rowStyle} />
+              </div>
+            )}
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="lock" />アカウント</div>
               <div style={rowStyle}>
                 <div>
                   <div style={{ fontSize: '14px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
-                  <div style={{ fontSize: '16px', color: ink }}>{user.email}</div>
+                  <div style={{ fontSize: '16px', color: ink }}>{isDemo ? '（デモ用のため表示しません）' : user.email}</div>
                 </div>
                 <div style={{ fontSize: '13px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
               </div>
-              {!isGitHub && (
+              {!isGitHub && !isDemo && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: showPwForm ? `1px solid ${border}` : 'none' }}>
                     <div style={{ fontSize: '16px', color: ink }}>パスワード変更</div>
