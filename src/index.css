@@ -331,6 +331,12 @@ button:not(:disabled):active, .pressable:active {
   to { opacity: 0; transform: translateX(16px); }
 }
 
+/* 予算のリング：開いたときにぐるっと伸びる */
+.ring-grow { animation: ringGrow 1s ease-out; }
+@keyframes ringGrow {
+  from { stroke-dashoffset: var(--ring); }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
