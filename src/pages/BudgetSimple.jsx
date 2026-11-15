@@ -21,7 +21,7 @@ function Progress({ value, max, color, track }) {
   const pct = max > 0 ? Math.min(100, Math.round(value / max * 100)) : 0
   return (
     <div style={{ height: '7px', borderRadius: '4px', background: track, overflow: 'hidden' }}>
-      <div style={{ width: `${pct}%`, height: '100%', borderRadius: '4px', background: color, transition: 'width .25s ease' }} />
+      <div className="bar-grow" style={{ width: `${pct}%`, height: '100%', borderRadius: '4px', background: color, transition: 'width .25s ease' }} />
     </div>
   )
 }

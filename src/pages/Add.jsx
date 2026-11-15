@@ -1220,7 +1220,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
           }}>
             {done
-              ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><AddIcn type="check" size={17} color="#fff" /> {submitDoneLabel}</span>
+              ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><span className="pop-in" style={{ display: 'inline-flex' }}><AddIcn type="check" size={17} color="#fff" /></span> {submitDoneLabel}</span>
               : loading ? '処理中...'
               : !isOnline ? 'オフラインでは利用できません'
               : submitLabel}

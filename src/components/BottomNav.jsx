@@ -212,8 +212,10 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 borderTop: active ? '2px solid ' + accent : '2px solid transparent',
                 position: 'relative',
               }}>
-                <NavIcon iconKey={item.iconKey} size={22} />
-                <span style={{ fontSize: '13px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                {active
+                  ? <span className="nav-pop"><NavIcon iconKey={item.iconKey} size={22} /></span>
+                  : <NavIcon iconKey={item.iconKey} size={22} />}
+                <span style={{ fontSize: '13px', fontWeight: active ? '700' : '400' }}>{item.label}</span>
               </button>
             )
           })}

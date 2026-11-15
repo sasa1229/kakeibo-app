@@ -282,7 +282,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                 <span style={{ fontSize: '28px', fontWeight: '800', color: ink }}>{pct}%</span>
               </div>
               <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${Math.max(0, pct)}%`, background: goal.color || accent, borderRadius: '4px' }} />
+                <div className="bar-grow" style={{ height: '100%', width: `${Math.max(0, pct)}%`, background: goal.color || accent, borderRadius: '4px' }} />
               </div>
             </div>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px 14px', marginBottom: '12px' }}>

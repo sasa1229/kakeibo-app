@@ -19,6 +19,7 @@ import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import HmIcn from '../components/HmIcn'
+import { useCountUp } from '../hooks/useCountUp'
 
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
@@ -388,6 +389,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const categoryBudgetTotal = budgetedCats.reduce((s, c) => s + c.limit, 0)
   const categorySpentTotal = Object.values(catMap).reduce((s, value) => s + value, 0)
   const budgetRemaining = categoryBudgetTotal - categorySpentTotal
+  const shownRemaining = useCountUp(budgetRemaining)
 
   const allPaydays = [profile.payday || 25, ...(Array.isArray(profile.extra_paydays) ? profile.extra_paydays.map(extra => extra.day) : [])]
   const daysToPayday = daysUntilNearest(allPaydays)
@@ -587,9 +589,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       </div>
 
       {/* メインコンテンツ */}
-      <div style={{ padding: '12px 16px' }}>
+      <div className="rise-stagger" style={{ padding: '12px 16px' }}>
         {/* 予算の残り：買う前に「あといくら使えるか」をすぐ見られるようにする */}
-        <div onClick={() => navigate('/budget')} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px', cursor: 'pointer' }}>
+        <div className="pressable" onClick={() => navigate('/budget')} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px', cursor: 'pointer' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', color: muted, marginBottom: '2px' }}>
             <span>予算の残り</span>
             <span style={{ color: accent }}>予算を見る ›</span>
@@ -598,7 +600,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                 <span style={{ fontSize: '18px', fontWeight: '800', color: budgetRemaining < 0 ? danger : accent, lineHeight: 1.3 }}>
-                  {budgetRemaining < 0 ? '-' : ''}{yen(budgetRemaining)}
+                  {shownRemaining < 0 ? '-' : ''}{yen(shownRemaining)}
                 </span>
                 <span style={{ fontSize: '13px', color: muted, textAlign: 'right', lineHeight: 1.5, flexShrink: 0 }}>
                   使った {yen(categorySpentTotal)}<br />予算 {yen(categoryBudgetTotal)}
@@ -623,7 +625,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{over ? '−' : ''}{yen(left)}</span>
                       </div>
                       <div style={{ height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: over ? danger : low ? warn : getCatColor(name), borderRadius: '3px' }} />
+                        <div className="bar-grow" style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: over ? danger : low ? warn : getCatColor(name), borderRadius: '3px' }} />
                       </div>
                     </div>
                   )

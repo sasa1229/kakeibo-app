@@ -16,6 +16,7 @@ import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { getAssetBalanceDelta } from '../lib/assetCalculations'
+import { useCountUp } from '../hooks/useCountUp'
 
 const CURRENCIES = [
   { code: 'JPY', symbol: '¥',   label: '円 (JPY)' },
@@ -257,6 +258,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const totalBalance = assets
     .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY')
     .reduce((s, a) => s + (a.balance || 0), 0)
+  const shownTotal = useCountUp(totalBalance)
   const foreignAssetCount = assets.filter(a => (assetCurrencies[a.id] || 'JPY') !== 'JPY').length
   const livingBalance = assets
     .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY' && a.include_in_balance !== false)
@@ -472,7 +474,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ background: card, borderRadius: '12px', border: `1px solid ${border}`, padding: '10px 14px', marginBottom: '12px', fontSize: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
               <span style={{ color: muted }}>円資産合計（{assets.length}件{foreignAssetCount > 0 ? ` · 外貨${foreignAssetCount}件は除外` : ''}）</span>
-              <span style={{ color: ink, fontWeight: '700' }}>¥{totalBalance.toLocaleString()}</span>
+              <span style={{ color: ink, fontWeight: '700' }}>¥{shownTotal.toLocaleString()}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginTop: '4px' }}>
               <span style={{ color: muted }}>生活に使う口座</span>
@@ -565,7 +567,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                     <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[goalAsset ? goalAsset.name : '金額は手入力', goal.is_event ? `イベント${goal.due_date ? `・${goal.due_date}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
                     <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden', marginTop: '6px' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
+                      <div className="bar-grow" style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
                     </div>
                   </button>
                 )

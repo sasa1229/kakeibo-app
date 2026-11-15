@@ -71,3 +71,59 @@ a {
   background: #e8e2da;
   border-radius: 2px;
 }
+/* ===== アニメーション ===== */
+
+/* 1. ボタン・カードを押した瞬間に少し沈む */
+button, .pressable {
+  transition: transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):active, .pressable:active {
+  transform: scale(0.97);
+}
+
+/* 3. 予算・目標のバーが左から伸びる */
+.bar-grow {
+  transform-origin: left center;
+  animation: barGrow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+}
+
+/* 4. 追加できたときの ✓ がポンと出る */
+.pop-in {
+  animation: popIn 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes popIn {
+  from { transform: scale(0.3); opacity: 0; }
+}
+
+/* 5. 下のナビ：選んだタブのアイコンが小さく跳ねる */
+.nav-pop {
+  display: inline-flex;
+  animation: navPop 0.35s ease;
+}
+@keyframes navPop {
+  40% { transform: translateY(-4px) scale(1.12); }
+}
+
+/* 6. ホームのカードが上から順にふわっと出る */
+.rise-stagger > * {
+  animation: riseIn 0.4s ease backwards;
+}
+.rise-stagger > *:nth-child(2) { animation-delay: 0.06s; }
+.rise-stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.rise-stagger > *:nth-child(4) { animation-delay: 0.18s; }
+.rise-stagger > *:nth-child(n+5) { animation-delay: 0.24s; }
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+/* スマホで「視差効果を減らす」がオンの人には動きを止める */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
