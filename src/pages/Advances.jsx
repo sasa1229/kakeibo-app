@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SubPageHeader } from '../components/FormPicker'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { supabase } from '../lib/supabase'
@@ -156,12 +157,7 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
-        <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate(-1)} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 戻る</button>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>立替</div>
-        </div>
-      </div>
+      <SubPageHeader title="立替" onBack={() => navigate(-1)} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         {/* しくみ：まとめて払った金額が「自分の分」と「相手の分」に分かれる（文章ではなく動きで見せる） */}

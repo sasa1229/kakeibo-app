@@ -10,7 +10,7 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
     <button type="button" onClick={onClick} style={{
       width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
       minHeight: '50px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box',
-      background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: 'pointer', textAlign: 'left',
+      background: surface, border: `1px solid ${border}`, borderRadius: '16px', cursor: 'pointer', textAlign: 'left',
       ...style,
     }}>
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>
@@ -26,13 +26,24 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
   )
 }
 
+// 画面の中で開くページの上の帯（「← 戻る」と画面名）。設定の中の画面でも同じ形を使う
+export function SubPageHeader({ title, onBack, colors }) {
+  const { accent, accentLight, border, ink } = colors
+  return (
+    <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <button type="button" className="compact" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
+      <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
+    </div>
+  )
+}
+
 export function SubPage({ title, onBack, colors, children }) {
   const { accent, accentLight, border, ink } = colors
   return (
     <div>
       <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
         <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
-        <div style={{ fontSize: '15px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
+        <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>{children}</div>
     </div>

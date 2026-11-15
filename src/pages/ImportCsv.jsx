@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { SubPageHeader } from '../components/FormPicker'
 import StepBar from '../components/StepBar'
 import Switch from '../components/Switch'
 import { useNavigate } from 'react-router-dom'
@@ -197,12 +198,7 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
-        <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 設定</button>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>CSVインポート</div>
-        </div>
-      </div>
+      <SubPageHeader title="CSVインポート" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         <StepBar steps={['ファイル', '確認', '完了']} current={stepIndex} accent={accent} border={border} muted={muted} ink={ink} />

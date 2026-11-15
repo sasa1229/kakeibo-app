@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { findCategory } from '../lib/categoryLookup'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ViewSwitch from '../components/ViewSwitch'
@@ -29,6 +29,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [categories, setCategories] = useState([])
   const [goals, setGoals] = useState([])
   const [assets, setAssets] = useState([])
+  // 日付を押したら、その日の明細までスクロールする
+  const dayListRef = useRef(null)
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -203,20 +205,19 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           <button className="compact" aria-label="前の月" onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
           <button className="compact" aria-label="次の月" onClick={() => { setCurrentDate(d => addMonths(d, 1)); setSelectedDate(null) }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
+          {monthKey !== format(new Date(), 'yyyy-MM') && (
+            <button className="compact" onClick={() => { setCurrentDate(new Date()); setSelectedDate(null) }} style={{ padding: '5px 10px', borderRadius: '999px', border: `1px solid ${accent}`, background: surface, color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer', flexShrink: 0 }}>今日</button>
+          )}
           <div style={{ flex: 1 }} />
           <ViewSwitch value="calendar" colors={{ accent, surface, border, muted }} onChange={() => { sessionStorage.setItem('listMonth', monthKey); navigate('/list') }} />
         </div>
 
-        {/* サマリー */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-          {[
-            { label: '収入', val: totalIncome, color: dm ? '#4ade80' : '#15803d' },
-            { label: '支出', val: totalExpense, color: danger },
-            { label: '貯金', val: totalSaving, color: accent },
-          ].map(item => (
-            <div key={item.label} style={{ background: surface, borderRadius: '12px', padding: '8px 10px', border: `1px solid ${border}` }}>
-              <div style={{ fontSize: '13px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-              <div style={{ fontSize: '15px', fontWeight: '700', color: item.color }}>¥{item.val.toLocaleString()}</div>
+        {/* 収入・支出・貯金（ホームと同じ形） */}
+        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0' }}>
+          {[['収入', totalIncome, dm ? '#4ade80' : '#15803d'], ['支出', totalExpense, danger], ['貯金', totalSaving, accent]].map(([label, value, color], index) => (
+            <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
+              <div style={{ fontSize: '12px', color: muted }}>{label}</div>
+              <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
             </div>
           ))}
         </div>
@@ -250,7 +251,10 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
             const amountStyle = v => ({ fontSize: v.toLocaleString().length >= 9 ? '9px' : v.toLocaleString().length >= 7 ? '10px' : '11px', letterSpacing: '-0.02em', textAlign: 'center', lineHeight: 1.4, whiteSpace: 'nowrap' })
 
             return (
-              <div key={key} onClick={() => setSelectedDate(isSelected ? null : day)} style={{
+              <div key={key} onClick={() => {
+                setSelectedDate(isSelected ? null : day)
+                if (!isSelected) setTimeout(() => dayListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+              }} style={{
                 borderRadius: '8px', padding: '5px 0 4px', cursor: 'pointer', minHeight: '80px', minWidth: 0,
                 background: isSelected ? accent : today ? accentLight : 'transparent',
                 border: today && !isSelected ? `1px solid ${accent}55` : '1px solid transparent',
@@ -289,7 +293,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       </div>
 
       {/* 選択した日の取引 */}
-      <div style={{ padding: '12px 16px' }}>
+      <div ref={dayListRef} style={{ padding: '12px 16px', scrollMarginTop: '12px' }}>
         {selectedDate ? (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -308,8 +312,12 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 ← 月全体へ
               </button>
             </div>
+            <button onClick={() => navigate('/add', { state: { month: format(selectedDate, 'yyyy-MM-dd') } })}
+              style={{ width: '100%', padding: '10px', marginBottom: '10px', borderRadius: '12px', border: `1.5px dashed ${accent}`, background: surface, color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
+              ＋ {format(selectedDate, 'M月d日')}に追加
+            </button>
             {selectedItems.length === 0 ? (
-              <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+              <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }}>
                 この日の取引はありません
               </div>
             ) : (
@@ -344,7 +352,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
               </select>
             </div>
             {Object.keys(dayMap).length === 0 ? (
-              <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+              <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }}>
                 この月の取引はありません
               </div>
             ) : (

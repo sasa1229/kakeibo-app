@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SubPageHeader } from '../components/FormPicker'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getReadableColors, getTheme, mixColor } from '../lib/theme'
@@ -156,12 +157,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
-        <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 設定</button>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>自動分類ルール</div>
-        </div>
-      </div>
+      <SubPageHeader title="自動分類ルール" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         {/* しくみ：メモに言葉を打つと、カテゴリが自動で選ばれる（文章ではなく動きで見せる） */}
@@ -221,10 +217,10 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px' }}>読み込み中...</div>
         ) : ordered.length === 0 ? (
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '26px 14px' }}>まだルールがありません</div>
-        ) : <SortableList items={ordered} onReorder={reorderRules} hintKey="sortHintRules" renderItem={rule => {
+        ) : <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}><SortableList items={ordered} onReorder={reorderRules} hintKey="sortHintRules" renderItem={(rule, index) => {
           const color = categoryColor(rule.type, rule.category)
           return (
-            <div style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', marginBottom: '8px' }}>
+            <div style={{ background: surface, display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '15px', fontWeight: '700', overflowWrap: 'anywhere' }}>「{rule.keyword}」を含む</div>
                 <div style={{ fontSize: '15px', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -239,7 +235,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
               <button onClick={() => removeRule(rule)} aria-label="削除" style={{ ...smallButton, color: danger, borderColor: '#f5c4b3' }}>削除</button>
             </div>
           )
-        }} />}
+        }} /></div>}
 
         {ordered.length > 0 && !loading && (
           <div style={{ ...cardStyle, marginTop: '18px' }}>

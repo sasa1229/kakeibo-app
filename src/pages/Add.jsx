@@ -647,7 +647,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     color: active ? '#fff' : ink, fontWeight: active ? '700' : '400',
   })
   const advanceSection = advanceApplicable ? (
-    <div style={{ ...sectionGap, background: surface, border: `1px solid ${advance.on ? accent : border}`, borderRadius: '12px', padding: '12px 14px' }}>
+    <div style={{ ...sectionGap, background: surface, border: `1px solid ${advance.on ? accent : border}`, borderRadius: '16px', padding: '12px 14px' }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
         <input type="checkbox" checked={advance.on} onChange={e => updateAdvance({ on: e.target.checked })} />
         <div>
@@ -914,7 +914,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           <label style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
             minHeight: '50px', padding: '10px 14px', boxSizing: 'border-box',
-            background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: receiptLoading ? 'wait' : 'pointer',
+            background: surface, border: `1px solid ${border}`, borderRadius: '16px', cursor: receiptLoading ? 'wait' : 'pointer',
           }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', color: muted }}><AddIcn type="camera" size={15} color={muted} />レシートを撮影</span>
             <span style={{ fontSize: '15px', color: ink, fontWeight: receiptApplied ? '600' : '400' }}>
@@ -963,10 +963,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   })()
   const dateRelative = date === todayKey ? '今日' : date === yesterdayKey ? '昨日' : ''
   const stepButton = { width: '40px', height: '40px', minHeight: '40px', flexShrink: 0, borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '18px', cursor: 'pointer' }
-  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }
+  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }
   const memoInputStyle = { flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: ink, fontSize: '15px', textAlign: 'right', padding: '8px 0' }
   const dateRow = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }}>
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{tab === 'deferred' ? '使った日' : '日付'}</span>
       {dateRelative && <span style={{ fontSize: '13px', color: accent, background: accentLight, padding: '2px 8px', borderRadius: '999px', fontWeight: '700', flexShrink: 0 }}>{dateRelative}</span>}
       <button type="button" className="compact" aria-label="前の日" onClick={() => shiftDate(-1)} style={{ ...stepButton, marginLeft: 'auto' }}>‹</button>
@@ -1090,15 +1090,14 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
       {/* 支出・収入・振替の切り替え */}
       <div style={{ padding: '10px 16px 0' }}>
-        <div style={{ display: 'flex', gap: '4px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px' }}>
+        <div role="tablist" style={{ display: 'flex', gap: '2px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px' }}>
           {MODES.map(item => {
             const active = mode === item.key
             const color = modeColor(item.key)
             return (
-              <button key={item.key} onClick={() => changeMode(item.key)} style={{
-                flex: 1, padding: '8px 4px', borderRadius: '8px', fontSize: '15px', cursor: 'pointer',
-                border: `1.5px solid ${active ? color : 'transparent'}`, background: active ? `${color}1f` : 'transparent',
-                color: active ? color : muted, fontWeight: active ? '800' : '500',
+              <button key={item.key} role="tab" aria-selected={active} className="compact" onClick={() => changeMode(item.key)} style={{
+                flex: 1, padding: '9px 4px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: 'none',
+                background: active ? color : 'transparent', color: active ? '#fff' : muted, fontWeight: active ? '800' : '500',
               }}>{item.label}</button>
             )
           })}
@@ -1123,7 +1122,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             placeholder="0" data-size="big" style={{ ...inputStyle, fontSize: '28px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
         </div>
         {showNumpad && (
-          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
             {['7','8','9','4','5','6','1','2','3','000','0','⌫'].map(k => (
               <button key={k} onClick={() => {
                 if (k === '⌫') setAmountValue(amountValue.slice(0, -1))

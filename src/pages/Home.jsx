@@ -681,9 +681,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         {/* 年月ナビ + 設定（アイコン） */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', flexShrink: 0 }}>‹</button>
-            <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
-            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: surface, border: `1px solid ${border}`, color: muted, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', flexShrink: 0 }}>›</button>
+            <button className="compact" aria-label="前の月" onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
+            <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
+            <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {(() => {
@@ -718,7 +718,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 収入・支出・貯金：3つに区切って、見出しの下に金額 */}
-        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '8px 0' }}>
+        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0' }}>
           {[['収入', income, dm ? '#4ade80' : '#15803d'], ['支出', expense, danger], ['貯金', saving, accent]].map(([label, value, color], index) => (
             <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
               <div style={{ fontSize: '12px', color: muted }}>{label}</div>
@@ -779,7 +779,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
         {pendingAdvance.total > 0 && <PickerRow label="立替中" value={yen(pendingAdvance.total)} onClick={() => navigate('/advances')} colors={pageColors} />}
         {(nextMonthCredits.length > 0 || (showCredit && thisMonthCreditTotal !== 0)) && (
-          <button type="button" onClick={() => openHomeSub('bills')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', cursor: 'pointer', textAlign: 'left' }}>
+          <button type="button" onClick={() => openHomeSub('bills')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '16px', cursor: 'pointer', textAlign: 'left' }}>
             <span style={{ flex: 1, fontSize: '15px', color: muted }}>カードの請求</span>
             <span style={{ textAlign: 'right', lineHeight: 1.5, fontSize: '15px', color: muted }}>
               今月 <b style={{ color: ink, fontSize: '15px' }}>{yen(nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0))}</b><br />

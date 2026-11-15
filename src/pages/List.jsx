@@ -608,7 +608,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>{t.memo || t.category}</div>
             <div style={{ fontSize: '28px', fontWeight: '700', color: ink, marginTop: '4px' }}>¥{Math.abs(t.amount).toLocaleString()}</div>
           </div>
-          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px 14px', marginBottom: '12px' }}>
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '4px 14px', marginBottom: '12px' }}>
             {fields.map(([label, value], index) => (
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '10px 0', borderTop: index ? `1px solid ${border}` : 'none' }}>
                 <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>
@@ -667,9 +667,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 取引編集モーダル */}
       {editTx && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setEditTx(null)} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div className="modal-in" style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '7px' }}><ListIcn type="pencil" size={15} color={ink} /> 取引を編集</div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種別</label>

@@ -268,7 +268,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
                 <div className="bar-grow" style={{ height: '100%', width: `${Math.max(0, pct)}%`, background: goal.color || accent, borderRadius: '4px' }} />
               </div>
             </div>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px 14px', marginBottom: '12px' }}>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '4px 14px', marginBottom: '12px' }}>
               {fields.map(([label, value], index) => (
                 <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '10px 0', borderTop: index ? `1px solid ${border}` : 'none' }}>
                   <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>

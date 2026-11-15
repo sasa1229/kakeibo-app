@@ -285,10 +285,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   const isSideNav = navStyle === 'side'
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
-  const rowCard = { width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box', background: card, border: `1px solid ${border}`, borderRadius: '12px', textAlign: 'left' }
+  const rowCard = { width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box', background: card, border: `1px solid ${border}`, borderRadius: '16px', textAlign: 'left' }
   const detailAction = { flex: 1, padding: '12px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', background: card, border: `1px solid ${border}`, color: ink }
   const detailFields = fields => (
-    <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px 14px', marginBottom: '12px' }}>
+    <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '4px 14px', marginBottom: '12px' }}>
       {fields.map(([label, value], index) => (
         <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '10px 0', borderTop: index ? `1px solid ${border}` : 'none' }}>
           <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>
@@ -379,9 +379,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div className="modal-in" style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>
@@ -552,14 +552,15 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{title}</span>
                 <span style={{ fontSize: '13px', color: muted }}>¥{list.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY').reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0).toLocaleString()}</span>
               </div>
-              <SortableList items={list} onReorder={next => reorderAssets(list === livingAssets ? [...next, ...otherAssets] : [...livingAssets, ...next])} hintKey="sortHintAssets" renderItem={asset => {
+              <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}>
+              <SortableList items={list} onReorder={next => reorderAssets(list === livingAssets ? [...next, ...otherAssets] : [...livingAssets, ...next])} hintKey="sortHintAssets" renderItem={(asset, index) => {
                 const currency = assetCurrencies[asset.id] || 'JPY'
                 const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
                 const icon = (
                   <AssetBadge asset={asset} size={42} />
                 )
                 return (
-                  <button onClick={() => openDetail('asset', asset.id)} style={{ ...rowCard, cursor: 'pointer' }}>
+                  <button onClick={() => openDetail('asset', asset.id)} style={{ ...rowCard, border: 'none', borderTop: index > 0 ? `1px solid ${border}` : 'none', borderRadius: 0, marginBottom: 0, cursor: 'pointer' }}>
                     {icon}
                     <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>
                       {asset.name}
@@ -572,6 +573,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   </button>
                 )
               }} />
+              </div>
                 </div>
               ))}
             </>
@@ -588,12 +590,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
               {goals.length === 0 ? (
                 <div style={{ fontSize: '15px', color: muted, padding: '12px 4px' }}>まだ目標がありません</div>
-              ) : <SortableList items={goals} onReorder={reorderGoals} hintKey="sortHintGoals" renderItem={goal => {
+              ) : <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}><SortableList items={goals} onReorder={reorderGoals} hintKey="sortHintGoals" renderItem={(goal, index) => {
                 const current = goalAmount(goal, assets)
                 const goalAsset = assets.find(asset => asset.id === goal.asset_id)
                 const pct = goal.target_amount > 0 ? Math.min(100, Math.max(0, Math.round(current / goal.target_amount * 100))) : 0
                 return (
-                  <button onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer' }}>
+                  <button onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: 'none', borderTop: index > 0 ? `1px solid ${border}` : 'none', borderRadius: 0, padding: '12px 14px', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</span>
                       <span style={{ fontSize: '15px', color: ink, flexShrink: 0 }}><b>¥{current.toLocaleString()}</b><span style={{ color: muted }}> / ¥{(goal.target_amount || 0).toLocaleString()}</span></span>
@@ -608,7 +610,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                   </button>
                 )
-              }} />}
+              }} /></div>}
             </div>
           )}
 

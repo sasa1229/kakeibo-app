@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SubPageHeader } from '../components/FormPicker'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { getReadableColors, getTheme, mixColor } from '../lib/theme'
@@ -175,12 +176,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '80px' }}>
       {notice && <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />}
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
-        <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 設定</button>
-          <div style={{ fontSize: '18px', fontWeight: '700' }}>サブスク・定期支出</div>
-        </div>
-      </div>
+      <SubPageHeader title="サブスク・定期支出" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         {/* しくみ：1日になると明細に自動で入る（文章ではなく動きで見せる） */}
@@ -258,13 +254,13 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
 
         {schedules.length === 0 ? (
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '28px 14px' }}>まだ登録がありません</div>
-        ) : schedules.map(schedule => {
+        ) : <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}>{schedules.map((schedule, index) => {
           const interval = scheduleInterval(schedule)
           const dueNow = schedule.is_active && isScheduleDueInMonth(schedule, thisMonth)
           const next = schedule.is_active && !dueNow ? nextDueMonth(schedule, thisMonth) : null
           const asset = assets.find(item => item.id === schedule.asset_id)
           return (
-            <div key={schedule.id} className="pressable" onClick={() => startEdit(schedule)} style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', opacity: schedule.is_active ? 1 : 0.55 }}>
+            <div key={schedule.id} className="pressable" onClick={() => startEdit(schedule)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none', cursor: 'pointer', opacity: schedule.is_active ? 1 : 0.55 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                   <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{schedule.name}</span>
@@ -282,7 +278,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
               <Switch on={schedule.is_active} onChange={() => toggleSchedule(schedule)} label={`${schedule.name}を${schedule.is_active ? '停止' : '再開'}`} accent={accent} border={border} />
             </div>
           )
-        })}
+        })}</div>}
       </div>
     </div>
   )

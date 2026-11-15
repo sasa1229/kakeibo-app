@@ -310,7 +310,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const fieldStyle = { display: 'flex', flexDirection: 'column', gap: '6px' }
   const unitInputWrapStyle = { display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', gap: '8px' }
   const unitStyle = { fontSize: '15px', color: ink2, minWidth: '20px' }
-  const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', overflow: 'hidden', marginBottom: '12px' }
+  const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }
   const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: `1px solid ${border}` }
   const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '700', color: mixColor(accent, ink, 0.35), display: 'flex', alignItems: 'center', gap: '6px' }
 
@@ -350,8 +350,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: 'calc(env(safe-area-inset-top, 0px) + 16px) 16px 16px' }}>
-          <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px', marginTop: '20px', marginBottom: '20px' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', overflowY: 'auto', padding: 'calc(env(safe-area-inset-top, 0px) + 16px) 16px 16px' }}>
+          <div className="modal-in" style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px', margin: 'auto 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>
               <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: muted }}>×</button>
@@ -597,11 +597,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       {settingsSub === 'account' && (
         <SubPage title="アカウント・アプリ情報" onBack={closeSettings} colors={subPageColors}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <div style={{ background: surface, borderRadius: '12px', padding: '10px 14px', border: `1px solid ${border}` }}>
+          <div style={{ background: surface, borderRadius: '16px', padding: '10px 14px', border: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>登録日</div>
             <div style={{ fontSize: '15px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
           </div>
-          <div style={{ background: surface, borderRadius: '12px', padding: '10px 14px', border: `1px solid ${border}` }}>
+          <div style={{ background: surface, borderRadius: '16px', padding: '10px 14px', border: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>使用期間</div>
             <div style={{ fontSize: '15px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>

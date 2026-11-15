@@ -306,8 +306,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, overscrollBehavior: 'contain', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto' }}>
-      <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, overscrollBehavior: 'contain', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto' }}>
+      <div className="modal-in" style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -380,8 +380,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
             <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px' }}>読み込み中...</div>
           ) : filtered.length === 0 ? (
             !adding && <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px' }}>まだ登録がありません</div>
-          ) : <SortableList items={filtered} onReorder={reorder} canDrag={item => editId !== item.id} hintKey="sortHintCategories" renderItem={item => (
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
+          ) : <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}><SortableList items={filtered} onReorder={reorder} canDrag={item => editId !== item.id} hintKey="sortHintCategories" renderItem={(item, index) => (
+            <div style={{ background: surface, padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
               {editId === item.id ? (
                 <div>
                   <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>色を選択</div>
@@ -444,7 +444,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                 </div>
               )}
             </div>
-          )} />}
+          )} /></div>}
         </div>
 
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
