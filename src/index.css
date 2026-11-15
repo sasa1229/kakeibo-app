@@ -344,3 +344,14 @@ button:not(:disabled):active, .pressable:active {
     transition: none !important;
   }
 }
+
+/* カードの請求：「支払い済み」のスタンプがポンと押される */
+.stamp-in {
+  animation: stampIn 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes stampIn {
+  from { transform: rotate(-12deg) scale(2.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in { animation: none !important; }
+}

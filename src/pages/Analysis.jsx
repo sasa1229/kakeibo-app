@@ -70,7 +70,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   }
 
   const transactions = allTransactions.filter(t => t.date?.startsWith(monthKey))
-  const lastMonthTx = allTransactions.filter(t => t.date?.startsWith(lastMonthKey))
+  const isThisMonth = monthKey === format(new Date(), 'yyyy-MM')
+  const compareDay = isThisMonth ? new Date().getDate() : 31
+  const lastMonthTx = allTransactions.filter(t => t.date?.startsWith(lastMonthKey) && Number(t.date.slice(8, 10)) <= compareDay)
+  const compareLabel = isThisMonth ? `先月の${compareDay}日までより` : '先月より'
   const catMap = sumByCategory(transactions)
   const lastCatMap = sumByCategory(lastMonthTx)
   const catData = Object.entries(catMap).sort((a, b) => b[1] - a[1]).map(([name, value]) => {
@@ -141,11 +144,11 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const card = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px' }
   const monthButton = { width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }
   const diffChip = (diff, { withWord = false } = {}) => {
-    if (diff === 0) return <span style={{ fontSize: '12px', color: muted }}>{withWord ? '先月と同じ' : '±0'}</span>
+    if (diff === 0) return <span style={{ fontSize: '12px', color: muted }}>{withWord ? `${compareLabel.replace('より', '')}と同じ` : '±0'}</span>
     const up = diff > 0
     return (
-      <span style={{ fontSize: '12px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap', color: up ? danger : incColor, background: up ? (dm ? '#3a1a1a' : '#fdecea') : (dm ? '#13301f' : '#e7f6ec') }}>
-        {up ? '▲' : '▼'} {withWord ? `先月より ¥${Math.abs(diff).toLocaleString()} ${up ? '多い' : '少ない'}` : Math.abs(diff).toLocaleString()}
+      <span style={{ fontSize: '12px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap', color: up ? danger : muted, background: up ? (dm ? '#3a1a1a' : '#fdecea') : (dm ? '#252a3a' : '#efebe6') }}>
+        {up ? '▲' : '▼'} {withWord ? `${compareLabel} ¥${Math.abs(diff).toLocaleString()} ${up ? '多い' : '少ない'}` : Math.abs(diff).toLocaleString()}
       </span>
     )
   }
@@ -277,7 +280,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
         ) : (
           <>
             <div style={card}>
-              <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '8px' }}>先月と比べて</div>
+              <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '8px' }}>{isThisMonth ? `先月の${compareDay}日までと比べて` : '先月と比べて'}</div>
               {[['収入', income, lastMonthTx.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0), incColor], ['支出', totalExpense, lastExpense, danger], ['貯金', saving, monthSavings(lastMonthTx, goals), accent]].map(([label, now, before, color]) => {
                 const max = Math.max(now, before, 1)
                 return (
@@ -293,7 +296,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                 )
               })}
             </div>
-            {[['増えたカテゴリ', increased, danger, '▲'], ['減ったカテゴリ', decreased, incColor, '▼']].map(([title, list, color, mark]) => (
+            {[['増えたカテゴリ', increased, danger, '▲'], ['減ったカテゴリ', decreased, muted, '▼']].map(([title, list, color, mark]) => (
               <div key={title} style={card}>
                 <div style={{ fontSize: '15px', fontWeight: '800', color, marginBottom: '4px' }}>{mark} {title}</div>
                 {list.length === 0 ? (

@@ -52,6 +52,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [homeBudgetMode, setHomeBudgetMode] = useState(() => localStorage.getItem('homeBudgetMode') || 'calendar')
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  // カードの請求：今月／来月の切り替えと、支払ったカード（スタンプを出す）
+  const [billTab, setBillTab] = useState('this')
+  const [stampCard, setStampCard] = useState(null)
 
   const { dm, accentLight, bg, surface, ink, border } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
@@ -277,6 +280,25 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     })
   }
 
+  function payCard(cardName, items) {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '支払い処理できませんでした', message })
+      return
+    }
+    const total = items.reduce((sum, t) => sum + t.amount, 0)
+    setDialog({
+      title: `${cardName}を支払い済みにしますか？`,
+      message: `未払い ${items.length}件・合計¥${total.toLocaleString()}`,
+      confirmLabel: '支払った',
+      onConfirm: async () => {
+        await doBulkPay(items, items.every(t => t.type === 'deferred') ? 'deferred' : 'credit')
+        setStampCard(cardName)
+        setTimeout(() => setStampCard(null), 1600)
+      },
+    })
+  }
+
   async function doBulkPay(unpaid, payType) {
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
     const { data: allAssets } = await supabase.from('assets').select('*').eq('user_id', session.user.id)
@@ -408,7 +430,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   const yen = value => `¥${Math.abs(value).toLocaleString()}`
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
-  const openHomeSub = kind => navigate('/home', { state: { homeSub: kind } })
+  const openHomeSub = kind => { setBillTab('this'); navigate('/home', { state: { homeSub: kind } }) }
   const closeHomeSub = () => navigate(-1)
   // 明細はその明細を使った月で開く（「戻る」で請求の一覧へ戻る）
   const openBillDetail = t => {
@@ -418,53 +440,140 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
 
   // 今月の請求の画面（一覧・一括支払い・1件ずつの支払い）
+  // 来月に引き落とされる予定のクレカ・後払い
+  const nextBillCredits = allTransactions.filter(t =>
+    (t.type === 'credit' || t.type === 'deferred' || t.is_credit === true) && t.billing_month?.trim() === nextMonthKey)
+  const nextBillTotal = nextBillCredits.reduce((sum, t) => sum + t.amount, 0)
+
   const billsPage = (() => {
     if (homeSub !== 'bills') return null
-    const unpaid = nextMonthCredits.filter(t => !t.is_paid)
-    const creditItems = unpaid.filter(t => t.type !== 'deferred')
-    const deferredItems = unpaid.filter(t => t.type === 'deferred')
-    const creditTotal = creditItems.reduce((s, t) => s + t.amount, 0)
-    const deferredTotal = deferredItems.reduce((s, t) => s + t.amount, 0)
-    const redC = dm ? '#f08080' : '#b23a3a'
-    const yelC = dm ? '#fbbf24' : '#92560a'
+    const isNext = billTab === 'next'
+    const thisTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((sum, t) => sum + t.amount, 0)
+    const items = isNext ? nextBillCredits : nextMonthCredits
+    const billMonth = isNext ? addMonths(currentDate, 1) : currentDate
+    // カードごとにまとめる
+    const groups = []
+    for (const t of items) {
+      const name = t.credit_card || (t.type === 'deferred' ? '後払い' : 'クレカ')
+      let group = groups.find(item => item.name === name)
+      if (!group) { group = { name, items: [] }; groups.push(group) }
+      group.items.push(t)
+    }
+    const creditLimit = budgets[budgetMode === 'cycle' ? '__cyc_deferredtotal' : '__deferredtotal'] || 0
     const greenC = dm ? '#4ade80' : '#15803d'
-    const payButton = color => ({ padding: '6px 12px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', background: color, border: 'none', color: '#fff', fontWeight: '700' })
+    const tabButton = (key, label, amount) => {
+      const active = billTab === key
+      return (
+        <button key={key} type="button" onClick={() => setBillTab(key)} style={{
+          flex: 1, padding: '10px 8px', borderRadius: '14px', cursor: 'pointer', textAlign: 'center',
+          border: `1.5px solid ${active ? accent : border}`, background: active ? accentLight : surface, color: ink,
+        }}>
+          <div style={{ fontSize: '13px', color: active ? accent : muted, fontWeight: '700' }}>{label}</div>
+          <div style={{ fontSize: '18px', fontWeight: '800', marginTop: '2px' }}>{yen(amount)}</div>
+        </button>
+      )
+    }
     return (
-      <SubPage title="今月の請求" onBack={closeHomeSub} colors={pageColors}>
-        <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
-          <div style={{ fontSize: '15px', color: muted }}>未払いの合計</div>
-          <div style={{ fontSize: '28px', fontWeight: '700', color: ink, marginTop: '2px' }}>{yen(unpaid.reduce((s, t) => s + t.amount, 0))}</div>
-          {unpaid.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
-              {creditItems.length > 0 && <button className="compact" onClick={() => handleBulkPay('credit')} style={payButton(redC)}>クレカ {yen(creditTotal)} を一括</button>}
-              {deferredItems.length > 0 && <button className="compact" onClick={() => handleBulkPay('deferred')} style={payButton(yelC)}>後払い {yen(deferredTotal)} を一括</button>}
+      <SubPage title="カードの請求" onBack={closeHomeSub} colors={pageColors}>
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+          {tabButton('this', '今月の請求', thisTotal)}
+          {tabButton('next', '来月の請求予定', nextBillTotal)}
+        </div>
+
+        <div key={billTab} className="modal-in">
+          {/* 来月：クレカで使っていい額に対して、どこまで使ったか */}
+          {isNext && creditLimit > 0 && (
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '12px 14px', marginBottom: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px' }}>
+                <span style={{ color: muted }}>今月クレカで使った</span>
+                <b style={{ color: thisMonthCreditTotal > creditLimit ? danger : ink }}>{yen(thisMonthCreditTotal)} <span style={{ color: muted, fontWeight: '400' }}>/ 上限 {yen(creditLimit)}</span></b>
+              </div>
+              <div style={{ height: '8px', borderRadius: '4px', background: border, overflow: 'hidden' }}>
+                <div className="bar-grow" style={{ height: '100%', width: `${Math.min(100, thisMonthCreditTotal / creditLimit * 100)}%`, background: thisMonthCreditTotal > creditLimit ? danger : accent, borderRadius: '4px' }} />
+              </div>
             </div>
           )}
+
+          {groups.length === 0 && <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '28px 12px' }}>{isNext ? '来月の請求予定はまだありません' : 'この月の請求はありません'}</div>}
+
+          {groups.map(group => {
+            const setting = cardSettings.find(card => card.name === group.name)
+            const unpaidItems = group.items.filter(t => !t.is_paid)
+            const unpaidTotal = unpaidItems.reduce((sum, t) => sum + t.amount, 0)
+            const total = group.items.reduce((sum, t) => sum + t.amount, 0)
+            const allPaid = !isNext && unpaidItems.length === 0
+            const billingAsset = assets.find(asset => asset.id === (setting?.billing_asset_id || group.items.find(t => t.asset_id)?.asset_id))
+            const billingDay = setting?.billing_day ? Math.min(setting.billing_day, endOfMonth(billMonth).getDate()) : null
+            const dueDate = billingDay ? new Date(billMonth.getFullYear(), billMonth.getMonth(), billingDay) : null
+            const daysLeft = dueDate ? Math.ceil((dueDate - new Date(new Date().toDateString())) / 86400000) : null
+            const amount = isNext ? total : unpaidTotal
+            const balance = Number(billingAsset?.balance) || 0
+            const short = billingAsset ? amount - balance : 0
+            const stamped = stampCard === group.name
+            return (
+              <div key={group.name} style={{ marginBottom: '14px' }}>
+                {/* 請求カード：白地で、項目ごとに行を分けて読みやすく */}
+                <div style={{ position: 'relative', overflow: 'hidden', borderRadius: '18px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderTop: `5px solid ${accent}`, padding: '14px 16px 16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <HmIcn type="card" size={18} color={accent} />
+                    <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '800', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.name}</span>
+                    {isNext && <span style={{ fontSize: '12px', color: muted, background: bg, borderRadius: '999px', padding: '3px 10px', flexShrink: 0 }}>まだ増えます</span>}
+                  </div>
+                  <div style={{ fontSize: '32px', fontWeight: '800', color: allPaid ? muted : ink, margin: '6px 0 10px', lineHeight: 1.2 }}>{yen(amount)}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: '14px', rowGap: '6px', fontSize: '13px', alignItems: 'center' }}>
+                    <span style={{ color: muted }}>引き落とし</span>
+                    <span style={{ color: ink, fontWeight: '700' }}>
+                      {dueDate ? format(dueDate, 'M月d日') : '未設定'}
+                      {dueDate && !isNext && daysLeft !== null && daysLeft >= 0 && <span style={{ color: daysLeft <= 3 ? danger : muted, fontWeight: '400' }}>（{daysLeft === 0 ? '今日' : `あと${daysLeft}日`}）</span>}
+                    </span>
+                    <span style={{ color: muted }}>口座</span>
+                    <span style={{ color: ink, fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{billingAsset ? billingAsset.name : '未設定'}</span>
+                    {billingAsset && (
+                      <>
+                        <span style={{ color: muted }}>残高</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <b style={{ color: ink }}>{yen(balance)}</b>
+                          {!allPaid && (short > 0
+                            ? <span style={{ fontSize: '12px', fontWeight: '700', color: danger, background: dm ? '#3a1a1a' : '#fdecea', borderRadius: '999px', padding: '2px 8px' }}>¥{short.toLocaleString()} 足りない</span>
+                            : <span style={{ fontSize: '12px', fontWeight: '700', color: muted, background: bg, borderRadius: '999px', padding: '2px 8px' }}>✓ 足りる</span>)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {!isNext && !allPaid && (
+                    <button onClick={() => payCard(group.name, unpaidItems)} style={{ width: '100%', marginTop: '14px', padding: '12px', borderRadius: '12px', border: 'none', background: accent, color: '#fff', fontSize: '15px', fontWeight: '800', cursor: 'pointer' }}>
+                      支払った
+                    </button>
+                  )}
+                  {(allPaid || stamped) && (
+                    <span className={stamped ? 'stamp-in' : undefined} style={{ position: 'absolute', right: '14px', top: '40px', transform: 'rotate(-12deg)', border: `3px solid ${greenC}`, color: greenC, background: surface, borderRadius: '10px', padding: '4px 10px', fontSize: '15px', fontWeight: '800', letterSpacing: '0.05em' }}>支払い済み ✓</span>
+                  )}
+                </div>
+
+                {/* そのカードの明細 */}
+                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+                  {group.items.map((t, index) => (
+                    <div key={t.id} onClick={() => openBillDetail(t)} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', cursor: 'pointer', borderTop: index > 0 ? `1px solid ${border}` : 'none', opacity: t.is_paid ? 0.55 : 1 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '15px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: t.is_paid ? 'line-through' : 'none' }}>{t.memo || t.category}</div>
+                        <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[t.category, t.date.slice(5).replace('-', '/')].filter(Boolean).join(' · ')}</div>
+                      </div>
+                      <span style={{ fontSize: '15px', fontWeight: '700', color: t.amount < 0 ? greenC : ink, flexShrink: 0 }}>{t.amount < 0 ? '+' : ''}{yen(t.amount)}</span>
+                      {!isNext && (
+                        <button className="compact" aria-label={t.is_paid ? '支払い済みを取り消す' : '支払い済みにする'}
+                          onClick={async event => { event.stopPropagation(); if (t.is_paid) handleUndoPayment(t); else { await processPayment([t]); fetchData() } }}
+                          style={{ width: '28px', height: '28px', minHeight: '28px', borderRadius: '50%', flexShrink: 0, padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: '800',
+                            border: `2px solid ${t.is_paid ? greenC : border}`, background: t.is_paid ? greenC : 'transparent', color: '#fff' }}>
+                          {t.is_paid ? '✓' : ''}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
         </div>
-        {showCredit && thisMonthCreditTotal !== 0 && (
-          <PickerRow label="来月の請求予定" value={yen(thisMonthCreditTotal)} colors={pageColors}
-            onClick={() => { sessionStorage.setItem('listMonth', monthKey); sessionStorage.setItem('listFilterType', 'card_group'); navigate('/list') }} />
-        )}
-        {nextMonthCredits.length === 0 && <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '28px 12px' }}>この月の請求はありません</div>}
-        {nextMonthCredits.map(t => {
-          const isPaid = t.is_paid
-          return (
-            <div key={t.id} onClick={() => openBillDetail(t)} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', marginBottom: '8px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', opacity: isPaid ? 0.6 : 1, cursor: 'pointer' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '15px', color: ink, fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isPaid ? 'line-through' : 'none' }}>{t.memo || t.category}</div>
-                <div style={{ fontSize: '15px', color: muted, marginTop: '2px', lineHeight: 1.4 }}>{[t.credit_card, t.category, t.date.slice(5).replace('-', '/'), isPaid ? '支払済' : ''].filter(Boolean).join(' · ')}</div>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px', flexShrink: 0 }}>
-                <span style={{ fontSize: '15px', fontWeight: '700', color: isPaid ? muted : (t.amount < 0 ? greenC : ink) }}>{t.amount < 0 ? '+' : '-'}{yen(t.amount)}</span>
-                {isPaid ? (
-                  <button className="compact" onClick={event => { event.stopPropagation(); handleUndoPayment(t) }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${border}`, fontSize: '15px', background: 'none', color: muted }}>戻す</button>
-                ) : (
-                  <button className="compact" onClick={async event => { event.stopPropagation(); await processPayment([t]); fetchData() }} style={{ padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', border: 'none', fontSize: '15px', fontWeight: '700', background: accent, color: '#fff' }}>支払った</button>
-                )}
-              </div>
-            </div>
-          )
-        })}
       </SubPage>
     )
   })()
@@ -651,7 +760,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <span style={{ flex: 1, fontSize: '15px', color: muted }}>カードの請求</span>
             <span style={{ textAlign: 'right', lineHeight: 1.5, fontSize: '15px', color: muted }}>
               今月 <b style={{ color: ink, fontSize: '15px' }}>{yen(nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0))}</b><br />
-              来月 <b style={{ color: ink, fontSize: '15px' }}>{yen(thisMonthCreditTotal)}</b>
+              来月 <b style={{ color: ink, fontSize: '15px' }}>{yen(nextBillTotal)}</b>
             </span>
             <span aria-hidden="true" style={{ fontSize: '18px', color: muted }}>›</span>
           </button>
