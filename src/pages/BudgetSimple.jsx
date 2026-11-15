@@ -8,6 +8,7 @@ import { CatIcon } from '../lib/catIcons'
 import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { PickerRow, SubPage } from '../components/FormPicker'
 import ConfirmDialog from '../components/ConfirmDialog'
+import AmountDialog from '../components/AmountDialog'
 import { useCountUp } from '../hooks/useCountUp'
 import {
   calculateCashBudgetSpending,
@@ -27,49 +28,6 @@ function Progress({ value, max, color, track }) {
   )
 }
 
-function MoneySetting({ label, description, sign, value, accent, ink, muted, border, inputBg, surface2, onSave, children }) {
-  const [editing, setEditing] = useState(false)
-  const [input, setInput] = useState('')
-  return (
-    <div style={{ padding: '12px 0', borderBottom: `1px solid ${border}` }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        {sign && <span aria-label={sign === '+' ? 'たす' : 'ひく'} style={{ width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px', fontWeight: '800', color: '#fff', background: sign === '+' ? '#16a34a' : '#b42318' }}>{sign === '+' ? '+' : '−'}</span>}
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{label}</div>
-          <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{description}</div>
-        </div>
-        {editing ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ fontSize: '15px', color: muted }}>¥</span>
-            <input
-              type="number"
-              min="0"
-              value={input}
-              onChange={event => setInput(event.target.value)}
-              autoFocus
-              style={{ width: '92px', padding: '6px 8px', border: `1px solid ${accent}`, borderRadius: '8px', background: inputBg, color: ink, textAlign: 'right', outline: 'none' }}
-            />
-            <button onClick={async () => { if (await onSave(input)) setEditing(false) }}
-              style={{ padding: '6px 9px', border: 'none', borderRadius: '8px', background: accent, color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: '700' }}>
-              保存
-            </button>
-            <button onClick={() => setEditing(false)}
-              style={{ padding: '6px 8px', border: 'none', borderRadius: '8px', background: surface2, color: muted, cursor: 'pointer' }}>
-              ×
-            </button>
-          </div>
-        ) : (
-          <button onClick={() => { setInput(value > 0 ? String(value) : ''); setEditing(true) }}
-            style={{ border: `1px solid ${border}`, borderRadius: '8px', background: surface2, color: value > 0 ? ink : accent, padding: '7px 10px', cursor: 'pointer', fontSize: '15px', fontWeight: '700' }}>
-            {value > 0 ? `¥${value.toLocaleString()}` : '設定する'}
-          </button>
-        )}
-      </div>
-      {children}
-    </div>
-  )
-}
-
 export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -83,9 +41,8 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const [payday, setPayday] = useState(25)
   const [paydayInput, setPaydayInput] = useState('25')
   const [editingPayday, setEditingPayday] = useState(false)
-  // カテゴリの予算を入れる小窓（開いているカテゴリ名と入力中の金額）
-  const [sheetCategory, setSheetCategory] = useState(null)
-  const [sheetInput, setSheetInput] = useState('')
+  // 金額を入れる小窓（カテゴリの予算・使えるお金の各項目）
+  const [amountDialog, setAmountDialog] = useState(null)
   const [showUnset, setShowUnset] = useState(false)
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
@@ -162,6 +119,15 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     : format(subMonths(currentDate, 1), 'yyyy-MM')
   const previousBudgets = useMemo(() => resolveBudgetPeriod(allBudgets, mode, previousPeriodId), [allBudgets, mode, previousPeriodId])
   const shownRemaining = useCountUp(budgetRemaining)
+  const shownUsable = useCountUp(usableMoney)
+  const previousStartKey = format(mode === 'cycle' ? subMonths(periodStart, 1) : startOfMonth(subMonths(currentDate, 1)), 'yyyy-MM-dd')
+  const lastIncome = transactions
+    .filter(item => item.type === 'income' && item.date >= previousStartKey && item.date < startKey)
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const billingMonthKey = format(mode === 'cycle' ? periodEnd : currentDate, 'yyyy-MM')
+  const thisMonthBill = transactions
+    .filter(item => (item.is_credit || item.type === 'credit' || item.type === 'deferred') && item.billing_month?.trim() === billingMonthKey)
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   const configuredCount = expenseCategories.filter(category => (budgets[categoryKey(category.name)] || 0) > 0).length
 
   useEffect(() => { window.scrollTo(0, 0) }, [budgetSub])
@@ -319,7 +285,6 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const openBudgetSub = kind => navigate('/budget', { state: { budgetSub: kind } })
   const closeBudgetSub = () => navigate(-1)
   const card = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px' }
-  const sheetChip = { padding: '7px 12px', borderRadius: '999px', border: `1px solid ${border}`, background: surface2, color: ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }
 
   if (loading) {
     return <div style={{ minHeight: '100vh', background: bg, color: muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>読み込み中...</div>
@@ -369,47 +334,91 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     )
   }
 
+  const dialogColors = { surface, surface2, border, ink, muted, accent, inputBg, danger }
+  const openMoney = (key, title, value, chips) => setAmountDialog({ key, title, initial: value, chips })
+
   if (budgetSub === 'money') {
+    const inflow = handAmount + income
+    const outflow = cardPaymentDue + savingTarget
+    const scale = Math.max(inflow, outflow, 1)
+    const short = outflow - inflow
+    const allocationOver = categoryBudgetTotal - usableMoney
+    const moneyRow = (key, label, value, sign, chips) => (
+      <button key={key} type="button" onClick={() => openMoney(key, label, value, chips)}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 0', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left', fontSize: '15px' }}>
+        <span style={{ flex: 1 }}>{label}</span>
+        <b style={{ color: value > 0 ? ink : muted }}>{value > 0 ? `${sign}¥${value.toLocaleString()}` : '未設定'}</b>
+        <span aria-hidden="true" style={{ color: muted, fontSize: '18px' }}>›</span>
+      </button>
+    )
+    const group = (title, color, rows) => (
+      <div style={{ ...card, padding: '12px 16px 2px' }}>
+        <div style={{ fontSize: '13px', fontWeight: '800', color, marginBottom: '2px' }}>{title}</div>
+        {rows}
+      </div>
+    )
+    const legend = (color, label) => (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><span style={{ width: '10px', height: '10px', borderRadius: '3px', background: color }} />{label}</span>
+    )
+    const greenText = dm ? '#4ade80' : '#15803d'
     return (
       <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '92px' }}>
-        <SubPage title={`使えるお金の設定（${periodLabel}）`} onBack={closeBudgetSub} colors={pageColors}>
+        <SubPage title="使えるお金" onBack={closeBudgetSub} colors={pageColors}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {message && <div style={{ background: accentLight, border: `1px solid ${accent}44`, color: accent, borderRadius: '8px', padding: '8px 12px', fontSize: '13px' }}>{message}</div>}
-            <div style={card}>
-              <MoneySetting sign="+" label="月初の手元" description="月の初めに口座にあるお金" value={handAmount} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(handKey, value)}>
-                {livingAccountBalance > 0 && livingAccountBalance !== handAmount && (
-                  <button onClick={() => saveBudget(handKey, livingAccountBalance)}
-                    style={{ marginTop: '8px', border: `1px solid ${accent}55`, background: accentLight, color: mixColor(accent, ink, 0.35), borderRadius: '8px', padding: '6px 9px', cursor: 'pointer', fontSize: '13px', fontWeight: '700' }}>
-                    今の口座合計 ¥{livingAccountBalance.toLocaleString()} を入れる
-                  </button>
-                )}
-              </MoneySetting>
-              <MoneySetting sign="+" label="収入（予定）" description="予想でOK・あとで直せます" value={income} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(incomeKey, value)} />
-              <MoneySetting sign="-" label="クレカの支払い" description="今月引き落とされる金額" value={cardPaymentDue} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(cardPaymentKey, value)} />
-              <MoneySetting sign="-" label="先取り貯金" description="使う前によけておく金額" value={savingTarget} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(savingKey, value)} />
-              <MoneySetting sign="+" label="クレカで使っていい額" description="来月の支払いになります" value={creditLimit} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(creditKey, value)} />
-              <div style={{ paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '15px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-                  <span style={{ color: muted }}>現金で使えるお金</span>
-                  <span style={{ fontWeight: '700', color: cashUsable < 0 ? danger : ink }}>{yen(cashUsable)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '17px' }}>
-                  <span style={{ fontWeight: '800' }}>＝ 使えるお金</span>
-                  <span style={{ fontWeight: '800', color: usableMoney < 0 ? danger : accent, flexShrink: 0 }}>{yen(usableMoney)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', paddingTop: '8px', borderTop: `1px solid ${border}` }}>
-                  <span style={{ color: muted }}>カテゴリ予算の合計</span>
-                  <span style={{ fontWeight: '700', color: ink }}>{yen(categoryBudgetTotal)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-                  <span style={{ color: muted }}>まだ割り振れる</span>
-                  <span style={{ fontWeight: '800', color: unallocated < 0 ? danger : accent }}>{yen(unallocated)}</span>
-                </div>
-              </div>
+            {/* 答え：いくら使えるか */}
+            <div style={{ ...card, textAlign: 'center' }}>
+              <div style={{ fontSize: '13px', color: muted }}>{periodLabel} 使えるお金</div>
+              <div style={{ fontSize: '32px', fontWeight: '800', color: usableMoney < 0 ? danger : accent, lineHeight: 1.3 }}>{shownUsable < 0 ? '-' : ''}¥{Math.abs(shownUsable).toLocaleString()}</div>
+              {inflow > 0 && (
+                <>
+                  <div style={{ display: 'flex', height: '22px', borderRadius: '6px', overflow: 'hidden', background: border, margin: '10px 0 6px' }}>
+                    {[[cardPaymentDue, '#ea580c'], [savingTarget, '#3b82f6'], [Math.max(0, cashUsable), '#16a34a']].map(([value, color]) => value > 0 && (
+                      <div key={color} className="bar-grow" style={{ width: `${value / scale * 100}%`, background: color }} />
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '12px', color: muted }}>
+                    {legend('#ea580c', 'クレカ支払い')}{legend('#3b82f6', '貯金')}{legend('#16a34a', '使える')}
+                  </div>
+                  {short > 0 && <div style={{ fontSize: '13px', color: danger, fontWeight: '700', marginTop: '8px' }}>引くお金が ¥{short.toLocaleString()} 多いです</div>}
+                </>
+              )}
+              {creditLimit > 0 && <div style={{ fontSize: '13px', color: muted, marginTop: '8px' }}>現金 ¥{cashUsable.toLocaleString()} ＋ クレカ ¥{creditLimit.toLocaleString()}</div>}
             </div>
 
+            {group('入るお金', greenText, [
+              moneyRow(handKey, '月初の手元', handAmount, '', livingAccountBalance > 0 ? [{ label: `今の口座の合計 ¥${livingAccountBalance.toLocaleString()}`, value: livingAccountBalance }] : []),
+              moneyRow(incomeKey, '収入（予定）', income, '', [
+                ...(lastIncome > 0 ? [{ label: `先月の収入 ¥${lastIncome.toLocaleString()}`, value: lastIncome }] : []),
+                ...((previousBudgets[incomeKey] || 0) > 0 ? [{ label: `前回と同じ ¥${previousBudgets[incomeKey].toLocaleString()}`, value: previousBudgets[incomeKey] }] : []),
+              ]),
+            ])}
+            {group('先に引くお金', '#ea580c', [
+              moneyRow(cardPaymentKey, 'クレカの支払い', cardPaymentDue, '−', thisMonthBill > 0 ? [{ label: `今月の請求 ¥${thisMonthBill.toLocaleString()}`, value: thisMonthBill }] : []),
+              moneyRow(savingKey, '先取り貯金', savingTarget, '−', (previousBudgets[savingKey] || 0) > 0 ? [{ label: `前回と同じ ¥${previousBudgets[savingKey].toLocaleString()}`, value: previousBudgets[savingKey] }] : []),
+            ])}
+            {group('クレカで使っていい額', accent, [
+              moneyRow(creditKey, '今月の上限', creditLimit, '+', (previousBudgets[creditKey] || 0) > 0 ? [{ label: `前回と同じ ¥${previousBudgets[creditKey].toLocaleString()}`, value: previousBudgets[creditKey] }] : []),
+            ])}
+
+            {/* カテゴリ予算との比べ方 */}
+            <div style={card}>
+              <div style={{ fontSize: '13px', fontWeight: '800', marginBottom: '8px' }}>カテゴリ予算への割り振り</div>
+              <div style={{ height: '14px', borderRadius: '7px', overflow: 'hidden', background: border }}>
+                <div className="bar-grow" style={{ height: '100%', width: `${usableMoney > 0 ? Math.min(100, categoryBudgetTotal / usableMoney * 100) : (categoryBudgetTotal > 0 ? 100 : 0)}%`, background: allocationOver > 0 ? danger : '#16a34a', borderRadius: '7px' }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '8px', fontSize: '13px' }}>
+                <span style={{ color: muted }}>割り振り ¥{categoryBudgetTotal.toLocaleString()}</span>
+                {allocationOver > 0
+                  ? <b style={{ fontSize: '15px', color: danger }}>¥{allocationOver.toLocaleString()} 多い</b>
+                  : <b style={{ fontSize: '15px', color: greenText }}>あと ¥{Math.abs(allocationOver).toLocaleString()} 割り振れる</b>}
+              </div>
+            </div>
           </div>
         </SubPage>
+        {amountDialog && (
+          <AmountDialog title={amountDialog.title} initial={amountDialog.initial} chips={amountDialog.chips} allowClear={amountDialog.initial > 0}
+            colors={dialogColors} onClose={() => setAmountDialog(null)} onSave={value => saveBudget(amountDialog.key, value)} />
+        )}
         <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       </div>
     )
@@ -426,17 +435,17 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   // 残りが少ない（超えた）カテゴリを上に
   const budgetedRows = categoryRows.filter(row => row.limit > 0).sort((a, b) => (a.limit - a.spent) / a.limit - (b.limit - b.spent) / b.limit)
   const unsetRows = categoryRows.filter(row => row.limit <= 0).sort((a, b) => b.spent - a.spent)
-  const sheetRow = sheetCategory ? categoryRows.find(row => row.name === sheetCategory) : null
-  const sheetPrevious = sheetRow ? (previousBudgets[categoryKey(sheetRow.name)] || 0) : 0
   const monthButton = { width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }
 
   function openSheet(row) {
-    setSheetCategory(row.name)
-    setSheetInput(row.limit > 0 ? String(row.limit) : '')
-  }
-
-  async function saveSheet() {
-    if (await saveBudget(categoryKey(sheetCategory), sheetInput)) setSheetCategory(null)
+    const previous = previousBudgets[categoryKey(row.name)] || 0
+    setAmountDialog({
+      key: categoryKey(row.name), title: row.name, dotColor: row.color || accent, note: `使った ¥${row.spent.toLocaleString()}`, initial: row.limit,
+      chips: [
+        ...(previous > 0 ? [{ label: `前回と同じ ¥${previous.toLocaleString()}`, value: previous }] : []),
+        { label: '+1,000', add: 1000 }, { label: '+5,000', add: 5000 }, { label: '+10,000', add: 10000 },
+      ],
+    })
   }
 
   const categoryLine = row => {
@@ -573,34 +582,9 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       </div>
 
       {/* カテゴリの予算を入れる小窓（画面の真ん中） */}
-      {sheetRow && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div onClick={() => setSheetCategory(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)' }} />
-          <div className="modal-in" style={{ position: 'relative', width: '100%', maxWidth: '400px', background: surface, borderRadius: '20px', padding: '18px', boxShadow: '0 12px 32px rgba(0,0,0,0.22)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: sheetRow.color || accent }} />
-              <span style={{ fontSize: '17px', fontWeight: '800' }}>{sheetRow.name}</span>
-              <span style={{ marginLeft: 'auto', fontSize: '13px', color: muted }}>使った ¥{sheetRow.spent.toLocaleString()}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: '12px 0' }}>
-              <span style={{ fontSize: '22px', fontWeight: '800', color: muted }}>¥</span>
-              <input type="number" inputMode="numeric" data-size="big" aria-label="予算の金額" value={sheetInput} onChange={event => setSheetInput(event.target.value)} autoFocus placeholder="0"
-                onKeyDown={event => { if (event.key === 'Enter') saveSheet() }}
-                style={{ flex: 1, minWidth: 0, fontSize: '28px', fontWeight: '800', padding: '8px 12px', border: `1px solid ${border}`, borderRadius: '12px', background: inputBg, color: ink, outline: 'none', textAlign: 'right' }} />
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
-              {sheetPrevious > 0 && <button className="compact" onClick={() => setSheetInput(String(sheetPrevious))} style={sheetChip}>前回と同じ ¥{sheetPrevious.toLocaleString()}</button>}
-              {[1000, 5000, 10000].map(step => (
-                <button key={step} className="compact" onClick={() => setSheetInput(value => String((parseInt(value) || 0) + step))} style={sheetChip}>+{step.toLocaleString()}</button>
-              ))}
-              {sheetRow.limit > 0 && <button className="compact" onClick={() => setSheetInput('0')} style={{ ...sheetChip, color: danger }}>なしにする</button>}
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button onClick={() => setSheetCategory(null)} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
-              <button onClick={saveSheet} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>保存する</button>
-            </div>
-          </div>
-        </div>
+      {amountDialog && (
+        <AmountDialog title={amountDialog.title} dotColor={amountDialog.dotColor} note={amountDialog.note} initial={amountDialog.initial} chips={amountDialog.chips} allowClear={amountDialog.initial > 0}
+          colors={dialogColors} onClose={() => setAmountDialog(null)} onSave={value => saveBudget(amountDialog.key, value)} />
       )}
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
