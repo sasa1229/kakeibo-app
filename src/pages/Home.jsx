@@ -717,10 +717,14 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           )}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '16px', rowGap: '2px', fontSize: '15px', color: muted }}>
-          <span>収入 <b style={{ color: dm ? '#4ade80' : '#15803d' }}>¥{income.toLocaleString()}</b></span>
-          <span>支出 <b style={{ color: danger }}>¥{expense.toLocaleString()}</b></span>
-          <span>貯金 <b style={{ color: accent }}>¥{saving.toLocaleString()}</b></span>
+        {/* 収入・支出・貯金：3つに区切って、見出しの下に金額 */}
+        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '8px 0' }}>
+          {[['収入', income, dm ? '#4ade80' : '#15803d'], ['支出', expense, danger], ['貯金', saving, accent]].map(([label, value, color], index) => (
+            <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
+              <div style={{ fontSize: '12px', color: muted }}>{label}</div>
+              <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
+            </div>
+          ))}
         </div>
       </div>
 
