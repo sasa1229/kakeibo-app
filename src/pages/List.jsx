@@ -10,6 +10,7 @@ import { getReadableColors, getTheme } from '../lib/theme'
 import { OptionList, SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
+import ViewSwitch from '../components/ViewSwitch'
 import { fmtJST } from '../lib/utils'
 import { spendAmount } from '../lib/advances'
 import ActionNotice from '../components/ActionNotice'
@@ -129,6 +130,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const cacheShownRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
   const [filterType, setFilterType] = useState(() => sessionStorage.getItem('listFilterType') || 'all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -749,33 +751,25 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       {subPageContent}
 
       {!subPageContent && <>
-      {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div>
-            <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>明細</div>
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <button onClick={() => navigate('/calendar')} title="カレンダー" style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '15px', padding: '6px 10px', borderRadius: '16px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}><ListIcn type="calendar" size={14} color={muted} /></button>
-            <button onClick={() => navigate('/analysis')} title="分析" style={{ background: surface, border: `1px solid ${border}`, color: muted, fontSize: '15px', padding: '6px 10px', borderRadius: '16px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}><ListIcn type="chart" size={14} color={muted} /></button>
-          </div>
-        </div>
-
-        <div style={{ background: surface, borderRadius: '12px', padding: '6px 10px', border: `1px solid ${border}` }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>‹</button>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>{format(currentDate, 'yyyy年M月', { locale: ja })}</div>
-            </div>
-            <button onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ background: accentLight, border: `1px solid ${border}`, color: accent, width: '44px', height: '44px', borderRadius: '50%', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>›</button>
-          </div>
+      {/* ヘッダー：月の切り替え・リスト／カレンダー・検索を1行に */}
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button className="compact" aria-label="前の月" onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
+          <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
+          <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
+          <div style={{ flex: 1 }} />
+          <ViewSwitch value="list" colors={{ accent, surface, border, muted }} onChange={() => navigate('/calendar', { state: { month: monthKey } })} />
+          <button className="compact" aria-label="検索" onClick={() => setShowSearch(v => !v)} style={{ ...{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }, background: showSearch ? accent : surface, color: showSearch ? '#fff' : muted }}>
+            <ListIcn type="search" size={16} color={showSearch ? '#fff' : muted} />
+          </button>
         </div>
       </div>
 
-      {/* 検索・絞り込み */}
+      {/* 検索・絞り込み（虫めがねを押したとき／絞り込み中だけ出す） */}
+      {(showSearch || filtersActive || search) && (
       <div style={{ background: surface, padding: '10px 16px', borderBottom: `1px solid ${border}` }}>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)} autoFocus={showSearch && !search}
             placeholder="店名・メモ・金額で検索"
             style={{ flex: 1, minWidth: 0, padding: '9px 12px', border: `1px solid ${border}`, borderRadius: '16px', fontSize: '15px', background: inputBg, color: ink, outline: 'none', boxSizing: 'border-box' }} />
           <button onClick={() => openListSub('filter')} style={{ flexShrink: 0, padding: '8px 14px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${filtersActive ? accent : border}`, background: filtersActive ? accentLight : surface, color: filtersActive ? accent : ink, fontWeight: filtersActive ? '700' : '400' }}>絞り込み</button>
@@ -788,6 +782,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         )}
       </div>
+      )}
 
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
@@ -804,14 +799,19 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         ) : sortedDates.map(date => (
           <div key={date} style={{ marginBottom: '16px' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '0 4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-              <span style={{ flex: 1 }}>{format(new Date(date + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
+              <span style={{ flex: 1 }}>
+                {format(new Date(date + 'T00:00:00'), 'd日', { locale: ja })}
+                <span style={{ fontSize: '13px', fontWeight: '400', marginLeft: '2px', color: (() => { const w = new Date(date + 'T00:00:00').getDay(); return w === 0 ? danger : w === 6 ? (dm ? '#8fb0d0' : '#4f6d8c') : muted })() }}>
+                  （{format(new Date(date + 'T00:00:00'), 'EEE', { locale: ja })}）
+                </span>
+              </span>
               {(() => {
                 const dayExp = grouped[date].filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
                 const dayInc = grouped[date].filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0)
                 return (
                   <>
                     {dayInc > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: dm ? '#4ade80' : '#15803d' }}>+¥{dayInc.toLocaleString()}</span>}
-                    {dayExp > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: muted }}>¥{dayExp.toLocaleString()}</span>}
+                    {dayExp > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: dm ? '#f87171' : '#b42318' }}>-¥{dayExp.toLocaleString()}</span>}
                   </>
                 )
               })()}
@@ -838,12 +838,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   padding: '11px 14px',
                   display: 'flex', alignItems: 'center', gap: '12px',
                 }}>
-                  <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
-                    {catIcon && !catIcon.startsWith('ti-')
-                      ? <CatIcon id={catIcon} size={16} color={catColor} />
-                      : <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: catColor, margin: '0 auto' }} />
-                    }
-                  </div>
+                  <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
+                  {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
                     {rowSummary(t) && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rowSummary(t)}</div>}

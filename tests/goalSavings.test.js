@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { estimateGoalSaved, goalWithdrawn, goalCurrentAmount, totalGoalSavings, goalAmount } from '../src/lib/goalSavings.js'
+import { estimateGoalSaved, goalWithdrawn, goalCurrentAmount, totalGoalSavings, goalAmount, monthSavings } from '../src/lib/goalSavings.js'
 
 const goal = { id: 'g1', label: '旅行', keyword: '旅行' }
 const transactions = [
@@ -46,4 +46,18 @@ test('目標の金額は、口座を選んでいればその口座の残高、�
   assert.equal(goalAmount({ asset_id: 'a1', manual_amount: 999 }, assets), 45000)
   assert.equal(goalAmount({ asset_id: null, manual_amount: 20000 }, assets), 20000)
   assert.equal(goalAmount({ asset_id: 'gone', manual_amount: null }, assets), 0)
+})
+
+test('monthSavings は目標の口座への振替と以前の貯金記録を足す', () => {
+  const goals = [{ id: 'g1', asset_id: 'save' }, { id: 'g2', asset_id: null }]
+  const tx = [
+    { type: 'transfer_in', asset_id: 'save', amount: 20000 },
+    { type: 'transfer_out', asset_id: 'bank', amount: 20000 },
+    { type: 'transfer_in', asset_id: 'wallet', amount: 5000 },
+    { type: 'saving', amount: 3000 },
+    { type: 'expense', asset_id: 'save', amount: 1000 },
+  ]
+  assert.equal(monthSavings(tx, goals), 23000)
+  assert.equal(monthSavings(tx, []), 3000)
+  assert.equal(monthSavings([], goals), 0)
 })

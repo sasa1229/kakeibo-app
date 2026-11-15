@@ -20,6 +20,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import HmIcn from '../components/HmIcn'
 import { useCountUp } from '../hooks/useCountUp'
+import { monthSavings } from '../lib/goalSavings'
 
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
@@ -33,7 +34,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [advanceReceipts, setAdvanceReceipts] = useState([])
   const [assets, setAssets] = useState([])
   // 貯金目標に選んだ口座（ここへの振替を「貯金」として数える）
-  const [goalAssetIds, setGoalAssetIds] = useState([])
+  const [goals, setGoals] = useState([])
   const [nextMonthCredits, setNextMonthCredits] = useState([])
   const [thisMonthCredits, setThisMonthCredits] = useState([])
   const [categories, setCategories] = useState([])
@@ -101,7 +102,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function applyGoals(goalData) {
-    setGoalAssetIds(goalData.map(g => g.asset_id).filter(Boolean))
+    setGoals(goalData)
   }
 
   function applyBudgets(budgetData) {
@@ -338,9 +339,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   // 支出：使った月ベース（paymentは除外 → 二重計上防止）
   const expense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
   // 貯金：貯金目標の口座へ振替したお金 ＋ 以前の「貯金」記録
-  const saving = transactions
-    .filter(t => t.type === 'saving' || (t.type === 'transfer_in' && goalAssetIds.includes(t.asset_id)))
-    .reduce((s, t) => s + t.amount, 0)
+  const saving = monthSavings(transactions, goals)
+
+  // 今月いちばん使ったカテゴリ（「支出の分析」の行に出す）
+  const topCategory = (() => {
+    const totals = {}
+    transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type) && t.category)
+      .forEach(t => { totals[t.category] = (totals[t.category] || 0) + spendAmount(t) })
+    return Object.entries(totals).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
+  })()
 
   const unpaidCreditTotal = nextMonthCredits.filter(t => !t.is_paid).reduce((s, t) => s + t.amount, 0)
 
@@ -648,6 +655,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <span aria-hidden="true" style={{ fontSize: '18px', color: muted }}>›</span>
           </button>
         )}
+        <PickerRow label="支出の分析" value={topCategory ? `${topCategory}が一番多い` : ''} placeholder="今月の記録はまだありません" onClick={() => navigate('/analysis')} colors={pageColors} />
       </div>
       </>}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />

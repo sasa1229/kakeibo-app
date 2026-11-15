@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import ViewSwitch from '../components/ViewSwitch'
 import { supabase } from '../lib/supabaseOffline'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -8,13 +9,25 @@ import { getReadableColors, getTheme } from '../lib/theme'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { currentMonthKey, isScheduleDueInMonth } from '../lib/recurring'
 import { spendAmount } from '../lib/advances'
+import { monthSavings } from '../lib/goalSavings'
 
 export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
-  const [currentDate, setCurrentDate] = useState(new Date())
+  const location = useLocation()
+  // 明細（リスト）から来たときは、同じ月を出す
+  const [currentDate, setCurrentDate] = useState(() => {
+    const month = location.state?.month
+    if (month) {
+      const [y, m] = month.split('-').map(Number)
+      return new Date(y, m - 1, 1)
+    }
+    return new Date()
+  })
   const [transactions, setTransactions] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [categories, setCategories] = useState([])
+  const [goals, setGoals] = useState([])
+  const [assets, setAssets] = useState([])
   const [selectedDate, setSelectedDate] = useState(null)
   const [loading, setLoading] = useState(true)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -33,14 +46,18 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   }, [])
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: rsData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: rsData }, { data: goalData }, { data: assetData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).eq('is_active', true),
+      supabase.from('goals').select('*').eq('user_id', session.user.id),
+      supabase.from('assets').select('*').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (rsData) setRecurringSchedules(rsData)
+    if (goalData) setGoals(goalData)
+    if (assetData) setAssets(assetData)
     setLoading(false)
   }
 
@@ -84,51 +101,99 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const totalExpense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
-  const totalSaving = transactions.filter(t => t.type === 'saving').reduce((s, t) => s + t.amount, 0)
+  // 貯金：ホームと同じ数え方（貯金目標の口座への振替 ＋ 以前の貯金記録）
+  const totalSaving = monthSavings(transactions, goals)
 
   const selectedKey = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null
   const selectedItems = selectedKey ? (dayMap[selectedKey]?.items || []) : []
 
   const isSideNav = navStyle === 'side'
+  const incomeColor = dm ? '#4ade80' : '#15803d'
+
+  // 2行目：カテゴリ・支払い方法・立替（明細画面と同じ）。振替は「振替 · 反映」、予定は「予定」
+  function txSummary(t) {
+    if (t.type === 'transfer_in' || t.type === 'transfer_out') return '振替 · 振替元・振替先に反映'
+    const title = t.memo || t.category
+    const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
+    const method = isCard ? t.credit_card : assets.find(a => a.id === t.asset_id)?.name
+    return [
+      title === t.category ? '' : t.category,
+      method,
+      t.advance_amount > 0 ? `立替 ¥${t.advance_amount.toLocaleString()}` : '',
+      t.is_scheduled ? '予定' : '',
+    ].filter(Boolean).join(' · ')
+  }
+
+  // 押したら明細画面のその明細を開く（予定はまだ記録がないので開かない）
+  function openTx(t) {
+    if (t.is_scheduled) return
+    sessionStorage.setItem('listMonth', t.date.slice(0, 7))
+    navigate('/list', { state: { listSub: 'tx', listTxId: t.id } })
+  }
+
+  function dayHeader(dateKey, day) {
+    const date = new Date(dateKey + 'T00:00:00')
+    const w = date.getDay()
+    return (
+      <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '0 4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+        <span style={{ flex: 1 }}>
+          {format(date, 'd日', { locale: ja })}
+          <span style={{ fontSize: '13px', fontWeight: '400', marginLeft: '2px', color: w === 0 ? danger : w === 6 ? (dm ? '#8fb0d0' : '#4f6d8c') : muted }}>
+            （{format(date, 'EEE', { locale: ja })}）
+          </span>
+        </span>
+        {day.income > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: incomeColor }}>+¥{day.income.toLocaleString()}</span>}
+        {day.expense > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: danger }}>-¥{day.expense.toLocaleString()}</span>}
+      </div>
+    )
+  }
+
+  function dayCard(items) {
+    return (
+      <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+        {items.map((t, index) => {
+          const isIncome = t.type === 'income'
+          const isTransferTx = t.type === 'transfer_in' || t.type === 'transfer_out'
+          const isSaving = t.type === 'saving'
+          const isDiscount = isDiscountTx(t)
+          const color = isTransferTx ? muted : (isIncome || isDiscount) ? incomeColor : isSaving ? accent : danger
+          const sign = isTransferTx ? '⇄ ' : (isIncome || isDiscount) ? '+' : '-'
+          const catColor = getCatColor(t.category)
+          const catIcon = getCatIcon(t.category)
+          const summary = txSummary(t)
+          return (
+            <div key={t.id} onClick={() => openTx(t)} className={t.is_scheduled ? undefined : 'pressable'} style={{
+              cursor: t.is_scheduled ? 'default' : 'pointer',
+              borderTop: index > 0 ? `1px solid ${border}` : 'none',
+              padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
+              opacity: t.is_scheduled ? 0.75 : 1,
+            }}>
+              <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
+              {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
+                {summary && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</div>}
+              </div>
+              <div style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
 
   return (
     <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
       <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
-          <button
-            onClick={() => navigate('/list')}
-            style={{
-              fontSize: '15px', fontWeight: '700', color: accent,
-              background: accentLight, border: `1px solid ${accent}44`,
-              borderRadius: '8px', padding: '6px 14px', cursor: 'pointer',
-            }}
-          >
-            明細へ →
-          </button>
-        </div>
-
-        {/* 月ナビ */}
-        <div style={{ background: surface, borderRadius: '12px', padding: '10px 16px', border: `1px solid ${border}`, marginBottom: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }} style={{
-              width: '44px', height: '44px', borderRadius: '50%', background: accentLight,
-              border: `1px solid ${border}`, color: accent, fontSize: '18px',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>‹</button>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>
-                {format(currentDate, 'yyyy年M月', { locale: ja })}
-              </div>
-            </div>
-            <button onClick={() => { setCurrentDate(d => addMonths(d, 1)); setSelectedDate(null) }} style={{
-              width: '44px', height: '44px', borderRadius: '50%', background: accentLight,
-              border: `1px solid ${border}`, color: accent, fontSize: '18px',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>›</button>
-          </div>
+        {/* 月の切り替え・リスト／カレンダーを1行に */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
+          <button className="compact" aria-label="前の月" onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
+          <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
+          <button className="compact" aria-label="次の月" onClick={() => { setCurrentDate(d => addMonths(d, 1)); setSelectedDate(null) }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
+          <div style={{ flex: 1 }} />
+          <ViewSwitch value="calendar" colors={{ accent, surface, border, muted }} onChange={() => { sessionStorage.setItem('listMonth', monthKey); navigate('/list') }} />
         </div>
 
         {/* サマリー */}
@@ -146,8 +211,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
       </div>
 
-      {/* カレンダー本体 */}
-      <div style={{ padding: '14px 16px', background: surface, borderBottom: `1px solid ${border}` }}>
+      {/* カレンダー本体（金額が入るよう、横の余白は少なめ） */}
+      <div style={{ padding: '12px 6px', background: surface, borderBottom: `1px solid ${border}` }}>
         {/* 曜日ヘッダー */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '6px' }}>
           {['日', '月', '火', '水', '木', '金', '土'].map((d, i) => (
@@ -160,7 +225,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 日付グリッド */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '2px' }}>
           {blanks.map((_, i) => <div key={`b${i}`} />)}
           {days.map(day => {
             const key = format(day, 'yyyy-MM-dd')
@@ -171,13 +236,11 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
             const expAmt = data?.expense || 0
             const incAmt = data?.income || 0
-            const fmtK = (v) => isSideNav
-              ? v.toLocaleString()
-              : v >= 10000 ? `${Math.round(v/1000)}k` : v >= 1000 ? `${(v/1000).toFixed(1)}k` : String(v)
+            const amountStyle = v => ({ fontSize: v.toLocaleString().length >= 9 ? '9px' : v.toLocaleString().length >= 7 ? '10px' : '11px', letterSpacing: '-0.02em', textAlign: 'center', lineHeight: 1.4, whiteSpace: 'nowrap' })
 
             return (
               <div key={key} onClick={() => setSelectedDate(isSelected ? null : day)} style={{
-                borderRadius: '8px', padding: '5px 2px 4px', cursor: 'pointer', minHeight: '80px',
+                borderRadius: '8px', padding: '5px 0 4px', cursor: 'pointer', minHeight: '80px', minWidth: 0,
                 background: isSelected ? accent : today ? accentLight : 'transparent',
                 border: today && !isSelected ? `1px solid ${accent}55` : '1px solid transparent',
               }}>
@@ -190,15 +253,15 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 </div>
 
                 {data && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', padding: '0 1px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                     {incAmt > 0 && (
-                      <div style={{ fontSize: '13px', color: isSelected ? '#b7ffd8' : (dm ? '#4ade80' : '#15803d'), textAlign: 'center', lineHeight: 1.4 }}>
-                        +{fmtK(incAmt)}
+                      <div style={{ ...amountStyle(incAmt), color: isSelected ? '#b7ffd8' : (dm ? '#4ade80' : '#15803d') }}>
+                        {incAmt.toLocaleString()}
                       </div>
                     )}
                     {expAmt > 0 && (
-                      <div style={{ fontSize: '13px', color: isSelected ? '#ffd0d0' : danger, textAlign: 'center', lineHeight: 1.4 }}>
-                        -{fmtK(expAmt)}
+                      <div style={{ ...amountStyle(expAmt), color: isSelected ? '#ffd0d0' : danger }}>
+                        {expAmt.toLocaleString()}
                       </div>
                     )}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px', justifyContent: 'center', marginTop: '2px' }}>
@@ -240,39 +303,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
               </div>
             ) : (
               <>
-                {selectedItems.map(t => {
-                  const isIncome = t.type === 'income'
-                  const isDiscount = isDiscountTx(t)
-                  const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : danger
-                  const sign = (isIncome || isDiscount) ? '+' : '-'
-                  return (
-                    <div key={t.id} style={{
-                      background: surface, border: `1px solid ${border}`, borderRadius: '12px',
-                      padding: '11px 14px', marginBottom: '6px',
-                      display: 'flex', alignItems: 'center', gap: '10px',
-                    }}>
-                      <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
-                        {getCatIcon(t.category) && !getCatIcon(t.category).startsWith('ti-')
-                          ? <CatIcon id={getCatIcon(t.category)} size={18} color={getCatColor(t.category)} />
-                          : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), margin: '0 auto' }} />
-                        }
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '15px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                        <div style={{ fontSize: '13px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
-                          {t.category && (
-                            <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
-                          )}
-                          {t.is_credit && <span style={{ color: accent }}>クレカ</span>}
-                          {t.type === 'deferred' && <span style={{ color: accent }}>後払い</span>}
-                          {t.is_scheduled && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>予定</span>}
-                          {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '15px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
-                    </div>
-                  )
-                })}
+                {dayCard(selectedItems)}
                 <div style={{ background: accentLight, borderRadius: '12px', padding: '10px 14px', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '15px', color: muted }}>この日の支出合計</span>
                   <span style={{ fontSize: '15px', fontWeight: '700', color: danger }}>
@@ -310,44 +341,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 .sort((a, b) => sortOrder === 'desc' ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]))
                 .map(([dateKey, day]) => (
                 day.items.length > 0 ? (
-                  <div key={dateKey} style={{ marginBottom: '12px' }}>
-                    <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span>{format(new Date(dateKey + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
-                      <span style={{ fontSize: '13px', fontWeight: '400', color: muted }}>-¥{day.expense.toLocaleString()}</span>
-                    </div>
-                    {day.items.map(t => {
-                      const isIncome = t.type === 'income'
-                      const isDiscount = isDiscountTx(t)
-                      const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : danger
-                      const sign = (isIncome || isDiscount) ? '+' : '-'
-                      return (
-                        <div key={t.id} style={{
-                          background: surface, border: `1px solid ${border}`, borderRadius: '12px',
-                          padding: '11px 14px', marginBottom: '4px',
-                          display: 'flex', alignItems: 'center', gap: '10px',
-                        }}>
-                          <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
-                            {getCatIcon(t.category) && !getCatIcon(t.category).startsWith('ti-')
-                              ? <CatIcon id={getCatIcon(t.category)} size={18} color={getCatColor(t.category)} />
-                              : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCatColor(t.category), margin: '0 auto' }} />
-                            }
-                          </div>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: '15px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                            <div style={{ fontSize: '13px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
-                              {t.category && (
-                                <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
-                              )}
-                              {t.is_credit && <span style={{ color: accent }}>クレカ</span>}
-                              {t.type === 'deferred' && <span style={{ color: accent }}>後払い</span>}
-                              {t.is_scheduled && <span style={{ color: muted, background: border, padding: '1px 5px', borderRadius: '4px' }}>予定</span>}
-                              {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
-                            </div>
-                          </div>
-                          <div style={{ fontSize: '15px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
-                        </div>
-                      )
-                    })}
+                  <div key={dateKey} style={{ marginBottom: '16px' }}>
+                    {dayHeader(dateKey, day)}
+                    {dayCard(day.items)}
                   </div>
                 ) : null
               ))

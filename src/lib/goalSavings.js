@@ -57,3 +57,12 @@ export function goalAmount(goal, assets) {
   }
   return Number(goal?.manual_amount) || 0
 }
+
+// その月の「貯金」：貯金目標に選んだ口座へ振替したお金 ＋ 以前の「貯金」記録
+// （transactions はその月の明細だけを渡す）
+export function monthSavings(transactions, goals) {
+  const goalAssetIds = new Set((goals || []).map(goal => goal.asset_id).filter(Boolean))
+  return (transactions || [])
+    .filter(t => t.type === 'saving' || (t.type === 'transfer_in' && goalAssetIds.has(t.asset_id)))
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+}
