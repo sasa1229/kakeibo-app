@@ -62,7 +62,7 @@ body {
 /* ホーム画面に追加したアプリでは、さらにほんの少しだけ下げて見やすくする */
 @media (display-mode: standalone) {
   body {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
   }
 }
 /* スクロールした中身が時計の帯の下に透けないよう、帯の部分を背景色でふさぐ */
