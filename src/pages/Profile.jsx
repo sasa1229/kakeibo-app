@@ -350,7 +350,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {/* 絵文字ピッカー */}
       {showAvatarPicker && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: '16px' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: 'calc(env(safe-area-inset-top, 0px) + 16px) 16px 16px' }}>
           <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px', marginTop: '20px', marginBottom: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>

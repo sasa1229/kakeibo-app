@@ -340,9 +340,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 資産追加/編集モーダル */}
       {(showAdd || showEdit) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '20px 16px', overflowY: 'auto' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1, maxHeight: 'calc(100vh - 44px)', overflowY: 'auto' }}>
+          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>
@@ -416,7 +416,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 if (file) setIconCrop(await loadImageForCrop(file))
               }} />
             </div>
-            <div style={{ marginBottom: '20px' }}>
+            <div style={{ marginBottom: '12px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {COLORS.map(c => (
@@ -427,7 +427,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 ))}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', position: 'sticky', bottom: 0, background: surface, padding: '12px 0 20px', marginTop: '4px', borderTop: `1px solid ${border}` }}>
               <button onClick={() => { setShowAdd(false); setShowEdit(null) }} style={{
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
                 borderRadius: '12px', color: muted, cursor: 'pointer', fontSize: '15px',

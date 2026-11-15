@@ -27,6 +27,12 @@ const MODES = [
   { key: 'transfer', label: '振替' },
 ]
 
+// 選んだチップ（色の背景）の上でも口座アイコンが見えるよう、白い台にのせる
+function SelectedBadge({ active, children }) {
+  if (!active) return children
+  return <span style={{ display: 'inline-flex', background: '#fff', borderRadius: '6px', flexShrink: 0 }}>{children}</span>
+}
+
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -768,7 +774,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const paymentItems = byUsage([
     ...assets.filter(asset => asset.type !== 'credit').map(asset => ({
       key: `a:${asset.id}`, label: asset.name, color: asset.color, n: usage.asset[asset.id] || 0,
-      badge: () => <AssetBadge asset={asset} size={18} />,
+      badge: active => <SelectedBadge active={active}><AssetBadge asset={asset} size={18} /></SelectedBadge>,
     })),
     ...(mode === 'expense' ? paymentServices.map(service => ({
       key: `c:${service.name}`, label: service.name, color: service.color, n: usage.card[service.name] || 0,
@@ -962,10 +968,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const dateRow = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '12px' }}>
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{tab === 'deferred' ? '使った日' : '日付'}</span>
+      {dateRelative && <span style={{ fontSize: '13px', color: accent, background: accentLight, padding: '2px 8px', borderRadius: '999px', fontWeight: '700', flexShrink: 0 }}>{dateRelative}</span>}
       <button type="button" className="compact" aria-label="前の日" onClick={() => shiftDate(-1)} style={{ ...stepButton, marginLeft: 'auto' }}>‹</button>
-      <label style={{ position: 'relative', flex: '0 1 auto', minWidth: 0, textAlign: 'center', padding: '0 4px', cursor: 'pointer' }}>
+      <label style={{ position: 'relative', flex: '0 1 auto', width: '8.6em', minWidth: 0, textAlign: 'center', padding: '0 2px', cursor: 'pointer' }}>
         <span style={{ fontSize: '15px', fontWeight: '700', color: ink, whiteSpace: 'nowrap' }}>{dateLabel}</span>
-        {dateRelative && <span style={{ fontSize: '13px', color: accent, marginLeft: '4px', fontWeight: '700' }}>{dateRelative}</span>}
         <input type="date" aria-label="日付を選ぶ" value={date} onChange={e => handleCustomDate(e.target.value)}
           onClick={e => { try { e.currentTarget.showPicker?.() } catch { /* 対応していないブラウザは標準の動作に任せる */ } }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 'none', padding: 0, minHeight: 0 }} />
@@ -1002,7 +1008,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const assetChipRow = (label, value, onChange, { exclude = null, more } = {}) => chipRow(label,
     assets.filter(asset => asset.type !== 'credit' && asset.id !== exclude).map(asset => (
       <button key={asset.id} className="compact" data-selected={value === asset.id} onClick={() => onChange(value === asset.id ? '' : asset.id)} style={chipStyle(value === asset.id, asset.color || accent)}>
-        <AssetBadge asset={asset} size={18} />{asset.name}
+        <SelectedBadge active={value === asset.id}><AssetBadge asset={asset} size={18} /></SelectedBadge>{asset.name}
       </button>
     )), () => openSubPage(more))
   const optionChips = (options, value, onChange) => (

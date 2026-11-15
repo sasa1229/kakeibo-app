@@ -44,7 +44,7 @@ export default function OfflineBanner() {
 
   if (justSynced) return (
     <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
+      position: 'fixed', top: 'env(safe-area-inset-top, 0px)', left: 0, right: 0, zIndex: 9999,
       background: '#2d6a4f', color: '#fff',
       padding: '8px 16px', textAlign: 'center', fontSize: '13px',
     }}>
@@ -55,7 +55,7 @@ export default function OfflineBanner() {
 
   return (
     <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
+      position: 'fixed', top: 'env(safe-area-inset-top, 0px)', left: 0, right: 0, zIndex: 9999,
       background: syncFailed ? '#b42318' : '#b8860b', color: '#fff',
       padding: '8px 16px', fontSize: '13px',
       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',

@@ -10,7 +10,7 @@ export default function ViewSwitch({ value, onChange, colors }) {
           <button key={item.key} type="button" role="tab" aria-selected={active} className="compact"
             onClick={() => !active && onChange(item.key)}
             style={{
-              border: 'none', borderRadius: '999px', padding: '6px 12px', cursor: active ? 'default' : 'pointer',
+              border: 'none', borderRadius: '999px', padding: '6px 10px', cursor: active ? 'default' : 'pointer',
               fontSize: '13px', fontWeight: '700', background: active ? accent : 'transparent', color: active ? '#fff' : muted,
             }}>
             {item.label}

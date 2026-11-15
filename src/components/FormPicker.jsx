@@ -30,7 +30,7 @@ export function SubPage({ title, onBack, colors, children }) {
   const { accent, accentLight, border, ink } = colors
   return (
     <div>
-      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
         <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
         <div style={{ fontSize: '15px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
