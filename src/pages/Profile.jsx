@@ -488,7 +488,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '14px', marginTop: '14px', borderTop: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
-                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFにするとホームのクレカ表示が消えます</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFでホームに出さない</div>
                 </div>
                 <Toggle value={showCreditInfo} onChange={() => setShowCreditInfo(v => !v)} />
               </div>
@@ -525,7 +525,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       {settingsSub === 'push' && (
         <SubPage title="スマホ通知" onBack={closeSettings} colors={subPageColors}>
             {isDemo ? (
-              <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモ用のアカウントでは、スマホ通知は使えません。</div>
+              <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモでは通知は使えません</div>
             ) : <PushSettings
               userId={user.id}
               colors={{ accent, accentLight, border, ink, muted, inputBg }}
@@ -579,14 +579,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
                 <div>
                   <div style={{ fontSize: '15px', color: ink }}>CSVエクスポート</div>
-                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
+                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>全部の明細を書き出す</div>
                 </div>
                 <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '15px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '15px', color: ink }}>CSVインポート</div>
-                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
+                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>他のアプリから取り込む</div>
                 </div>
                 <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '15px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>取り込む</button>
               </div>

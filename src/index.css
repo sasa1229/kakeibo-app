@@ -270,6 +270,67 @@ button:not(:disabled):active, .pressable:active {
   from { opacity: 0; transform: translateY(10px); }
 }
 
+/* しくみのお手本（サブスク）：1日のカレンダーが光って、明細に1行すっと入る */
+.demo-cal { animation: demoCal 3.2s ease-in-out infinite; }
+@keyframes demoCal {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.12); }
+  24% { transform: scale(1); }
+}
+.demo-row-new { animation: demoRow 3.2s ease-in-out infinite; }
+@keyframes demoRow {
+  0%, 18% { opacity: 0; transform: translateX(-14px); }
+  32%, 86% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(0); }
+}
+.demo-arrow { animation: demoArrow 3.2s ease-in-out infinite; }
+@keyframes demoArrow {
+  0%, 10% { opacity: 0.25; transform: translateX(-3px); }
+  22% { opacity: 1; transform: translateX(3px); }
+  40%, 100% { opacity: 0.25; transform: translateX(0); }
+}
+
+/* しくみのお手本（自動分類）：メモに「セブン」と打つと、カテゴリが自動でぽんと選ばれる */
+.demo-typing {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  width: 0;
+  animation: demoTyping 3.6s steps(3, end) infinite;
+}
+@keyframes demoTyping {
+  0% { width: 0; }
+  36%, 90% { width: 3em; }
+  100% { width: 0; }
+}
+.demo-caret { display: inline-block; width: 2px; height: 1.1em; vertical-align: -0.15em; margin-left: 1px; animation: demoCaret 0.9s steps(1) infinite; }
+@keyframes demoCaret { 50% { opacity: 0; } }
+.demo-pick { animation: demoPick 3.6s ease-in-out infinite; }
+@keyframes demoPick {
+  0%, 40% { opacity: 0; transform: scale(0.6); }
+  48% { opacity: 1; transform: scale(1.12); }
+  54%, 90% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+/* しくみのお手本（立替）：1本のバーが「自分の分」と「相手の分」に分かれる */
+.adv-split { width: 100%; animation: advSplit 3.2s ease-in-out infinite alternate; }
+@keyframes advSplit {
+  0%, 15% { width: 100%; }
+  50%, 100% { width: 50%; }
+}
+.adv-split-label { animation: advLabel 3.2s ease-in-out infinite alternate; }
+@keyframes advLabel {
+  0%, 35% { opacity: 0; }
+  55%, 100% { opacity: 1; }
+}
+/* 全部もらい終わった行：バーが伸びきってから、すっと消える */
+.adv-done { animation: advDone 0.4s ease 0.7s both; }
+@keyframes advDone {
+  to { opacity: 0; transform: translateX(16px); }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

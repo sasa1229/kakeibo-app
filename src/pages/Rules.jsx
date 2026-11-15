@@ -7,6 +7,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { RULE_TYPES, isDuplicateRule, planBulkApply, sortRules, suggestRules } from '../lib/categorizationRules'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
+import SortableList from '../components/SortableList'
 
 const PAGE_SIZE = 1000
 const UPDATE_CHUNK = 100
@@ -98,12 +99,9 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
     load()
   }
 
-  async function moveRule(rule, direction) {
-    const ordered = sortRules(rules)
-    const index = ordered.findIndex(item => item.id === rule.id)
-    const target = index + direction
-    if (target < 0 || target >= ordered.length) return
-    ordered.splice(target, 0, ordered.splice(index, 1)[0])
+  // 長押しドラッグで並べ替えたら、すぐ保存する（上のルールほど優先）
+  async function reorderRules(ordered) {
+    setRules(ordered.map((item, position) => ({ ...item, sort_order: position + 1 })))
     // 並べ替え後の位置を sort_order に振り直す（変わったものだけ更新）
     const updates = ordered
       .map((item, position) => ({ item, position: position + 1 }))
@@ -166,11 +164,18 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '15px', color: muted, lineHeight: 1.8, marginBottom: '12px' }}>
-          「メモに<b style={{ color: ink }}>○○</b>を含む → カテゴリは<b style={{ color: ink }}>△△</b>」と登録しておくと、
-          明細を追加するときや、レシート読み取り・CSVインポートのときに、カテゴリが自動で選ばれます。
-          全角/半角・大文字/小文字・ひらがな/カタカナの違いは区別しません。上にあるルールが優先されます。
+        {/* しくみ：メモに言葉を打つと、カテゴリが自動で選ばれる（文章ではなく動きで見せる） */}
+        <div aria-hidden="true" style={{ ...cardStyle, padding: '12px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 10px', borderRadius: '10px', background: bg, marginBottom: '6px' }}>
+            <span style={{ fontSize: '13px', color: muted, width: '4.5em', flexShrink: 0 }}>メモ</span>
+            <span style={{ fontSize: '15px', fontWeight: '700' }}><span className="demo-typing">セブン</span><span className="demo-caret" style={{ background: accent }} /></span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 10px', borderRadius: '10px', background: bg }}>
+            <span style={{ fontSize: '13px', color: muted, width: '4.5em', flexShrink: 0 }}>カテゴリ</span>
+            <span className="demo-pick" style={{ fontSize: '13px', fontWeight: '700', color: '#fff', background: '#f59e0b', borderRadius: '999px', padding: '3px 12px' }}>食費 ✓</span>
+          </div>
         </div>
+        <div style={{ fontSize: '13px', color: muted, textAlign: 'center', margin: '-4px 0 14px' }}>メモの言葉でカテゴリを自動で選ぶ</div>
 
         <div style={cardStyle}>
           <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>ルールを追加</div>
@@ -198,15 +203,12 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
 
         {suggestions.length > 0 && (
           <div style={{ ...cardStyle, background: accentLight, borderColor: `${accent}44` }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '4px' }}>おすすめのルール</div>
-            <div style={{ fontSize: '13px', color: muted, marginBottom: '8px', lineHeight: 1.6 }}>
-              同じメモが、同じカテゴリで3回以上使われています。
-            </div>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '6px' }}>おすすめ</div>
             {suggestions.map(suggestion => (
               <div key={`${suggestion.type}:${suggestion.keyword}`} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 0', borderTop: `1px solid ${border}` }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: '15px' }}>
                   <b>「{suggestion.keyword}」</b> → {suggestion.category}
-                  <span style={{ color: muted, fontSize: '13px' }}> （{RULE_TYPES[suggestion.type]}・{suggestion.count}回）</span>
+                  <span style={{ color: muted, fontSize: '13px', marginLeft: '6px' }}>{suggestion.count}回</span>
                 </div>
                 <button onClick={() => insertRule(suggestion)} disabled={busy} style={{ ...smallButton, color: accent, borderColor: accent }}>追加</button>
               </div>
@@ -214,15 +216,15 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
           </div>
         )}
 
-        <div style={{ fontSize: '15px', fontWeight: '700', margin: '18px 0 9px' }}>登録済みのルール（上から順に判定）</div>
+        <div style={{ fontSize: '15px', fontWeight: '700', margin: '18px 0 9px' }}>登録済み（上が優先・長押しで並べ替え）</div>
         {loading ? (
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px' }}>読み込み中...</div>
         ) : ordered.length === 0 ? (
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '26px 14px' }}>まだルールがありません</div>
-        ) : ordered.map((rule, index) => {
+        ) : <SortableList items={ordered} onReorder={reorderRules} hintKey="sortHintRules" renderItem={rule => {
           const color = categoryColor(rule.type, rule.category)
           return (
-            <div key={rule.id} style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', marginBottom: '8px' }}>
+            <div style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', marginBottom: '8px' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '15px', fontWeight: '700', overflowWrap: 'anywhere' }}>「{rule.keyword}」を含む</div>
                 <div style={{ fontSize: '15px', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -234,24 +236,17 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
                   )}
                 </div>
               </div>
-              <button onClick={() => moveRule(rule, -1)} disabled={index === 0} aria-label="上へ" style={{ ...smallButton, opacity: index === 0 ? 0.35 : 1 }}>↑</button>
-              <button onClick={() => moveRule(rule, 1)} disabled={index === ordered.length - 1} aria-label="下へ" style={{ ...smallButton, opacity: index === ordered.length - 1 ? 0.35 : 1 }}>↓</button>
               <button onClick={() => removeRule(rule)} aria-label="削除" style={{ ...smallButton, color: danger, borderColor: '#f5c4b3' }}>削除</button>
             </div>
           )
-        })}
+        }} />}
 
         {ordered.length > 0 && !loading && (
           <div style={{ ...cardStyle, marginTop: '18px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '4px' }}>過去の明細にも当てはめる</div>
-            <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, marginBottom: '10px' }}>
-              {plan.length === 0
-                ? 'いまのルールで、カテゴリが変わる明細はありません。'
-                : `いまのルールで、${plan.length}件の明細のカテゴリが変わります（金額や残高は変わりません）。`}
-            </div>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>過去の明細にも当てはめる</div>
             <button onClick={confirmBulkApply} disabled={busy || plan.length === 0}
               style={{ width: '100%', padding: '11px', border: `1px solid ${accent}`, borderRadius: '12px', background: 'transparent', color: accent, fontWeight: '700', fontSize: '15px', cursor: busy || plan.length === 0 ? 'default' : 'pointer', opacity: busy || plan.length === 0 ? 0.5 : 1 }}>
-              {busy ? '変更中...' : '過去の明細に当てはめる'}
+              {busy ? '変更中...' : plan.length === 0 ? '変わる明細はありません' : `${plan.length}件に当てはめる`}
             </button>
           </div>
         )}

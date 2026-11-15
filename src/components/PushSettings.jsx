@@ -21,7 +21,7 @@ const SUPPORT_MESSAGES = {
 
 function pushErrorMessage(error) {
   if (error?.message === 'permission-denied') return '通知がブロックされています。端末の設定で許可してください'
-  if (error?.message === 'service-worker-unavailable') return 'アプリの準備がまだできていません。少し待ってからもう一度お試しください。'
+  if (error?.message === 'service-worker-unavailable') return '準備中です。少し待ってからお試しください'
   return getUserErrorMessage(error, '通知の設定に失敗しました')
 }
 
@@ -142,7 +142,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingBottom: deviceOn ? '12px' : 0 }}>
               <div>
                 <div style={{ fontSize: '15px', color: ink, fontWeight: '700' }}>この端末で通知を受け取る</div>
-                <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>ONにすると、下の通知を選べます</div>
+                <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>ONで下の通知を選べます</div>
               </div>
               {switchButton(deviceOn, toggleDevice, 'この端末で通知を受け取る', busy)}
             </div>

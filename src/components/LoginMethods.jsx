@@ -34,7 +34,7 @@ export default function LoginMethods({ colors, rowStyle }) {
   }
 
   async function unlink(identity) {
-    if (!window.confirm('Googleとの連携を解除しますか？解除すると、Googleではログインできなくなります。')) return
+    if (!window.confirm('Googleとの連携を解除しますか？（Googleでログインできなくなります）')) return
     setBusy(true)
     setMessage(null)
     const { error } = await supabase.auth.unlinkIdentity(identity)
