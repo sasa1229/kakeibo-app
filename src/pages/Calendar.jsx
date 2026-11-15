@@ -70,6 +70,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
   const dayMap = {}
   transactions.forEach(t => {
+    // 振替は1回で「出」「入」の2件が記録されるので、明細画面と同じく「出」だけ出す
+    if (t.type === 'transfer_in') return
     if (!dayMap[t.date]) dayMap[t.date] = { income: 0, expense: 0, items: [] }
     if (t.type === 'income') dayMap[t.date].income += t.amount
     else if (['expense', 'credit', 'deferred'].includes(t.type)) dayMap[t.date].expense += spendAmount(t)
@@ -81,7 +83,15 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     recurringSchedules.forEach(s => {
       if (!isScheduleDueInMonth(s, monthKey)) return
       const dateStr = `${monthKey}-01`
-      const alreadyPaid = transactions.some(t => t.is_recurring && t.memo === s.name && t.date === dateStr)
+      // 自動記録・手入力のどちらでも、今月同じ名前の記録があれば予定は出さない（二重に見えないように）
+      // 名前が同じか、名前の一部が重なっていて金額も同じなら、記録済みとみなす
+      const name = (s.name || '').trim()
+      const alreadyPaid = transactions.some(t => {
+        const memo = (t.memo || '').trim()
+        if (!memo || !name) return false
+        if (memo === name) return t.is_recurring || Number(t.amount) === Number(s.amount)
+        return (memo.includes(name) || name.includes(memo)) && Number(t.amount) === Number(s.amount)
+      })
       if (alreadyPaid) return
       if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
       dayMap[dateStr].expense += s.amount
@@ -112,7 +122,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
   // 2行目：カテゴリ・支払い方法・立替（明細画面と同じ）。振替は「振替 · 反映」、予定は「予定」
   function txSummary(t) {
-    if (t.type === 'transfer_in' || t.type === 'transfer_out') return '振替 · 振替元・振替先に反映'
+    if (t.type === 'transfer_in' || t.type === 'transfer_out') return '振替'
     const title = t.memo || t.category
     const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
     const method = isCard ? t.credit_card : assets.find(a => a.id === t.asset_id)?.name

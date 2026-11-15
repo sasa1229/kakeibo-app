@@ -11,6 +11,7 @@ import { OptionList, SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import ViewSwitch from '../components/ViewSwitch'
+import { monthSavings } from '../lib/goalSavings'
 import { fmtJST } from '../lib/utils'
 import { spendAmount } from '../lib/advances'
 import ActionNotice from '../components/ActionNotice'
@@ -131,6 +132,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+  // 並び順（新しい順／古い順）。この端末で前に選んだものを使う
+  const [sortOrder, setSortOrder] = useState(() => {
+    try { return localStorage.getItem('listSortOrder') === 'asc' ? 'asc' : 'desc' } catch { return 'desc' }
+  })
+  function changeSortOrder(value) {
+    setSortOrder(value)
+    try { localStorage.setItem('listSortOrder', value) } catch { /* 保存できなくても表示は切り替える */ }
+  }
   const [filterType, setFilterType] = useState(() => sessionStorage.getItem('listFilterType') || 'all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -225,7 +234,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
-      supabase.from('goals').select('id,label').eq('user_id', session.user.id),
+      supabase.from('goals').select('id,label,asset_id').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
@@ -470,7 +479,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     acc[key].push(t)
     return acc
   }, {})
-  const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a))
+  if (sortOrder === 'asc') Object.values(grouped).forEach(items => items.reverse())
+  const sortedDates = Object.keys(grouped).sort((a, b) => (sortOrder === 'asc' ? a.localeCompare(b) : b.localeCompare(a)))
+
+  // 今月の収入・支出・貯金（ホームと同じ数え方）
+  const monthIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const monthExpense = transactions.filter(t => ['expense', 'credit', 'deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
+  const monthSaving = monthSavings(transactions, goals)
 
 
   const inputStyle = {
@@ -524,7 +539,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   // 一覧の2行目
   function rowSummary(t) {
     const [typeLabel] = getTypeBadge(t)
-    if (isTransfer(t.type) || t.type === 'payment' || t.type === 'saving') return [typeLabel, getBalanceImpact(t)].join(' · ')
+    if (isTransfer(t.type)) return '振替'
+    if (t.type === 'payment' || t.type === 'saving') return [typeLabel, getBalanceImpact(t)].join(' · ')
     const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
     const method = isCard ? t.credit_card : assets.find(a => a.id === t.asset_id)?.name
     const title = t.memo || t.category
@@ -762,6 +778,17 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <ListIcn type="search" size={16} color={showSearch ? '#fff' : muted} />
           </button>
           <ViewSwitch value="list" colors={{ accent, surface, border, muted }} onChange={() => navigate('/calendar', { state: { month: monthKey } })} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', columnGap: '12px', rowGap: '2px', fontSize: '13px', color: muted }}>
+            <span>収入 <b style={{ color: dm ? '#4ade80' : '#15803d' }}>¥{monthIncome.toLocaleString()}</b></span>
+            <span>支出 <b style={{ color: danger }}>¥{monthExpense.toLocaleString()}</b></span>
+            <span>貯金 <b style={{ color: accent }}>¥{monthSaving.toLocaleString()}</b></span>
+          </div>
+          <select aria-label="並び順" value={sortOrder} onChange={e => changeSortOrder(e.target.value)} style={{ flexShrink: 0, fontSize: '13px', color: ink, background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '4px 6px', cursor: 'pointer', outline: 'none' }}>
+            <option value="desc">新しい順</option>
+            <option value="asc">古い順</option>
+          </select>
         </div>
       </div>
 

@@ -53,7 +53,7 @@ export default function LoginMethods({ colors, rowStyle }) {
           <div key={provider.key} style={rowStyle}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '15px', color: ink }}>{provider.label}</div>
-              {identity?.identity_data?.email && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{identity.identity_data.email}</div>}
+              {identity?.identity_data?.email && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', lineHeight: 1.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{identity.identity_data.email}</div>}
             </div>
             {provider.key === 'google' ? (
               identity ? (
