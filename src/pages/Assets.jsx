@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { readCache, supabase } from '../lib/supabaseOffline'
 import { byManualOrder } from '../lib/cachedOrder'
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
 import { getReadableColors, getTheme } from '../lib/theme'
 import { sortOrderChanges } from '../lib/sortOrder'
@@ -31,25 +31,29 @@ const CURRENCIES = [
   { code: 'HKD', symbol: 'HK$', label: '香港ドル (HKD)' },
 ]
 
-function buildMonthlyHistory(asset, allTransactions) {
-  const tx = allTransactions.filter(t => t.asset_id === asset.id)
-  if (tx.length === 0) return [{ label: format(new Date(), 'M') + '月', balance: asset.balance }]
-  const monthChanges = {}
-  for (const t of tx) {
-    const m = t.date?.slice(0, 7)
-    if (!m) continue
-    if (!monthChanges[m]) monthChanges[m] = 0
-    monthChanges[m] += getAssetBalanceDelta(t)
+// 生活に使う口座（円で、生活費に含めるもの）の合計
+function livingBalanceForHero(assets, assetCurrencies) {
+  return assets
+    .filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY' && asset.include_in_balance !== false)
+    .reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0)
+}
+
+function buildSixMonthHistory(asset, allTransactions) {
+  const changes = {}
+  for (const t of allTransactions) {
+    if (t.asset_id !== asset.id || !t.date) continue
+    const month = t.date.slice(0, 7)
+    changes[month] = (changes[month] || 0) + getAssetBalanceDelta(t)
   }
-  const currentMonth = format(new Date(), 'yyyy-MM')
-  const allMonths = [...new Set([...Object.keys(monthChanges), currentMonth])].sort().reverse()
-  let balance = asset.balance
+  let balance = Number(asset.balance) || 0
   const data = []
-  for (const m of allMonths) {
-    data.unshift({ label: m.slice(5) + '月', balance: Math.round(balance) })
-    balance -= (monthChanges[m] || 0)
+  for (let i = 0; i < 6; i++) {
+    const date = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1)
+    const key = format(date, 'yyyy-MM')
+    data.unshift({ label: `${date.getMonth() + 1}月`, balance: Math.round(balance) })
+    balance -= changes[key] || 0
   }
-  return data.slice(-8)
+  return data
 }
 
 const ASSET_TYPES = [
@@ -265,6 +269,9 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY')
     .reduce((s, a) => s + (a.balance || 0), 0)
   const shownTotal = useCountUp(totalBalance)
+  const shownLiving = useCountUp(livingBalanceForHero(assets, assetCurrencies))
+  const livingAssets = assets.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY' && asset.include_in_balance !== false)
+  const otherAssets = assets.filter(asset => !livingAssets.includes(asset))
   const foreignAssetCount = assets.filter(a => (assetCurrencies[a.id] || 'JPY') !== 'JPY').length
   const livingBalance = assets
     .filter(a => (assetCurrencies[a.id] || 'JPY') === 'JPY' && a.include_in_balance !== false)
@@ -296,37 +303,63 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       if (!asset) return null
       const currency = assetCurrencies[asset.id] || 'JPY'
       const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
-      const chartData = buildMonthlyHistory(asset, transactions)
+      const chartData = buildSixMonthHistory(asset, transactions)
+      const monthDiff = chartData.length >= 2 ? chartData[chartData.length - 1].balance - chartData[chartData.length - 2].balance : 0
+      const movements = transactions.filter(t => t.asset_id === asset.id && getAssetBalanceDelta(t) !== 0).slice(0, 10)
+      const plusColor = dm ? '#4ade80' : '#15803d'
+      const balance = Number(asset.balance) || 0
       return (
         <SubPage title={asset.name} onBack={closeDetail} colors={pageColors}>
-          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px', textAlign: 'center' }}>
-            <div style={{ fontSize: '15px', color: muted }}>残高</div>
-            <div style={{ fontSize: '28px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, marginTop: '2px' }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</div>
-          </div>
-          {detailFields([
-            ['種類', ASSET_TYPES.find(t => t.key === asset.type)?.label || (asset.type === 'credit' ? 'クレカ（旧形式）' : 'その他')],
-            ['生活費', asset.include_in_balance !== false ? '含む' : '含まない'],
-            ...(currency !== 'JPY' ? [['通貨', currencyInfo.label]] : []),
-          ])}
-          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '12px 14px', marginBottom: '12px' }}>
-            <div style={{ fontSize: '15px', color: muted, marginBottom: '8px' }}>残高の推移</div>
-            {chartData.length < 2 ? (
-              <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '16px' }}>取引データが少ないため表示できません</div>
-            ) : (
-              <ResponsiveContainer width="100%" height={140}>
-                <LineChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: muted }} axisLine={false} tickLine={false} />
-                  <YAxis hide />
-                  <Tooltip
-                    formatter={(v) => [`${currencyInfo.symbol}${v.toLocaleString()}`, '残高']}
-                    contentStyle={{ background: card, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px' }}
-                  />
-                  <Line type="monotone" dataKey="balance" stroke={asset.color} strokeWidth={2} dot={{ r: 3, fill: asset.color }} />
-                </LineChart>
-              </ResponsiveContainer>
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '16px', marginBottom: '12px', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '6px' }}><AssetBadge asset={asset} size={48} /></div>
+            <div style={{ fontSize: '13px', color: muted }}>
+              {ASSET_TYPES.find(t => t.key === asset.type)?.label || (asset.type === 'credit' ? 'クレカ（旧形式）' : 'その他')} · {asset.include_in_balance !== false ? '生活に使う' : '生活費に含めない'}{currency !== 'JPY' ? ` · ${currencyInfo.label}` : ''}
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: '800', color: balance < 0 ? danger : ink, lineHeight: 1.3 }}>{balance < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(balance).toLocaleString()}</div>
+            {monthDiff !== 0 && (
+              <span style={{ display: 'inline-block', marginTop: '4px', fontSize: '12px', fontWeight: '700', padding: '2px 10px', borderRadius: '999px', color: monthDiff > 0 ? plusColor : danger, background: monthDiff > 0 ? (dm ? '#13301f' : '#e7f6ec') : (dm ? '#3a1a1a' : '#fdecea') }}>
+                先月より {monthDiff > 0 ? '+' : '−'}{currencyInfo.symbol}{Math.abs(monthDiff).toLocaleString()}
+              </span>
             )}
           </div>
+
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '12px 14px', marginBottom: '12px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>残高の推移</div>
+            <ResponsiveContainer width="100%" height={150}>
+              <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                <defs>
+                  <linearGradient id={`fill-${asset.id}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={asset.color || accent} stopOpacity={0.35} />
+                    <stop offset="100%" stopColor={asset.color || accent} stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: muted }} axisLine={false} tickLine={false} interval={0} padding={{ left: 14, right: 14 }} />
+                <YAxis hide domain={['dataMin', 'dataMax']} />
+                <Tooltip formatter={value => [`${currencyInfo.symbol}${Number(value).toLocaleString()}`, '残高']} contentStyle={{ background: card, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px' }} />
+                <Area type="monotone" dataKey="balance" stroke={asset.color || accent} strokeWidth={2.5} fill={`url(#fill-${asset.id})`} dot={{ r: 3, fill: asset.color || accent }} animationDuration={900} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '4px 14px', marginBottom: '12px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', padding: '10px 0 4px' }}>最近の動き</div>
+            {movements.length === 0 ? (
+              <div style={{ fontSize: '13px', color: muted, padding: '10px 0 14px' }}>まだありません</div>
+            ) : movements.map(t => {
+              const delta = getAssetBalanceDelta(t)
+              const label = t.type === 'transfer_in' || t.type === 'transfer_out' ? '振替' : t.type === 'payment' ? `${t.memo || 'クレカ'}の支払い` : (t.memo || t.category)
+              return (
+                <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 0', borderTop: `1px solid ${border}` }}>
+                  <span style={{ fontSize: '13px', color: muted, width: '3em', flexShrink: 0 }}>{t.date.slice(5).replace('-', '/')}</span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: '15px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+                  <b style={{ fontSize: '15px', color: delta > 0 ? plusColor : danger, flexShrink: 0 }}>{delta > 0 ? '+' : '−'}{currencyInfo.symbol}{Math.abs(delta).toLocaleString()}</b>
+                </div>
+              )
+            })}
+          </div>
+
           <div style={{ display: 'flex', gap: '8px' }}>
+            <button onClick={() => navigate(`/add?transferTo=${asset.id}`)} style={{ ...detailAction, background: accent, color: '#fff', border: 'none', fontWeight: '700' }}>振替する</button>
             <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false, currency, image: hasAssetImage(asset) ? asset.icon : '' }); setShowEdit(asset) }} style={detailAction}>編集</button>
             <button onClick={() => handleDelete(asset.id)} style={{ ...detailAction, color: danger }}>削除</button>
           </div>
@@ -469,17 +502,32 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
         {/* 左カラム：総資産・収支・資産一覧 */}
         <div>
-          {/* 総資産（あまり見ないので小さく） */}
-          <div style={{ background: card, borderRadius: '12px', border: `1px solid ${border}`, padding: '10px 14px', marginBottom: '12px', fontSize: '15px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-              <span style={{ color: muted }}>円資産合計（{assets.length}件{foreignAssetCount > 0 ? ` · 外貨${foreignAssetCount}件は除外` : ''}）</span>
-              <span style={{ color: ink, fontWeight: '700' }}>¥{shownTotal.toLocaleString()}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginTop: '4px' }}>
-              <span style={{ color: muted }}>生活に使う口座</span>
-              <span style={{ color: accent, fontWeight: '700' }}>¥{livingBalance.toLocaleString()}</span>
-            </div>
-          </div>
+          {/* 生活に使えるお金と、口座ごとの内わけのバー */}
+          {!loading && assets.length > 0 && (() => {
+            const parts = assets.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY' && (Number(asset.balance) || 0) > 0)
+            const sum = parts.reduce((total, asset) => total + Number(asset.balance), 0)
+            return (
+              <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '14px 16px', marginBottom: '14px' }}>
+                <div style={{ fontSize: '13px', color: muted }}>生活に使えるお金</div>
+                <div style={{ fontSize: '30px', fontWeight: '800', color: livingBalance < 0 ? danger : accent, lineHeight: 1.3 }}>{shownLiving < 0 ? '−' : ''}¥{Math.abs(shownLiving).toLocaleString()}</div>
+                <div style={{ fontSize: '13px', color: muted }}>全部の合計 <b style={{ color: ink }}>¥{shownTotal.toLocaleString()}</b>{foreignAssetCount > 0 ? `（外貨${foreignAssetCount}件は除く）` : ''}</div>
+                {sum > 0 && (
+                  <>
+                    <div style={{ display: 'flex', height: '12px', borderRadius: '6px', overflow: 'hidden', margin: '12px 0 8px', gap: '2px' }}>
+                      {parts.map(asset => <div key={asset.id} className="bar-grow" style={{ width: `${Number(asset.balance) / sum * 100}%`, background: asset.color || accent }} />)}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: '12px', color: muted }}>
+                      {parts.map(asset => (
+                        <span key={asset.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: asset.color || accent }} />{asset.name} {Math.round(Number(asset.balance) / sum * 100)}%
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )
+          })()}
 
           {/* 資産一覧 */}
           {loading ? (
@@ -498,10 +546,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             </div>
           ) : (
             <>
+              {[['生活に使う口座', livingAssets], ['貯金・その他', otherAssets]].map(([title, list]) => list.length > 0 && (
+                <div key={title} style={{ marginBottom: '6px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '4px 2px 8px' }}>
-                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>口座・資産</span>
+                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{title}</span>
+                <span style={{ fontSize: '13px', color: muted }}>¥{list.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY').reduce((sum, asset) => sum + (Number(asset.balance) || 0), 0).toLocaleString()}</span>
               </div>
-              <SortableList items={assets} onReorder={reorderAssets} hintKey="sortHintAssets" renderItem={asset => {
+              <SortableList items={list} onReorder={next => reorderAssets(list === livingAssets ? [...next, ...otherAssets] : [...livingAssets, ...next])} hintKey="sortHintAssets" renderItem={asset => {
                 const currency = assetCurrencies[asset.id] || 'JPY'
                 const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
                 const icon = (
@@ -512,13 +563,17 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     {icon}
                     <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>
                       {asset.name}
-                      {currency !== 'JPY' && <span style={{ display: 'block', fontSize: '13px', fontWeight: '400', color: muted, marginTop: '2px' }}>{currency}（合計に含みません）</span>}
+                      <span style={{ display: 'block', fontSize: '13px', fontWeight: '400', color: muted, marginTop: '2px' }}>
+                        {currency !== 'JPY' ? `${currency}（合計に含みません）` : (ASSET_TYPES.find(type => type.key === asset.type)?.label || 'その他')}
+                      </span>
                     </span>
                     <span style={{ fontSize: '15px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, flexShrink: 0 }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</span>
                     <span aria-hidden="true" style={{ fontSize: '18px', color: muted, flexShrink: 0 }}>›</span>
                   </button>
                 )
               }} />
+                </div>
+              ))}
             </>
           )}
 
@@ -545,8 +600,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                       <span aria-hidden="true" style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>›</span>
                     </div>
                     <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[goalAsset ? goalAsset.name : '金額は手入力', goal.is_event ? `イベント${goal.due_date ? `・${goal.due_date}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
-                    <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden', marginTop: '6px' }}>
-                      <div className="bar-grow" style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+                      <div style={{ flex: 1, height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
+                        <div className="bar-grow" style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
+                      </div>
+                      <span style={{ fontSize: '13px', fontWeight: '700', color: goal.color || accent, flexShrink: 0 }}>{pct}%</span>
                     </div>
                   </button>
                 )
