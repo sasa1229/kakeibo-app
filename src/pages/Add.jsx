@@ -373,6 +373,20 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setNotice({ type: 'error', title: '保存できませんでした', message })
       return
     }
+    if (tab === 'normal' && type === 'expense' && selectedAssetId && options?.skipNegativeCheck !== true) {
+      const asset = assets.find(item => item.id === selectedAssetId)
+      const after = (Number(asset?.balance) || 0) - parseInt(amount)
+      if (asset && after < 0) {
+        setDialog({
+          title: `${asset.name}の残高がマイナスになります`,
+          message: `記録すると、残高は −¥${Math.abs(after).toLocaleString()} になります。
+このまま記録しますか？`,
+          cancelLabel: 'やめる', confirmLabel: '記録する',
+          onConfirm: () => handleSubmit({ ...options, skipNegativeCheck: true }),
+        })
+        return
+      }
+    }
     const isWithdraw = tab === 'normal' && type === 'saving' && savingDirection === 'withdraw'
     if (tab === 'normal' && type === 'saving') {
       if (!savingGoalId) return notify('貯金目標を選んでください')
@@ -554,11 +568,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setLoading(false)
   }
 
-  async function handleTransfer() {
+  async function handleTransfer(options) {
     if (!transferAmount || parseInt(transferAmount) <= 0) return notify('金額を入力してください')
     if (!transferFrom) return notify('振替元を選んでください')
     if (!transferTo) return notify('振替先を選んでください')
     if (transferFrom === transferTo) return notify('振替元と振替先は別の資産を選んでください')
+    const fromAsset = assets.find(item => item.id === transferFrom)
+    const fromAfter = (Number(fromAsset?.balance) || 0) - parseInt(transferAmount)
+    if (fromAsset && fromAfter < 0 && options?.skipNegativeCheck !== true) {
+      setDialog({
+        title: `${fromAsset.name}の残高がマイナスになります`,
+        message: `振替すると、残高は −¥${Math.abs(fromAfter).toLocaleString()} になります。
+このまま振替しますか？`,
+        cancelLabel: 'やめる', confirmLabel: '振替する',
+        onConfirm: () => handleTransfer({ skipNegativeCheck: true }),
+      })
+      return
+    }
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '振替できませんでした', message })
@@ -1187,7 +1213,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           position: 'fixed', zIndex: 90, left: '50%', transform: 'translateX(-50%)', width: 'min(calc(100% - 32px), 668px)',
           bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))',
         }}>
-          <button onClick={tab === 'transfer' ? handleTransfer : handleSubmit} disabled={loading || !isOnline} style={{
+          <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline} style={{
             width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#16a34a') : accent,
             color: '#fff', border: 'none', borderRadius: '14px', boxShadow: isSideNav ? 'none' : '0 4px 14px rgba(0,0,0,0.18)',
             fontSize: '17px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',

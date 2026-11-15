@@ -293,7 +293,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         <SubPage title={asset.name} onBack={closeDetail} colors={pageColors}>
           <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px', textAlign: 'center' }}>
             <div style={{ fontSize: '14px', color: muted }}>残高</div>
-            <div style={{ fontSize: '28px', fontWeight: '700', color: ink, marginTop: '2px' }}>{currencyInfo.symbol}{(asset.balance || 0).toLocaleString()}</div>
+            <div style={{ fontSize: '28px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, marginTop: '2px' }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</div>
           </div>
           {detailFields([
             ['種類', ASSET_TYPES.find(t => t.key === asset.type)?.label || (asset.type === 'credit' ? 'クレカ（旧形式）' : 'その他')],
@@ -527,7 +527,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                       {asset.name}
                       {currency !== 'JPY' && <span style={{ display: 'block', fontSize: '13px', fontWeight: '400', color: muted, marginTop: '2px' }}>{currency}（合計に含みません）</span>}
                     </span>
-                    <span style={{ fontSize: '17px', fontWeight: '700', color: ink, flexShrink: 0 }}>{currencyInfo.symbol}{(asset.balance || 0).toLocaleString()}</span>
+                    <span style={{ fontSize: '17px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, flexShrink: 0 }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</span>
                     <span aria-hidden="true" style={{ fontSize: '18px', color: muted, flexShrink: 0 }}>›</span>
                   </button>
                 )
