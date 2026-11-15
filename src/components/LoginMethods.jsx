@@ -52,16 +52,16 @@ export default function LoginMethods({ colors, rowStyle }) {
         return (
           <div key={provider.key} style={rowStyle}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '16px', color: ink }}>{provider.label}</div>
+              <div style={{ fontSize: '15px', color: ink }}>{provider.label}</div>
               {identity?.identity_data?.email && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{identity.identity_data.email}</div>}
             </div>
             {provider.key === 'google' ? (
               identity ? (
                 identities.length > 1
-                  ? <button className="compact" onClick={() => unlink(identity)} disabled={busy} style={{ flexShrink: 0, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '14px', color: danger, cursor: 'pointer' }}>解除</button>
+                  ? <button className="compact" onClick={() => unlink(identity)} disabled={busy} style={{ flexShrink: 0, background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '15px', color: danger, cursor: 'pointer' }}>解除</button>
                   : <span style={{ fontSize: '13px', color: muted }}>連携済み</span>
               ) : (
-                <button className="compact" onClick={linkGoogle} disabled={busy} style={{ flexShrink: 0, background: accent, border: 'none', borderRadius: '8px', padding: '6px 12px', fontSize: '14px', fontWeight: '700', color: '#fff', cursor: 'pointer' }}>連携する</button>
+                <button className="compact" onClick={linkGoogle} disabled={busy} style={{ flexShrink: 0, background: accent, border: 'none', borderRadius: '8px', padding: '6px 12px', fontSize: '15px', fontWeight: '700', color: '#fff', cursor: 'pointer' }}>連携する</button>
               )
             ) : (
               <span style={{ fontSize: '13px', color: muted, flexShrink: 0 }}>使用中</span>
@@ -70,7 +70,7 @@ export default function LoginMethods({ colors, rowStyle }) {
         )
       })}
       {message && (
-        <div style={{ fontSize: '14px', lineHeight: 1.6, padding: '8px 16px', color: message.type === 'ok' ? accent : danger }}>{message.text}</div>
+        <div style={{ fontSize: '15px', lineHeight: 1.6, padding: '8px 16px', color: message.type === 'ok' ? accent : danger }}>{message.text}</div>
       )}
     </div>
   )

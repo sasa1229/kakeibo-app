@@ -149,35 +149,35 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
     }
   }
 
-  const inputStyle = { width: '100%', padding: '11px 12px', border: `1px solid ${border}`, borderRadius: '10px', background: inputBg, color: ink, fontSize: '16px', boxSizing: 'border-box' }
-  const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }
-  const smallButton = { border: `1px solid ${border}`, background: surface, color: ink, borderRadius: '8px', padding: '4px 9px', fontSize: '14px', cursor: 'pointer' }
+  const inputStyle = { width: '100%', padding: '11px 12px', border: `1px solid ${border}`, borderRadius: '12px', background: inputBg, color: ink, fontSize: '15px', boxSizing: 'border-box' }
+  const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px' }
+  const smallButton = { border: `1px solid ${border}`, background: surface, color: ink, borderRadius: '8px', padding: '4px 9px', fontSize: '15px', cursor: 'pointer' }
   const ordered = sortRules(rules)
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
+      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px' }}>← 設定</button>
-          <div style={{ fontSize: '19px', fontWeight: '700' }}>自動分類ルール</div>
+          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 設定</button>
+          <div style={{ fontSize: '18px', fontWeight: '700' }}>自動分類ルール</div>
         </div>
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '14px', color: muted, lineHeight: 1.8, marginBottom: '12px' }}>
+        <div style={{ fontSize: '15px', color: muted, lineHeight: 1.8, marginBottom: '12px' }}>
           「メモに<b style={{ color: ink }}>○○</b>を含む → カテゴリは<b style={{ color: ink }}>△△</b>」と登録しておくと、
           明細を追加するときや、レシート読み取り・CSVインポートのときに、カテゴリが自動で選ばれます。
           全角/半角・大文字/小文字・ひらがな/カタカナの違いは区別しません。上にあるルールが優先されます。
         </div>
 
         <div style={cardStyle}>
-          <div style={{ fontSize: '16px', fontWeight: '700', marginBottom: '10px' }}>ルールを追加</div>
+          <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>ルールを追加</div>
           <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
             {Object.entries(RULE_TYPES).map(([type, label]) => (
               <button key={type} onClick={() => setForm({ keyword: form.keyword, type, category: '' })}
-                style={{ flex: 1, padding: '9px', borderRadius: '10px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${form.type === type ? accent : border}`, background: form.type === type ? accent : surface, color: form.type === type ? '#fff' : ink, fontWeight: form.type === type ? '700' : '400' }}>
+                style={{ flex: 1, padding: '9px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${form.type === type ? accent : border}`, background: form.type === type ? accent : surface, color: form.type === type ? '#fff' : ink, fontWeight: form.type === type ? '700' : '400' }}>
                 {label}
               </button>
             ))}
@@ -191,14 +191,14 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
             </select>
           </div>
           <button onClick={addFromForm} disabled={busy}
-            style={{ width: '100%', padding: '11px', border: 'none', borderRadius: '10px', background: accent, color: '#fff', fontWeight: '700', fontSize: '16px', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+            style={{ width: '100%', padding: '11px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontWeight: '700', fontSize: '15px', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
             追加する
           </button>
         </div>
 
         {suggestions.length > 0 && (
           <div style={{ ...cardStyle, background: accentLight, borderColor: `${accent}44` }}>
-            <div style={{ fontSize: '16px', fontWeight: '700', marginBottom: '4px' }}>おすすめのルール</div>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '4px' }}>おすすめのルール</div>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '8px', lineHeight: 1.6 }}>
               同じメモが、同じカテゴリで3回以上使われています。
             </div>
@@ -214,7 +214,7 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
           </div>
         )}
 
-        <div style={{ fontSize: '16px', fontWeight: '700', margin: '18px 0 9px' }}>登録済みのルール（上から順に判定）</div>
+        <div style={{ fontSize: '15px', fontWeight: '700', margin: '18px 0 9px' }}>登録済みのルール（上から順に判定）</div>
         {loading ? (
           <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px' }}>読み込み中...</div>
         ) : ordered.length === 0 ? (
@@ -224,8 +224,8 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
           return (
             <div key={rule.id} style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', marginBottom: '8px' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '16px', fontWeight: '600', overflowWrap: 'anywhere' }}>「{rule.keyword}」を含む</div>
-                <div style={{ fontSize: '14px', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '15px', fontWeight: '700', overflowWrap: 'anywhere' }}>「{rule.keyword}」を含む</div>
+                <div style={{ fontSize: '15px', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <span style={{ color: muted }}>{RULE_TYPES[rule.type]} →</span>
                   {color ? (
                     <span style={{ background: `${color}2e`, border: `1px solid ${color}`, color: ink, borderRadius: '999px', padding: '1px 9px' }}>{rule.category}</span>
@@ -243,14 +243,14 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
 
         {ordered.length > 0 && !loading && (
           <div style={{ ...cardStyle, marginTop: '18px' }}>
-            <div style={{ fontSize: '16px', fontWeight: '700', marginBottom: '4px' }}>過去の明細にも当てはめる</div>
-            <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7, marginBottom: '10px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '4px' }}>過去の明細にも当てはめる</div>
+            <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, marginBottom: '10px' }}>
               {plan.length === 0
                 ? 'いまのルールで、カテゴリが変わる明細はありません。'
                 : `いまのルールで、${plan.length}件の明細のカテゴリが変わります（金額や残高は変わりません）。`}
             </div>
             <button onClick={confirmBulkApply} disabled={busy || plan.length === 0}
-              style={{ width: '100%', padding: '11px', border: `1px solid ${accent}`, borderRadius: '10px', background: 'transparent', color: accent, fontWeight: '700', fontSize: '16px', cursor: busy || plan.length === 0 ? 'default' : 'pointer', opacity: busy || plan.length === 0 ? 0.5 : 1 }}>
+              style={{ width: '100%', padding: '11px', border: `1px solid ${accent}`, borderRadius: '12px', background: 'transparent', color: accent, fontWeight: '700', fontSize: '15px', cursor: busy || plan.length === 0 ? 'default' : 'pointer', opacity: busy || plan.length === 0 ? 0.5 : 1 }}>
               {busy ? '変更中...' : '過去の明細に当てはめる'}
             </button>
           </div>

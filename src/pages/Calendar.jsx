@@ -95,13 +95,13 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>カレンダー</div>
           <button
             onClick={() => navigate('/list')}
             style={{
-              fontSize: '14px', fontWeight: '600', color: accent,
+              fontSize: '15px', fontWeight: '700', color: accent,
               background: accentLight, border: `1px solid ${accent}44`,
               borderRadius: '8px', padding: '6px 14px', cursor: 'pointer',
             }}
@@ -111,7 +111,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 月ナビ */}
-        <div style={{ background: surface, borderRadius: '14px', padding: '10px 16px', border: `1px solid ${border}`, marginBottom: '12px' }}>
+        <div style={{ background: surface, borderRadius: '12px', padding: '10px 16px', border: `1px solid ${border}`, marginBottom: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <button onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }} style={{
               width: '44px', height: '44px', borderRadius: '50%', background: accentLight,
@@ -119,7 +119,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>‹</button>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '20px', fontWeight: '700', color: ink }}>
+              <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>
                 {format(currentDate, 'yyyy年M月', { locale: ja })}
               </div>
             </div>
@@ -134,13 +134,13 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         {/* サマリー */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
           {[
-            { label: '収入', val: totalIncome, color: dm ? '#4ade80' : '#16a34a' },
+            { label: '収入', val: totalIncome, color: dm ? '#4ade80' : '#15803d' },
             { label: '支出', val: totalExpense, color: danger },
             { label: '貯金', val: totalSaving, color: accent },
           ].map(item => (
-            <div key={item.label} style={{ background: surface, borderRadius: '10px', padding: '8px 10px', border: `1px solid ${border}` }}>
+            <div key={item.label} style={{ background: surface, borderRadius: '12px', padding: '8px 10px', border: `1px solid ${border}` }}>
               <div style={{ fontSize: '13px', color: muted, marginBottom: '3px' }}>{item.label}</div>
-              <div style={{ fontSize: '15px', fontWeight: '600', color: item.color }}>¥{item.val.toLocaleString()}</div>
+              <div style={{ fontSize: '15px', fontWeight: '700', color: item.color }}>¥{item.val.toLocaleString()}</div>
             </div>
           ))}
         </div>
@@ -192,12 +192,12 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 {data && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', padding: '0 1px' }}>
                     {incAmt > 0 && (
-                      <div style={{ fontSize: '12px', color: isSelected ? '#b7ffd8' : (dm ? '#4ade80' : '#16a34a'), textAlign: 'center', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: '13px', color: isSelected ? '#b7ffd8' : (dm ? '#4ade80' : '#15803d'), textAlign: 'center', lineHeight: 1.4 }}>
                         +{fmtK(incAmt)}
                       </div>
                     )}
                     {expAmt > 0 && (
-                      <div style={{ fontSize: '12px', color: isSelected ? '#ffd0d0' : danger, textAlign: 'center', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: '13px', color: isSelected ? '#ffd0d0' : danger, textAlign: 'center', lineHeight: 1.4 }}>
                         -{fmtK(expAmt)}
                       </div>
                     )}
@@ -219,14 +219,14 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         {selectedDate ? (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: ink }}>
+              <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>
                 {format(selectedDate, 'M月d日（EEE）の取引', { locale: ja })}
               </div>
               <button
                 onClick={() => setSelectedDate(null)}
                 style={{
                   fontSize: '13px', color: accent, background: accentLight,
-                  border: `1px solid ${accent}44`, borderRadius: '6px',
+                  border: `1px solid ${accent}44`, borderRadius: '8px',
                   padding: '4px 10px', cursor: 'pointer', fontWeight: '500',
                   display: 'flex', alignItems: 'center', gap: '4px',
                 }}
@@ -243,7 +243,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 {selectedItems.map(t => {
                   const isIncome = t.type === 'income'
                   const isDiscount = isDiscountTx(t)
-                  const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : danger
+                  const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : danger
                   const sign = (isIncome || isDiscount) ? '+' : '-'
                   return (
                     <div key={t.id} style={{
@@ -259,7 +259,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '15px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                        <div style={{ fontSize: '12px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                        <div style={{ fontSize: '13px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
                           {t.category && (
                             <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
                           )}
@@ -269,13 +269,13 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                           {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
                         </div>
                       </div>
-                      <div style={{ fontSize: '16px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
+                      <div style={{ fontSize: '15px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
                     </div>
                   )
                 })}
-                <div style={{ background: accentLight, borderRadius: '10px', padding: '10px 14px', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '14px', color: muted }}>この日の支出合計</span>
-                  <span style={{ fontSize: '16px', fontWeight: '700', color: danger }}>
+                <div style={{ background: accentLight, borderRadius: '12px', padding: '10px 14px', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '15px', color: muted }}>この日の支出合計</span>
+                  <span style={{ fontSize: '15px', fontWeight: '700', color: danger }}>
                     -¥{(dayMap[selectedKey]?.expense || 0).toLocaleString()}
                   </span>
                 </div>
@@ -285,7 +285,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         ) : (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <div style={{ fontSize: '15px', fontWeight: '600', color: ink }}>
+              <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>
                 {format(firstDay, 'M月の全取引', { locale: ja })}
               </div>
               <select
@@ -293,7 +293,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 onChange={e => setSortOrder(e.target.value)}
                 style={{
                   fontSize: '13px', color: ink, background: surface,
-                  border: `1px solid ${border}`, borderRadius: '6px',
+                  border: `1px solid ${border}`, borderRadius: '8px',
                   padding: '4px 8px', cursor: 'pointer', outline: 'none',
                 }}
               >
@@ -311,14 +311,14 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 .map(([dateKey, day]) => (
                 day.items.length > 0 ? (
                   <div key={dateKey} style={{ marginBottom: '12px' }}>
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: ink, marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span>{format(new Date(dateKey + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
                       <span style={{ fontSize: '13px', fontWeight: '400', color: muted }}>-¥{day.expense.toLocaleString()}</span>
                     </div>
                     {day.items.map(t => {
                       const isIncome = t.type === 'income'
                       const isDiscount = isDiscountTx(t)
-                      const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#16a34a') : danger
+                      const color = (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : danger
                       const sign = (isIncome || isDiscount) ? '+' : '-'
                       return (
                         <div key={t.id} style={{
@@ -334,7 +334,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                           </div>
                           <div style={{ flex: 1 }}>
                             <div style={{ fontSize: '15px', fontWeight: '500', color: ink }}>{t.memo || t.category}</div>
-                            <div style={{ fontSize: '12px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                            <div style={{ fontSize: '13px', color: muted, marginTop: '2px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
                               {t.category && (
                                 <span style={{ background: getCatColor(t.category) + '22', color: getCatColor(t.category), padding: '1px 7px', borderRadius: '4px', fontWeight: '500' }}>{t.category}</span>
                               )}
@@ -344,7 +344,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                               {t.is_recurring && !t.is_scheduled && <span style={{ color: muted }}>定期</span>}
                             </div>
                           </div>
-                          <div style={{ fontSize: '16px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
+                          <div style={{ fontSize: '15px', fontWeight: '700', color }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
                         </div>
                       )
                     })}

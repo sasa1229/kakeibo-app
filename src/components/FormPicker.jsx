@@ -16,7 +16,7 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{label}</span>
       <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
         <span style={{
-          fontSize: '16px', fontWeight: empty ? '400' : '600',
+          fontSize: '15px', fontWeight: empty ? '400' : '600',
           color: empty ? (required ? danger : muted) : ink,
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>{empty ? placeholder : value}</span>
@@ -27,12 +27,14 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
 }
 
 export function SubPage({ title, onBack, colors, children }) {
-  const { accent, accentLight, border, ink } = colors
+  const { accent, border, ink } = colors
+  // 上部の帯は白（ダークモードでは濃い紺）。colors に surface が無いときは文字色から判断する
+  const surface = colors.surface || (ink === '#e8eaf0' ? '#141720' : '#ffffff')
   return (
     <div>
-      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '16px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
-        <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
+      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
+        <div style={{ fontSize: '15px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>{children}</div>
     </div>
@@ -58,7 +60,7 @@ export function OptionList({ options, value, onSelect, emptyText, colors }) {
           }}>
             {option.icon && <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '20px', flexShrink: 0 }}>{option.icon}</span>}
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: '16px', fontWeight: selected ? '700' : '500', color: ink, overflowWrap: 'anywhere' }}>{option.label}</span>
+              <span style={{ display: 'block', fontSize: '15px', fontWeight: selected ? '700' : '500', color: ink, overflowWrap: 'anywhere' }}>{option.label}</span>
               {option.description && <span style={{ display: 'block', fontSize: '13px', color: muted, marginTop: '2px', lineHeight: 1.5 }}>{option.description}</span>}
             </span>
             {option.sub && <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{option.sub}</span>}

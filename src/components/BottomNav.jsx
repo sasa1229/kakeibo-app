@@ -145,7 +145,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                   <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px ' + accent + '55', border: '2.5px solid ' + bg, color: '#fff' }}>
                     <NavIcon iconKey="add" size={19} />
                   </div>
-                  <span style={{ fontSize: '12px', color: active ? accent : inactiveColor }}>{item.label}</span>
+                  <span style={{ fontSize: '13px', color: active ? accent : inactiveColor }}>{item.label}</span>
                 </button>
               )
             }
@@ -159,7 +159,7 @@ export default function BottomNav({ darkMode, accentColor = 'rose' }) {
                 position: 'relative',
               }}>
                 <NavIcon iconKey={item.iconKey} size={20} />
-                <span style={{ fontSize: '12px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
+                <span style={{ fontSize: '13px', fontWeight: active ? '600' : '400' }}>{item.label}</span>
               </button>
             )
           })}

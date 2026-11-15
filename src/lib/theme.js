@@ -34,7 +34,7 @@ export function getReadableColors(darkMode, accentColor = 'rose') {
   return {
     accent: darkMode ? theme.accent : (READABLE_ACCENT[accentColor] || theme.accent),
     muted: darkMode ? '#a8b0c0' : '#6b635c',
-    danger: darkMode ? '#f87171' : '#b5462f',
+    danger: darkMode ? '#f87171' : '#b42318',
   }
 }
 

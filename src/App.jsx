@@ -59,9 +59,9 @@ function SideNav({ darkMode, accentColor }) {
           return (
             <button key={item.path} onClick={() => navigate(item.path)} style={{
               display: 'flex', alignItems: 'center', gap: '12px',
-              padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
+              padding: '10px 14px', borderRadius: '12px', border: 'none', cursor: 'pointer',
               background: accent, color: '#fff',
-              fontSize: '16px', fontWeight: '600', textAlign: 'left',
+              fontSize: '15px', fontWeight: '700', textAlign: 'left',
               margin: '6px 0',
             }}>
               <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -72,10 +72,10 @@ function SideNav({ darkMode, accentColor }) {
         return (
           <button key={item.path} onClick={() => navigate(item.path)} style={{
             display: 'flex', alignItems: 'center', gap: '12px',
-            padding: '10px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
+            padding: '10px 14px', borderRadius: '12px', border: 'none', cursor: 'pointer',
             background: active ? activeBg : 'none',
             color: active ? accent : muted,
-            fontSize: '16px', fontWeight: active ? '600' : '400',
+            fontSize: '15px', fontWeight: active ? '600' : '400',
             textAlign: 'left', transition: 'background 0.15s, color 0.15s',
           }}>
             <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
@@ -230,11 +230,11 @@ export default function App() {
         {/* ロゴ */}
         <div style={{ padding: '24px 20px 16px', borderBottom: `1px solid ${borderColor}` }}>
           <div style={{ fontSize: '13px', fontFamily: 'monospace', letterSpacing: '0.1em', color: muted }}>KAKEIBO</div>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: ink, marginTop: '2px' }}>家計簿</div>
+          <div style={{ fontSize: '18px', fontWeight: '700', color: ink, marginTop: '2px' }}>家計簿</div>
         </div>
         <SideNav darkMode={darkMode} accentColor={accentColor} />
         {/* ユーザー情報 */}
-        <div style={{ padding: '12px 16px', borderTop: `1px solid ${borderColor}`, fontSize: '14px', color: muted }}>
+        <div style={{ padding: '12px 16px', borderTop: `1px solid ${borderColor}`, fontSize: '15px', color: muted }}>
           <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {isDemoUser(session.user) ? 'デモ用アカウント' : session.user.email}
           </div>

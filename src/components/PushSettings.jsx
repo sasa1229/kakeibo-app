@@ -104,13 +104,13 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
   }
 
   const bubble = message && (
-    <div style={{ fontSize: '14px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#c8553d' }}>
+    <div style={{ fontSize: '15px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#b42318' }}>
       {message.text}
     </div>
   )
   const switchButton = (on, onClick, label, disabled = false) => (
     <button className="switch" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={on}
-      style={{ width: '48px', height: '26px', borderRadius: '13px', background: on ? accent : border, border: 'none', cursor: disabled ? 'default' : 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0, opacity: disabled ? 0.6 : 1 }}>
+      style={{ width: '48px', height: '26px', borderRadius: '12px', background: on ? accent : border, border: 'none', cursor: disabled ? 'default' : 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0, opacity: disabled ? 0.6 : 1 }}>
       <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: on ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
     </button>
   )
@@ -136,12 +136,12 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
       </div>
       <div style={{ padding: '16px' }}>
         {!support.supported ? (
-          <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7 }}>{SUPPORT_MESSAGES[support.reason]}</div>
+          <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7 }}>{SUPPORT_MESSAGES[support.reason]}</div>
         ) : (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingBottom: deviceOn ? '12px' : 0 }}>
               <div>
-                <div style={{ fontSize: '16px', color: ink, fontWeight: '700' }}>この端末で通知を受け取る</div>
+                <div style={{ fontSize: '15px', color: ink, fontWeight: '700' }}>この端末で通知を受け取る</div>
                 <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>ONにすると、下の通知を選べます</div>
               </div>
               {switchButton(deviceOn, toggleDevice, 'この端末で通知を受け取る', busy)}
@@ -160,7 +160,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
                 {row('予算の通知', 'カテゴリの予算を8割使ったとき・超えたときにお知らせ', settings.budgetEnabled, () => update({ budgetEnabled: !settings.budgetEnabled }))}
                 {row('週1回の振り返り', '日曜の夜8時に、今週の支出と気を付けたいカテゴリをお知らせ', settings.weeklyEnabled, () => update({ weeklyEnabled: !settings.weeklyEnabled }))}
                 <button onClick={sendTest} disabled={busy}
-                  style={{ width: '100%', marginTop: '4px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '10px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
+                  style={{ width: '100%', marginTop: '4px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
                   この端末にテスト通知を送る
                 </button>
               </>

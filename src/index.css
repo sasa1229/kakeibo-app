@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=DM+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&display=swap');
 
 * {
   box-sizing: border-box;
@@ -7,20 +7,27 @@
 }
 
 body {
+  /* 金額の桁がそろうように、数字は同じ幅にする */
+  font-variant-numeric: tabular-nums;
   /* ブラウザの引っ張って再読み込みは使わず、アプリの「引っ張って更新」を使う */
   overscroll-behavior-y: contain;
   background: #faf8f5;
   color: #1c1816;
-  font-family: 'M PLUS Rounded 1c', sans-serif;
+  font-family: 'LINE Seed JP', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   -webkit-font-smoothing: antialiased;
   font-weight: 500;
-  font-size: 17px;
+  font-size: 15px;
 }
 
 input, select, button, textarea {
-  font-family: 'M PLUS Rounded 1c', sans-serif;
+  font-family: 'LINE Seed JP', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   font-weight: 500;
   font-size: 16px;
+}
+
+/* 入力欄は16px未満だと iPhone が勝手に拡大するので、文字の大きさを16pxに固定する（金額欄など大きいものは除く） */
+input:not([data-size="big"]), select, textarea {
+  font-size: 16px !important;
 }
 
 /* スマホでは指で押しやすいよう、ボタンの高さを最低44pxにする（スイッチは見た目どおり） */

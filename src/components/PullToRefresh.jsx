@@ -56,7 +56,7 @@ export default function PullToRefresh({ darkMode, accentColor }) {
     <div role="status" style={{
       position: 'fixed', top: `calc(env(safe-area-inset-top, 0px) + ${refreshing ? 12 : Math.max(0, pull - 30)}px)`, left: '50%', transform: 'translateX(-50%)',
       zIndex: 600, background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '6px 14px',
-      fontSize: '14px', fontWeight: '700', color: refreshing || ready ? accent : ink, boxShadow: '0 2px 10px rgba(0,0,0,0.12)', pointerEvents: 'none',
+      fontSize: '15px', fontWeight: '700', color: refreshing || ready ? accent : ink, boxShadow: '0 2px 10px rgba(0,0,0,0.12)', pointerEvents: 'none',
     }}>
       {refreshing ? '更新中…' : ready ? '↑ 離すと更新' : '↓ 引っ張って更新'}
     </div>

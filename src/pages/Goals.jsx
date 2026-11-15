@@ -29,7 +29,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
     outline: 'none', color: ink,
   }
   const labelStyle = {
-    fontSize: '12px', color: muted, marginBottom: '4px',
+    fontSize: '13px', color: muted, marginBottom: '4px',
     display: 'block',
   }
 
@@ -60,7 +60,7 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
             </option>
           ))}
         </select>
-        <div style={{ fontSize: '12px', color: muted, marginTop: '4px' }}>
+        <div style={{ fontSize: '13px', color: muted, marginTop: '4px' }}>
           {data.asset_id ? 'この口座の残高が、目標の金額になります。貯金は「振替」でこの口座に移すだけです' : '口座を選ぶと、口座の残高から自動で金額が出ます'}
         </div>
       </div>
@@ -276,10 +276,10 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
             assets={assets} usedAssetIds={usedAssetIds(goal.id)} />
         ) : (
           <>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }}>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-                <span style={{ fontSize: '14px', color: muted }}>達成率</span>
-                <span style={{ fontSize: '26px', fontWeight: '800', color: ink }}>{pct}%</span>
+                <span style={{ fontSize: '15px', color: muted }}>達成率</span>
+                <span style={{ fontSize: '28px', fontWeight: '800', color: ink }}>{pct}%</span>
               </div>
               <div style={{ height: '8px', background: border, borderRadius: '4px', overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${Math.max(0, pct)}%`, background: goal.color || accent, borderRadius: '4px' }} />
@@ -294,11 +294,11 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
               ))}
             </div>
             {goal.asset_id ? (
-              <button onClick={() => navigate(`/add?transferTo=${goal.asset_id}`)} style={{ width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>
+              <button onClick={() => navigate(`/add?transferTo=${goal.asset_id}`)} style={{ width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>
                 振替で貯金する（{assets.find(asset => asset.id === goal.asset_id)?.name}へ移す）
               </button>
             ) : (
-              <div style={{ fontSize: '14px', color: muted, lineHeight: 1.6, marginBottom: '10px' }}>
+              <div style={{ fontSize: '15px', color: muted, lineHeight: 1.6, marginBottom: '10px' }}>
                 「編集」で貯める口座を選ぶと、口座の残高から自動で金額が出ます。口座を選ばない場合は、「編集」で今の金額を直せます。
               </div>
             )}
@@ -321,7 +321,7 @@ export default function Goals({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
             {[{ key: false, label: '貯金目標' }, { key: true, label: 'イベント（日付あり）' }].map(option => (
               <button key={String(option.key)} className="compact" onClick={() => setNewIsEvent(option.key)} style={{
-                flex: 1, padding: '7px 4px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
+                flex: 1, padding: '7px 4px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer',
                 border: `1px solid ${newIsEvent === option.key ? accent : border}`, background: newIsEvent === option.key ? accent : surface,
                 color: newIsEvent === option.key ? '#fff' : ink, fontWeight: newIsEvent === option.key ? '700' : '400',
               }}>{option.label}</button>

@@ -93,8 +93,8 @@ export default function ImageCropper({ src, initialScale = 1, shape = 'circle', 
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 500, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-      <div style={{ color: '#fff', fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>{title}</div>
-      <div style={{ fontSize: '14px', color: 'rgba(255,255,255,0.7)', marginBottom: '20px', textAlign: 'center' }}>指でずらして位置を調整・2本の指で広げる／つまむとズーム</div>
+      <div style={{ color: '#fff', fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>{title}</div>
+      <div style={{ fontSize: '15px', color: 'rgba(255,255,255,0.7)', marginBottom: '20px', textAlign: 'center' }}>指でずらして位置を調整・2本の指で広げる／つまむとズーム</div>
       <div
         style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: radius, overflow: 'hidden', position: 'relative', cursor: 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
         onMouseDown={event => startDrag(event)}
@@ -120,10 +120,10 @@ export default function ImageCropper({ src, initialScale = 1, shape = 'circle', 
         <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: '18px' }}>＋</span>
       </div>
       <div style={{ display: 'flex', gap: '12px', marginTop: '24px', width: `${CROP_SIZE}px` }}>
-        <button onClick={onCancel} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: 'pointer' }}>
+        <button onClick={onCancel} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: '#fff', fontSize: '15px', cursor: 'pointer' }}>
           キャンセル
         </button>
-        <button onClick={save} disabled={saving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '16px', cursor: saving ? 'default' : 'pointer', fontWeight: '700' }}>
+        <button onClick={save} disabled={saving} style={{ flex: 1, padding: '12px', background: accent, border: 'none', borderRadius: '12px', color: '#fff', fontSize: '15px', cursor: saving ? 'default' : 'pointer', fontWeight: '700' }}>
           {saving ? '保存中...' : 'この範囲で決定'}
         </button>
       </div>

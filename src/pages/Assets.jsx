@@ -264,13 +264,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', border: `1px solid ${border}`,
-    borderRadius: '8px', fontSize: '16px', background: surface, color: ink, outline: 'none',
+    borderRadius: '8px', fontSize: '15px', background: surface, color: ink, outline: 'none',
     boxSizing: 'border-box',
   }
 
   const isSideNav = navStyle === 'side'
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
-  const rowCard = { width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box', background: card, border: `1px solid ${border}`, borderRadius: '14px', textAlign: 'left' }
+  const rowCard = { width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box', background: card, border: `1px solid ${border}`, borderRadius: '12px', textAlign: 'left' }
   const detailAction = { flex: 1, padding: '12px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', background: card, border: `1px solid ${border}`, color: ink }
   const detailFields = fields => (
     <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '4px 14px', marginBottom: '12px' }}>
@@ -291,8 +291,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       const chartData = buildMonthlyHistory(asset, transactions)
       return (
         <SubPage title={asset.name} onBack={closeDetail} colors={pageColors}>
-          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px', textAlign: 'center' }}>
-            <div style={{ fontSize: '14px', color: muted }}>残高</div>
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px', textAlign: 'center' }}>
+            <div style={{ fontSize: '15px', color: muted }}>残高</div>
             <div style={{ fontSize: '28px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, marginTop: '2px' }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</div>
           </div>
           {detailFields([
@@ -300,10 +300,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             ['生活費', asset.include_in_balance !== false ? '含む' : '含まない'],
             ...(currency !== 'JPY' ? [['通貨', currencyInfo.label]] : []),
           ])}
-          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
+          <div style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '12px 14px', marginBottom: '12px' }}>
             <div style={{ fontSize: '15px', color: muted, marginBottom: '8px' }}>残高の推移</div>
             {chartData.length < 2 ? (
-              <div style={{ fontSize: '14px', color: muted, textAlign: 'center', padding: '16px' }}>取引データが少ないため表示できません</div>
+              <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '16px' }}>取引データが少ないため表示できません</div>
             ) : (
               <ResponsiveContainer width="100%" height={140}>
                 <LineChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
@@ -340,21 +340,21 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       {(showAdd || showEdit) && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '20px 16px', overflowY: 'auto' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '20px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1, maxHeight: 'calc(100vh - 44px)', overflowY: 'auto' }}>
-            <div style={{ fontSize: '16px', fontWeight: 'bold', color: ink, marginBottom: '20px' }}>
+          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '24px', zIndex: 1, maxHeight: 'calc(100vh - 44px)', overflowY: 'auto' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '5px', display: 'block' }}>資産名</label>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>資産名</label>
               <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 placeholder="例：財布、PayPay、北國銀行" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '5px', display: 'block' }}>種類</label>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種類</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {ASSET_TYPES.map(t => (
                   <button key={t.key} onClick={() => setForm(f => ({ ...f, type: t.key }))} style={{
-                    padding: '6px 12px', borderRadius: '20px', fontSize: '14px', cursor: 'pointer',
+                    padding: '6px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
                     border: `1px solid ${form.type === t.key ? form.color : border}`,
                     background: form.type === t.key ? form.color : surface,
                     color: form.type === t.key ? '#fff' : ink,
@@ -364,7 +364,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '5px', display: 'block' }}>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>
                 {showEdit ? '現在残高（直接修正）' : '開始残高'}
               </label>
               <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
@@ -377,7 +377,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>ONにすると手元残高の計算に含まれます</div>
               </div>
               <button className="switch" onClick={() => setForm(f => ({ ...f, include_in_balance: !f.include_in_balance }))} style={{
-                width: '48px', height: '26px', borderRadius: '13px',
+                width: '48px', height: '26px', borderRadius: '12px',
                 background: form.include_in_balance ? accent : border,
                 border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0,
               }}>
@@ -385,7 +385,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </button>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '6px', display: 'block' }}>通貨</label>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '6px', display: 'block' }}>通貨</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {CURRENCIES.map(c => (
                   <button key={c.code} onClick={() => setForm(f => ({ ...f, currency: c.code }))} style={{
@@ -398,14 +398,14 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '6px', display: 'block' }}>アイコン画像</label>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '6px', display: 'block' }}>アイコン画像</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <AssetBadge asset={{ type: form.type, color: form.color, icon: form.image }} size={44} />
-                <button onClick={() => iconFileRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '10px', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '14px', cursor: 'pointer' }}>
+                <button onClick={() => iconFileRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '12px', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '15px', cursor: 'pointer' }}>
                   {form.image ? '画像を変える' : '画像を選ぶ'}
                 </button>
                 {form.image && (
-                  <button onClick={() => setForm(f => ({ ...f, image: '' }))} style={{ padding: '6px 12px', borderRadius: '10px', border: 'none', background: 'none', color: danger, fontSize: '14px', cursor: 'pointer' }}>画像を外す</button>
+                  <button onClick={() => setForm(f => ({ ...f, image: '' }))} style={{ padding: '6px 12px', borderRadius: '12px', border: 'none', background: 'none', color: danger, fontSize: '15px', cursor: 'pointer' }}>画像を外す</button>
                 )}
               </div>
               <input ref={iconFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={async event => {
@@ -415,7 +415,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               }} />
             </div>
             <div style={{ marginBottom: '20px' }}>
-              <label style={{ fontSize: '14px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
+              <label style={{ fontSize: '15px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {COLORS.map(c => (
                   <button key={c} className="swatch" onClick={() => setForm(f => ({ ...f, color: c }))} style={{
@@ -428,12 +428,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => { setShowAdd(false); setShowEdit(null) }} style={{
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
-                borderRadius: '10px', color: muted, cursor: 'pointer', fontSize: '16px',
+                borderRadius: '12px', color: muted, cursor: 'pointer', fontSize: '15px',
               }}>キャンセル</button>
               <button onClick={showAdd ? handleAdd : handleEdit} disabled={actionSaving} style={{
                 flex: 2, padding: '12px', background: form.color, border: 'none',
-                borderRadius: '10px', color: '#fff', cursor: actionSaving ? 'not-allowed' : 'pointer',
-                fontSize: '16px', fontWeight: 'bold', opacity: actionSaving ? 0.65 : 1,
+                borderRadius: '12px', color: '#fff', cursor: actionSaving ? 'not-allowed' : 'pointer',
+                fontSize: '15px', fontWeight: '700', opacity: actionSaving ? 0.65 : 1,
               }}>{actionSaving ? '保存中...' : '保存'}</button>
             </div>
           </div>
@@ -444,7 +444,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       {!detailContent && <>
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産</div>
@@ -454,7 +454,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             setShowAdd(true)
           }} style={{
             background: accent, border: 'none', color: '#fff', cursor: 'pointer',
-            fontSize: '14px', fontWeight: '700', padding: '8px 16px', borderRadius: '20px',
+            fontSize: '15px', fontWeight: '700', padding: '8px 16px', borderRadius: '16px',
           }}>＋ 口座追加</button>
         </div>
       </div>
@@ -469,7 +469,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         {/* 左カラム：総資産・収支・資産一覧 */}
         <div>
           {/* 総資産（あまり見ないので小さく） */}
-          <div style={{ background: card, borderRadius: '12px', border: `1px solid ${border}`, padding: '10px 14px', marginBottom: '12px', fontSize: '14px' }}>
+          <div style={{ background: card, borderRadius: '12px', border: `1px solid ${border}`, padding: '10px 14px', marginBottom: '12px', fontSize: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
               <span style={{ color: muted }}>円資産合計（{assets.length}件{foreignAssetCount > 0 ? ` · 外貨${foreignAssetCount}件は除外` : ''}）</span>
               <span style={{ color: ink, fontWeight: '700' }}>¥{totalBalance.toLocaleString()}</span>
@@ -486,21 +486,21 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               {[...Array(3)].map((_, i) => <div key={i} className={dm ? 'sk-dark' : 'sk'} style={{ height: '88px', borderRadius: '16px' }} />)}
             </div>
           ) : fetchError ? (
-            <div style={{ textAlign: 'center', color: dm ? '#f87171' : '#dc2626', padding: '32px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
-              <div style={{ fontSize: '16px', marginBottom: '8px' }}>データの取得に失敗しました</div>
+            <div style={{ textAlign: 'center', color: dm ? '#f87171' : '#b42318', padding: '32px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
+              <div style={{ fontSize: '15px', marginBottom: '8px' }}>データの取得に失敗しました</div>
               <button onClick={fetchAssets} style={{ padding: '8px 16px', background: accent, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer' }}>再試行</button>
             </div>
           ) : assets.length === 0 ? (
             <div style={{ textAlign: 'center', color: muted, padding: '40px', background: card, borderRadius: '16px', border: `1px solid ${border}` }}>
               <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}><AssetIcon type="savings" size={36} color={muted} /></div>
-              <div style={{ fontSize: '16px', color: ink }}>資産がまだありません</div>
+              <div style={{ fontSize: '15px', color: ink }}>資産がまだありません</div>
             </div>
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '4px 2px 8px' }}>
-                <span style={{ fontSize: '15px', fontWeight: '600', color: ink }}>{reordering ? '↑↓で順番を変更' : '口座・資産'}</span>
+                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{reordering ? '↑↓で順番を変更' : '口座・資産'}</span>
                 {!reordering && assets.length > 1 && (
-                  <button onClick={() => setReordering(true)} style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '14px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
+                  <button onClick={() => setReordering(true)} style={{ padding: '6px 14px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
                 )}
               </div>
               {assets.map((asset, index) => {
@@ -510,11 +510,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   <AssetBadge asset={asset} size={42} />
                 )
                 if (reordering) {
-                  const arrow = disabled => ({ width: '42px', height: '42px', borderRadius: '10px', fontSize: '18px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
+                  const arrow = disabled => ({ width: '42px', height: '42px', borderRadius: '12px', fontSize: '18px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
                   return (
                     <div key={asset.id} style={rowCard}>
                       {icon}
-                      <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: '600', color: ink, overflowWrap: 'anywhere' }}>{asset.name}</span>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>{asset.name}</span>
                       <button aria-label={`${asset.name}を上へ`} disabled={index === 0} onClick={() => setAssets(moveItem(assets, asset.id, -1))} style={arrow(index === 0)}>↑</button>
                       <button aria-label={`${asset.name}を下へ`} disabled={index === assets.length - 1} onClick={() => setAssets(moveItem(assets, asset.id, 1))} style={arrow(index === assets.length - 1)}>↓</button>
                     </div>
@@ -523,18 +523,18 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 return (
                   <button key={asset.id} onClick={() => openDetail('asset', asset.id)} style={{ ...rowCard, cursor: 'pointer' }}>
                     {icon}
-                    <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: '600', color: ink, overflowWrap: 'anywhere' }}>
+                    <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>
                       {asset.name}
                       {currency !== 'JPY' && <span style={{ display: 'block', fontSize: '13px', fontWeight: '400', color: muted, marginTop: '2px' }}>{currency}（合計に含みません）</span>}
                     </span>
-                    <span style={{ fontSize: '17px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, flexShrink: 0 }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</span>
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: (asset.balance || 0) < 0 ? danger : ink, flexShrink: 0 }}>{(asset.balance || 0) < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(asset.balance || 0).toLocaleString()}</span>
                     <span aria-hidden="true" style={{ fontSize: '18px', color: muted, flexShrink: 0 }}>›</span>
                   </button>
                 )
               })}
               {reordering && (
                 <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-                  <button onClick={saveOrder} disabled={reorderSaving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: reorderSaving ? 'default' : 'pointer', opacity: reorderSaving ? 0.6 : 1 }}>{reorderSaving ? '保存中...' : '完了'}</button>
+                  <button onClick={saveOrder} disabled={reorderSaving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: reorderSaving ? 'default' : 'pointer', opacity: reorderSaving ? 0.6 : 1 }}>{reorderSaving ? '保存中...' : '完了'}</button>
                   <button onClick={cancelReorder} disabled={reorderSaving} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
                 </div>
               )}
@@ -545,13 +545,13 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
           {!loading && !reordering && (
             <div style={{ marginTop: '18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 2px 8px' }}>
-                <span style={{ fontSize: '15px', fontWeight: '600', color: ink }}>
+                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>
                   貯金目標
                 </span>
-                <button className="compact" onClick={() => navigate('/goals', { state: { goalNew: true } })} style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', background: 'none', border: 'none', color: accent, fontWeight: '700' }}>＋ 目標を追加</button>
+                <button className="compact" onClick={() => navigate('/goals', { state: { goalNew: true } })} style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', background: 'none', border: 'none', color: accent, fontWeight: '700' }}>＋ 目標を追加</button>
               </div>
               {goals.length === 0 ? (
-                <div style={{ fontSize: '14px', color: muted, padding: '12px 4px' }}>まだ目標がありません</div>
+                <div style={{ fontSize: '15px', color: muted, padding: '12px 4px' }}>まだ目標がありません</div>
               ) : goals.map(goal => {
                 const current = goalAmount(goal, assets)
                 const goalAsset = assets.find(asset => asset.id === goal.asset_id)
@@ -560,10 +560,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                   <button key={goal.id} onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</span>
-                      <span style={{ fontSize: '14px', color: ink, flexShrink: 0 }}><b>¥{current.toLocaleString()}</b><span style={{ color: muted }}> / ¥{(goal.target_amount || 0).toLocaleString()}</span></span>
-                      <span aria-hidden="true" style={{ fontSize: '16px', color: muted, flexShrink: 0 }}>›</span>
+                      <span style={{ fontSize: '15px', color: ink, flexShrink: 0 }}><b>¥{current.toLocaleString()}</b><span style={{ color: muted }}> / ¥{(goal.target_amount || 0).toLocaleString()}</span></span>
+                      <span aria-hidden="true" style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>›</span>
                     </div>
-                    <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{[goalAsset ? goalAsset.name : '金額は手入力', goal.is_event ? `イベント${goal.due_date ? `・${goal.due_date}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
+                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[goalAsset ? goalAsset.name : '金額は手入力', goal.is_event ? `イベント${goal.due_date ? `・${goal.due_date}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
                     <div style={{ height: '5px', background: border, borderRadius: '3px', overflow: 'hidden', marginTop: '6px' }}>
                       <div style={{ height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
                     </div>

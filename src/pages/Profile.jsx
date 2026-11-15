@@ -315,7 +315,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '700', color: mixColor(accent, ink, 0.35), display: 'flex', alignItems: 'center', gap: '6px' }
 
   const Toggle = ({ value, onChange }) => (
-    <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '13px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
+    <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '12px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
       <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: value ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
     </button>
   )
@@ -323,11 +323,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const SaveBtn = ({ onSave, saving, message }) => {
     const ok = message && !message.includes('失敗')
     const err = message && message.includes('失敗')
-    const btnBg = ok ? '#16a34a' : err ? '#dc2626' : accent
+    const btnBg = ok ? '#15803d' : err ? '#b42318' : accent
     const label = saving ? '保存中...' : ok ? '✓ 保存しました' : err ? '✗ 失敗しました' : '保存する'
     return (
       <div style={{ padding: '14px 16px' }}>
-        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: '700' }}>
+        <button onClick={onSave} disabled={saving || !!message} style={{ width: '100%', padding: '12px', background: btnBg, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '15px', cursor: saving || message ? 'default' : 'pointer', transition: 'background 0.25s ease', fontWeight: '700' }}>
           {label}
         </button>
       </div>
@@ -354,18 +354,18 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '400px', padding: '20px 16px 24px', marginTop: '20px', marginBottom: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>アイコンを選ぶ</div>
-              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: muted }}>×</button>
+              <button onClick={() => setShowAvatarPicker(false)} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: muted }}>×</button>
             </div>
             <button
               onClick={() => fileInputRef.current?.click()}
-              style={{ width: '100%', padding: '10px', marginBottom: '12px', background: accentLight, border: `1px dashed ${accent}`, borderRadius: '10px', color: accent, fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              style={{ width: '100%', padding: '10px', marginBottom: '12px', background: accentLight, border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               写真をアップロード
             </button>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '8px' }}>
               {AVATAR_EMOJIS.map(emoji => (
-                <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{ background: avatar === emoji ? accent : surface, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '22px', padding: '8px 4px', cursor: 'pointer' }}>
+                <button key={emoji} onClick={() => handleAvatarSelect(emoji)} style={{ background: avatar === emoji ? accent : surface, border: `1px solid ${border}`, borderRadius: '8px', fontSize: '18px', padding: '8px 4px', cursor: 'pointer' }}>
                   {emoji}
                 </button>
               ))}
@@ -382,7 +382,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {!settingsSub && <>
       {/* プロフィールカード */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
+      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <div
@@ -403,19 +403,19 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div style={{ flex: 1 }}>
             {nameEditing ? (
               <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前を入力..." style={{ flex: 1, padding: '4px 8px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink, fontSize: '16px', outline: 'none' }} autoFocus />
-                <button onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 10px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '14px', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
-                <button onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '14px', cursor: 'pointer' }}>×</button>
+                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前を入力..." style={{ flex: 1, padding: '4px 8px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink, fontSize: '15px', outline: 'none' }} autoFocus />
+                <button onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 10px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '15px', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
+                <button onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>×</button>
               </div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                <div style={{ fontSize: '17px', fontWeight: '700', color: ink }}>{displayName || user.user_metadata?.user_name || user.user_metadata?.name || 'ユーザー'}</div>
+                <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{displayName || user.user_metadata?.user_name || user.user_metadata?.name || 'ユーザー'}</div>
                 <button onClick={() => setNameEditing(true)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}>
                   <PencilIcon size={13} color={muted} />
                 </button>
               </div>
             )}
-            <div style={{ fontSize: '14px', color: muted, ...MONO }}>{isDemo ? 'デモ用アカウント' : user.email}</div>
+            <div style={{ fontSize: '15px', color: muted, ...MONO }}>{isDemo ? 'デモ用アカウント' : user.email}</div>
             <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{{ github: 'GitHubでログイン中', google: 'Googleでログイン中' }[user.app_metadata?.provider] || 'メールでログイン中'}</div>
           </div>
         </div>
@@ -449,7 +449,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           },
         ].map(group => (
           <div key={group.title} style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '14px', fontWeight: '600', color: muted, margin: '0 2px 8px' }}>{group.title}</div>
+            <div style={{ fontSize: '15px', fontWeight: '700', color: muted, margin: '0 2px 8px' }}>{group.title}</div>
             {group.rows.map(row => (
               <PickerRow key={row.label} label={row.label} value={row.value} placeholder="" onClick={row.onClick} colors={subPageColors} />
             ))}
@@ -483,7 +483,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <button aria-label="この給料日を削除" onClick={() => setExtraPaydays(list => list.filter((_, i) => i !== index))} style={{ flexShrink: 0, width: '36px', height: '44px', border: 'none', background: 'none', color: danger, fontSize: '18px', cursor: 'pointer' }}>×</button>
                 </div>
               ))}
-              <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}>＋ 給料日を追加</button>
+              <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>＋ 給料日を追加</button>
               <div style={{ fontSize: '13px', color: muted, marginTop: '8px', lineHeight: 1.6 }}>ホームの「給料日まで」は、一番近い給料日で数えます。</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '14px', marginTop: '14px', borderTop: `1px solid ${border}` }}>
                 <div>
@@ -496,9 +496,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <SaveBtn onSave={saveSchedule} saving={scheduleSaving} message={scheduleMessage} />
           </div>
 
-          <div style={{ fontSize: '14px', fontWeight: '600', color: muted, margin: '16px 2px 8px' }}>カードの引き落とし日</div>
+          <div style={{ fontSize: '15px', fontWeight: '700', color: muted, margin: '16px 2px 8px' }}>カードの引き落とし日</div>
           {paymentServices.length === 0 ? (
-            <div style={{ fontSize: '14px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません。追加画面の「カテゴリ管理」から登録できます</div>
+            <div style={{ fontSize: '15px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません。追加画面の「カテゴリ管理」から登録できます</div>
           ) : paymentServices.map(service => (
             <PickerRow key={service.id} label={service.name}
               value={[service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
@@ -518,14 +518,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし口座</div>
           <OptionList value={cardAssetId} onSelect={setCardAssetId} colors={subPageColors}
             options={[{ key: '', label: '未設定' }, ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: asset.id, label: asset.name, sub: `¥${(Number(asset.balance) || 0).toLocaleString()}` }))]} />
-          {cardError && <div style={{ fontSize: '14px', color: danger, marginTop: '10px' }}>{cardError}</div>}
-          <button onClick={() => saveCard(editingCard)} disabled={cardSaving} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '16px', fontWeight: '700', cursor: cardSaving ? 'default' : 'pointer', opacity: cardSaving ? 0.6 : 1 }}>{cardSaving ? '保存中...' : '保存する'}</button>
+          {cardError && <div style={{ fontSize: '15px', color: danger, marginTop: '10px' }}>{cardError}</div>}
+          <button onClick={() => saveCard(editingCard)} disabled={cardSaving} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: cardSaving ? 'default' : 'pointer', opacity: cardSaving ? 0.6 : 1 }}>{cardSaving ? '保存中...' : '保存する'}</button>
         </SubPage>
       )}
       {settingsSub === 'push' && (
         <SubPage title="スマホ通知" onBack={closeSettings} colors={subPageColors}>
             {isDemo ? (
-              <div style={{ fontSize: '14px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモ用のアカウントでは、スマホ通知は使えません。</div>
+              <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモ用のアカウントでは、スマホ通知は使えません。</div>
             ) : <PushSettings
               userId={user.id}
               colors={{ accent, accentLight, border, ink, muted, inputBg }}
@@ -560,8 +560,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={sectionHeaderStyle}><SectionIcon type="display" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
                 <div>
-                  <div style={{ fontSize: '16px', color: ink }}>ダークモード</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '14px', color: muted, marginTop: '2px' }}>
+                  <div style={{ fontSize: '15px', color: ink }}>ダークモード</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '15px', color: muted, marginTop: '2px' }}>
                     {darkMode ? <MoonIcon size={13} color={muted} /> : <SunIcon size={13} color={muted} />}
                     <span>{darkMode ? 'ダークモード中' : 'ライトモード中'}</span>
                   </div>
@@ -578,17 +578,17 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={sectionHeaderStyle}><SectionIcon type="database" />データ</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
                 <div>
-                  <div style={{ fontSize: '16px', color: ink }}>CSVエクスポート</div>
-                  <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
+                  <div style={{ fontSize: '15px', color: ink }}>CSVエクスポート</div>
+                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>全取引データをCSVで書き出す</div>
                 </div>
-                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
+                <button onClick={handleExportCSV} disabled={exportLoading} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '15px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>{exportLoading ? '...' : '書き出す'}</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderTop: `1px solid ${border}` }}>
                 <div>
-                  <div style={{ fontSize: '16px', color: ink }}>CSVインポート</div>
-                  <div style={{ fontSize: '14px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
+                  <div style={{ fontSize: '15px', color: ink }}>CSVインポート</div>
+                  <div style={{ fontSize: '15px', color: muted, marginTop: '2px' }}>マネーフォワードME・Zaimなどから取り込む</div>
                 </div>
-                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>取り込む</button>
+                <button onClick={() => navigate('/import')} style={{ background: accent, border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '15px', fontWeight: '700', cursor: 'pointer', color: '#fff' }}>取り込む</button>
               </div>
             </div>
 
@@ -597,11 +597,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       {settingsSub === 'account' && (
         <SubPage title="アカウント・アプリ情報" onBack={closeSettings} colors={subPageColors}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
+          <div style={{ background: surface, borderRadius: '12px', padding: '10px 14px', border: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>登録日</div>
             <div style={{ fontSize: '15px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
           </div>
-          <div style={{ background: surface, borderRadius: '10px', padding: '10px 14px', border: `1px solid ${border}` }}>
+          <div style={{ background: surface, borderRadius: '12px', padding: '10px 14px', border: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>使用期間</div>
             <div style={{ fontSize: '15px', color: accent, fontWeight: '700' }}>{daysSince === 0 ? '今日から！' : `${daysSince}日目`}</div>
           </div>
@@ -616,16 +616,16 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={sectionHeaderStyle}><SectionIcon type="lock" />アカウント</div>
               <div style={rowStyle}>
                 <div>
-                  <div style={{ fontSize: '14px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
-                  <div style={{ fontSize: '16px', color: ink }}>{isDemo ? '（デモ用のため表示しません）' : user.email}</div>
+                  <div style={{ fontSize: '15px', color: muted, marginBottom: '2px' }}>メールアドレス</div>
+                  <div style={{ fontSize: '15px', color: ink }}>{isDemo ? '（デモ用のため表示しません）' : user.email}</div>
                 </div>
                 <div style={{ fontSize: '13px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>変更不可</div>
               </div>
               {!isGitHub && !isDemo && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: showPwForm ? `1px solid ${border}` : 'none' }}>
-                    <div style={{ fontSize: '16px', color: ink }}>パスワード変更</div>
-                    <button onClick={() => setShowPwForm(!showPwForm)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '14px', cursor: 'pointer', color: ink2 }}>{showPwForm ? 'キャンセル' : '変更する'}</button>
+                    <div style={{ fontSize: '15px', color: ink }}>パスワード変更</div>
+                    <button onClick={() => setShowPwForm(!showPwForm)} style={{ background: 'none', border: `1px solid ${border}`, borderRadius: '8px', padding: '5px 12px', fontSize: '15px', cursor: 'pointer', color: ink2 }}>{showPwForm ? 'キャンセル' : '変更する'}</button>
                   </div>
                   {showPwForm && (
                     <div style={{ padding: '14px 16px' }}>
@@ -637,15 +637,15 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                         <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>確認</div>
                         <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
                       </div>
-                      {pwMessage && <div style={{ fontSize: '14px', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', background: pwMessageType === 'success' ? accentLight : '#fdf5f3', color: pwMessageType === 'success' ? accent : '#c8553d' }}>{pwMessage}</div>}
-                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
+                      {pwMessage && <div style={{ fontSize: '15px', padding: '7px 10px', borderRadius: '8px', marginBottom: '8px', background: pwMessageType === 'success' ? accentLight : '#fdf5f3', color: pwMessageType === 'success' ? accent : '#b42318' }}>{pwMessage}</div>}
+                      <button onClick={handlePasswordChange} disabled={pwLoading} style={{ width: '100%', padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>{pwLoading ? '変更中...' : 'パスワードを変更する'}</button>
                     </div>
                   )}
                 </div>
               )}
               {isGitHub && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
-                  <div style={{ fontSize: '16px', color: muted }}>パスワード</div>
+                  <div style={{ fontSize: '15px', color: muted }}>パスワード</div>
                   <div style={{ fontSize: '13px', color: muted, background: surface2, padding: '3px 8px', borderRadius: '4px' }}>GitHub管理</div>
                 </div>
               )}
@@ -654,23 +654,23 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <div style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="info" />アプリ情報</div>
               <div style={rowStyle}>
-                <div style={{ fontSize: '16px', color: ink }}>バージョン</div>
-                <div style={{ fontSize: '14px', ...MONO, color: muted }}>v{app.version}</div>
+                <div style={{ fontSize: '15px', color: ink }}>バージョン</div>
+                <div style={{ fontSize: '15px', ...MONO, color: muted }}>v{app.version}</div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
-                <div style={{ fontSize: '16px', color: ink }}>制作</div>
-                <div style={{ fontSize: '14px', color: muted }}>my-kakeibo · 2026</div>
+                <div style={{ fontSize: '15px', color: ink }}>制作</div>
+                <div style={{ fontSize: '15px', color: muted }}>my-kakeibo · 2026</div>
               </div>
             </div>
 
             {!showLogoutConfirm ? (
-              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '16px', cursor: 'pointer', color: danger, fontWeight: '700', marginBottom: '12px' }}>ログアウト</button>
+              <button onClick={() => setShowLogoutConfirm(true)} style={{ width: '100%', padding: '13px', background: surface, border: '1px solid #f5c4b3', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', color: danger, fontWeight: '700', marginBottom: '12px' }}>ログアウト</button>
             ) : (
               <div style={{ background: '#fdf5f3', border: '1px solid #f5c4b3', borderRadius: '12px', padding: '16px', marginBottom: '12px' }}>
-                <div style={{ fontSize: '16px', color: '#c8553d', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当にログアウトしますか？</div>
+                <div style={{ fontSize: '15px', color: '#b42318', marginBottom: '12px', textAlign: 'center', fontWeight: '700' }}>本当にログアウトしますか？</div>
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  <button onClick={handleLogout} style={{ flex: 1, padding: '10px', background: '#c8553d', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '16px', cursor: 'pointer' }}>ログアウト</button>
-                  <button onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', background: surface2, color: muted, border: 'none', borderRadius: '8px', fontSize: '16px', cursor: 'pointer' }}>キャンセル</button>
+                  <button onClick={handleLogout} style={{ flex: 1, padding: '10px', background: '#b42318', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer' }}>ログアウト</button>
+                  <button onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', background: surface2, color: muted, border: 'none', borderRadius: '8px', fontSize: '15px', cursor: 'pointer' }}>キャンセル</button>
                 </div>
               </div>
             )}

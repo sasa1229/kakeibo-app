@@ -187,17 +187,17 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
     setStep('pick'); setParsed(null); setResult(null); setFileName(''); setMapping({}); setExisting([])
   }
 
-  const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '14px', marginBottom: '12px' }
-  const primaryButton = { width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '14px', fontWeight: '700', cursor: 'pointer' }
-  const dangerText = dm ? '#f87171' : '#dc2626'
+  const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px' }
+  const primaryButton = { width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }
+  const dangerText = dm ? '#f87171' : '#b42318'
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '90px' }}>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
+      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
         <div style={{ maxWidth: '700px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '14px' }}>← 設定</button>
-          <div style={{ fontSize: '19px', fontWeight: '700' }}>CSVインポート</div>
+          <button onClick={() => navigate('/profile')} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px' }}>← 設定</button>
+          <div style={{ fontSize: '18px', fontWeight: '700' }}>CSVインポート</div>
         </div>
       </div>
 
@@ -205,13 +205,13 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
         {step === 'pick' && (
           <>
             <div style={cardStyle}>
-              <div style={{ fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>対応している形式</div>
-              <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', color: muted, lineHeight: 1.9 }}>
+              <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>対応している形式</div>
+              <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: muted, lineHeight: 1.9 }}>
                 <li><b style={{ color: ink }}>マネーフォワードME</b>：家計簿画面の「ダウンロード」から書き出したCSV</li>
                 <li><b style={{ color: ink }}>Zaim</b>：データのエクスポートで書き出したCSV</li>
                 <li><b style={{ color: ink }}>このアプリ</b>や、日付・金額の列があるCSV</li>
               </ul>
-              <div style={{ fontSize: '12px', color: muted, lineHeight: 1.8, marginTop: '10px' }}>
+              <div style={{ fontSize: '13px', color: muted, lineHeight: 1.8, marginTop: '10px' }}>
                 取り込むのは収入と支出の明細だけです。振替・クレカ引き落とし・計算対象外の行は除きます。
                 <b style={{ color: ink }}>資産の残高は変わりません</b>（過去の記録として明細だけ追加します）。
               </div>
@@ -226,24 +226,24 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
         {step === 'preview' && parsed && summary && (
           <>
             <div style={cardStyle}>
-              <div style={{ fontSize: '12px', color: muted, marginBottom: '4px' }}>{fileName}</div>
+              <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>{fileName}</div>
               <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>{CSV_FORMAT_LABELS[parsed.format]}として読み込みました</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '12px' }}>
-                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>期間</div><div style={{ fontWeight: '600', marginTop: '2px' }}>{summary.from} 〜 {summary.to}</div></div>
-                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>読み取れた明細</div><div style={{ fontWeight: '600', marginTop: '2px' }}>{parsed.records.length}件</div></div>
-                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>収入の合計</div><div style={{ fontWeight: '600', marginTop: '2px' }}>¥{summary.incomeTotal.toLocaleString()}</div></div>
-                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>支出の合計</div><div style={{ fontWeight: '600', marginTop: '2px' }}>¥{summary.expenseTotal.toLocaleString()}</div></div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
+                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>期間</div><div style={{ fontWeight: '700', marginTop: '2px' }}>{summary.from} 〜 {summary.to}</div></div>
+                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>読み取れた明細</div><div style={{ fontWeight: '700', marginTop: '2px' }}>{parsed.records.length}件</div></div>
+                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>収入の合計</div><div style={{ fontWeight: '700', marginTop: '2px' }}>¥{summary.incomeTotal.toLocaleString()}</div></div>
+                <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>支出の合計</div><div style={{ fontWeight: '700', marginTop: '2px' }}>¥{summary.expenseTotal.toLocaleString()}</div></div>
               </div>
               {skippedByReason.length > 0 && (
-                <div style={{ fontSize: '11px', color: muted, marginTop: '10px', lineHeight: 1.7 }}>
+                <div style={{ fontSize: '12px', color: muted, marginTop: '10px', lineHeight: 1.7 }}>
                   取り込まない行：{skippedByReason.map(([reason, count]) => `${reason} ${count}件`).join('、')}
                 </div>
               )}
             </div>
 
             <div style={cardStyle}>
-              <div style={{ fontSize: '14px', fontWeight: '700', marginBottom: '4px' }}>カテゴリの対応</div>
-              <div style={{ fontSize: '11px', color: muted, marginBottom: '10px', lineHeight: 1.6 }}>
+              <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '4px' }}>カテゴリの対応</div>
+              <div style={{ fontSize: '12px', color: muted, marginBottom: '10px', lineHeight: 1.6 }}>
                 CSVのカテゴリを、このアプリのどのカテゴリにするか選びます。同じ名前があれば自動で選ばれます。
               </div>
               {summary.categories.map(entry => {
@@ -253,8 +253,8 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
                 return (
                   <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 0', borderTop: `1px solid ${border}` }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '13px', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</div>
-                      <div style={{ fontSize: '11px', color: muted }}>{TYPE_LABEL[entry.type]} · {entry.count}件</div>
+                      <div style={{ fontSize: '13px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</div>
+                      <div style={{ fontSize: '12px', color: muted }}>{TYPE_LABEL[entry.type]} · {entry.count}件</div>
                     </div>
                     <select value={mapping[key] || NEW_CATEGORY} onChange={e => setMapping(current => ({ ...current, [key]: e.target.value }))}
                       style={{ maxWidth: '52%', padding: '8px', border: `1px solid ${border}`, borderRadius: '8px', background: inputBg, color: ink, fontSize: '13px' }}>
@@ -269,8 +269,8 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
             <label style={{ ...cardStyle, display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
               <input type="checkbox" checked={skipDuplicates} onChange={e => setSkipDuplicates(e.target.checked)} style={{ marginTop: '3px' }} />
               <div>
-                <div style={{ fontSize: '13px', fontWeight: '600' }}>登録済みと同じ明細は取り込まない</div>
-                <div style={{ fontSize: '11px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
+                <div style={{ fontSize: '13px', fontWeight: '700' }}>登録済みと同じ明細は取り込まない</div>
+                <div style={{ fontSize: '12px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
                   日付・種別・金額・カテゴリ・メモがすべて同じ明細を重複とみなします（{duplicates.length}件）。
                 </div>
               </div>
@@ -280,15 +280,15 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
               <label style={{ ...cardStyle, display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={useRules} onChange={e => setUseRules(e.target.checked)} style={{ marginTop: '3px' }} />
                 <div>
-                  <div style={{ fontSize: '13px', fontWeight: '600' }}>自動分類ルールを適用する</div>
-                  <div style={{ fontSize: '11px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
+                  <div style={{ fontSize: '13px', fontWeight: '700' }}>自動分類ルールを適用する</div>
+                  <div style={{ fontSize: '12px', color: muted, marginTop: '2px', lineHeight: 1.6 }}>
                     メモがルールに合う明細は、CSVのカテゴリではなくルールのカテゴリにします{useRules ? `（${ruleChangedCount}件が変わります）` : ''}。
                   </div>
                 </div>
               </label>
             )}
 
-            {!isOnline && <div style={{ fontSize: '12px', color: dangerText, marginBottom: '10px' }}>オフラインのため取り込めません。</div>}
+            {!isOnline && <div style={{ fontSize: '13px', color: dangerText, marginBottom: '10px' }}>オフラインのため取り込めません。</div>}
             <button onClick={runImport} disabled={busy || fresh.length === 0 || !isOnline} style={{ ...primaryButton, opacity: busy || fresh.length === 0 || !isOnline ? 0.5 : 1 }}>
               {busy ? '取り込み中...' : fresh.length === 0 ? '取り込む明細がありません' : `${fresh.length}件を取り込む`}
             </button>
@@ -300,8 +300,8 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
 
         {step === 'done' && result && (
           <div style={{ ...cardStyle, textAlign: 'center', padding: '28px 16px' }}>
-            <div style={{ fontSize: '17px', fontWeight: '700', marginBottom: '8px' }}>{result.inserted}件を取り込みました</div>
-            <div style={{ fontSize: '12px', color: muted, lineHeight: 1.8, marginBottom: '18px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>{result.inserted}件を取り込みました</div>
+            <div style={{ fontSize: '13px', color: muted, lineHeight: 1.8, marginBottom: '18px' }}>
               {result.categories > 0 && <>新しいカテゴリを{result.categories}件作成しました。<br /></>}
               {result.duplicates > 0 && <>重複していた{result.duplicates}件は取り込んでいません。<br /></>}
               資産の残高は変わっていません。

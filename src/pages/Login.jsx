@@ -122,13 +122,13 @@ useEffect(() => {
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', border: '1px solid #e8e2da',
-    borderRadius: '4px', fontSize: '16px', fontFamily: 'inherit',
+    borderRadius: '4px', fontSize: '15px', fontFamily: 'inherit',
     outline: 'none', boxSizing: 'border-box', background: '#faf8f5',
   }
 
   const btnStyle = (bg, color) => ({
     width: '100%', padding: '12px', background: bg, color: color,
-    border: 'none', borderRadius: '4px', fontSize: '14px',
+    border: 'none', borderRadius: '4px', fontSize: '15px',
     cursor: 'pointer', fontFamily: 'inherit',
   })
 
@@ -142,27 +142,27 @@ useEffect(() => {
         borderRadius: '8px', padding: '32px 28px',
         width: '100%', maxWidth: '360px'
       }}>
-        <h1 style={{ fontSize: '22px', fontWeight: '700', marginBottom: '4px' }}>家計簿</h1>
+        <h1 style={{ fontSize: '18px', fontWeight: '700', marginBottom: '4px' }}>家計簿</h1>
 
         {/* パスワードリセットモード */}
         {isResetMode ? (
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
+            <p style={{ fontSize: '13px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · 新しいパスワードを設定
             </p>
             <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
+              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
               <PasswordInput value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>パスワード確認</div>
+              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '4px' }}>パスワード確認</div>
               <PasswordInput value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="もう一度入力" style={inputStyle} />
             </div>
             {message && (
               <div style={{
-                fontSize: '12px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
+                fontSize: '13px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
                 background: messageType === 'success' ? '#f2f9f5' : '#fdf5f3',
-                color: messageType === 'success' ? '#2d6a4f' : '#c8553d',
+                color: messageType === 'success' ? '#2d6a4f' : '#b42318',
               }}>{message}</div>
             )}
             <button onClick={handleResetPassword} disabled={loading} style={btnStyle('#2d6a4f', '#fff')}>
@@ -172,21 +172,21 @@ useEffect(() => {
         ) : isForgot ? (
           /* パスワード忘れモード */
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
+            <p style={{ fontSize: '13px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · パスワードリセット
             </p>
             <p style={{ fontSize: '13px', color: '#4a4540', marginBottom: '16px', lineHeight: '1.7' }}>
               登録したメールアドレスを入力してください。パスワードリセット用のリンクをお送りします。
             </p>
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>メールアドレス</div>
+              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '4px' }}>メールアドレス</div>
               <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="example@email.com" style={inputStyle} />
             </div>
             {message && (
               <div style={{
-                fontSize: '12px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
+                fontSize: '13px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
                 background: messageType === 'success' ? '#f2f9f5' : '#fdf5f3',
-                color: messageType === 'success' ? '#2d6a4f' : '#c8553d',
+                color: messageType === 'success' ? '#2d6a4f' : '#b42318',
               }}>{message}</div>
             )}
             <button onClick={handleForgotPassword} disabled={loading} style={btnStyle('#1c1816', '#faf8f5')}>
@@ -194,13 +194,13 @@ useEffect(() => {
             </button>
             <button onClick={() => { setIsForgot(false); setMessage('') }} style={{
               width: '100%', padding: '8px', background: 'none', border: 'none',
-              fontSize: '12px', color: '#9a918a', cursor: 'pointer', marginTop: '8px',
+              fontSize: '13px', color: '#9a918a', cursor: 'pointer', marginTop: '8px',
             }}>← ログインに戻る</button>
           </>
         ) : (
           /* 通常ログイン・登録モード */
           <>
-            <p style={{ fontSize: '12px', color: '#9a918a', marginBottom: '24px' }}>
+            <p style={{ fontSize: '13px', color: '#9a918a', marginBottom: '24px' }}>
               MY KAKEIBO · {isSignUp ? 'アカウント作成' : 'ログイン'}
             </p>
 
@@ -212,7 +212,7 @@ useEffect(() => {
               </button>
             )}
             {!isSignUp && (
-              <p style={{ fontSize: '11px', color: '#9a918a', margin: '0 0 14px', textAlign: 'center' }}>見本データ入りのアカウントで触れます。データは毎朝もとに戻ります</p>
+              <p style={{ fontSize: '12px', color: '#9a918a', margin: '0 0 14px', textAlign: 'center' }}>見本データ入りのアカウントで触れます。データは毎朝もとに戻ります</p>
             )}
 
             <button onClick={handleGoogle} style={{
@@ -229,17 +229,17 @@ useEffect(() => {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
               <div style={{ flex: 1, height: '1px', background: '#e8e2da' }} />
-              <span style={{ fontSize: '11px', color: '#9a918a' }}>または</span>
+              <span style={{ fontSize: '12px', color: '#9a918a' }}>または</span>
               <div style={{ flex: 1, height: '1px', background: '#e8e2da' }} />
             </div>
 
             <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>メールアドレス</div>
+              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '4px' }}>メールアドレス</div>
               <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="example@email.com" style={inputStyle} />
             </div>
 
             <div style={{ marginBottom: '8px' }}>
-              <div style={{ fontSize: '11px', color: '#9a918a', marginBottom: '4px' }}>パスワード</div>
+              <div style={{ fontSize: '12px', color: '#9a918a', marginBottom: '4px' }}>パスワード</div>
               <PasswordInput value={password} onChange={e => setPassword(e.target.value)}
                 placeholder="6文字以上"
                 onKeyDown={e => e.key === 'Enter' && handleAuth()}
@@ -250,7 +250,7 @@ useEffect(() => {
             {!isSignUp && (
               <div style={{ textAlign: 'right', marginBottom: '12px' }}>
                 <button onClick={() => { setIsForgot(true); setMessage('') }} style={{
-                  background: 'none', border: 'none', fontSize: '11px',
+                  background: 'none', border: 'none', fontSize: '12px',
                   color: '#9a918a', cursor: 'pointer', textDecoration: 'underline',
                 }}>
                   パスワードを忘れた方はこちら
@@ -260,9 +260,9 @@ useEffect(() => {
 
             {message && (
               <div style={{
-                fontSize: '12px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
+                fontSize: '13px', padding: '8px 10px', borderRadius: '4px', marginBottom: '12px',
                 background: messageType === 'success' ? '#f2f9f5' : '#fdf5f3',
-                color: messageType === 'success' ? '#2d6a4f' : '#c8553d',
+                color: messageType === 'success' ? '#2d6a4f' : '#b42318',
               }}>{message}</div>
             )}
 
@@ -272,7 +272,7 @@ useEffect(() => {
 
             <button onClick={() => { setIsSignUp(!isSignUp); setMessage('') }} style={{
               width: '100%', padding: '8px', background: 'none', border: 'none',
-              fontSize: '12px', color: '#9a918a', cursor: 'pointer', marginTop: '8px',
+              fontSize: '13px', color: '#9a918a', cursor: 'pointer', marginTop: '8px',
             }}>
               {isSignUp ? 'ログインはこちら' : 'アカウントを作成する'}
             </button>
