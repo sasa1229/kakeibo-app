@@ -315,7 +315,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const sectionHeaderStyle = { padding: '10px 16px', borderBottom: `1px solid ${border}`, background: accentLight, fontSize: '15px', fontWeight: '700', color: mixColor(accent, ink, 0.35), display: 'flex', alignItems: 'center', gap: '6px' }
 
   const Toggle = ({ value, onChange }) => (
-    <button onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '12px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
+    <button className="switch" aria-pressed={value} onClick={onChange} style={{ width: '48px', height: '26px', borderRadius: '12px', background: value ? accent : border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.3s', flexShrink: 0 }}>
       <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#fff', position: 'absolute', top: '3px', left: value ? '25px' : '3px', transition: 'left 0.3s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
     </button>
   )
@@ -484,7 +484,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </div>
               ))}
               <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>＋ 給料日を追加</button>
-              <div style={{ fontSize: '13px', color: muted, marginTop: '8px', lineHeight: 1.6 }}>ホームの「給料日まで」は、一番近い給料日で数えます。</div>
+              <div style={{ fontSize: '13px', color: muted, marginTop: '8px', lineHeight: 1.6 }}>「給料日まで」は一番近い日で数えます</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '14px', marginTop: '14px', borderTop: `1px solid ${border}` }}>
                 <div>
                   <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
@@ -498,7 +498,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
           <div style={{ fontSize: '15px', fontWeight: '700', color: muted, margin: '16px 2px 8px' }}>カードの引き落とし日</div>
           {paymentServices.length === 0 ? (
-            <div style={{ fontSize: '15px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません。追加画面の「カテゴリ管理」から登録できます</div>
+            <div style={{ fontSize: '15px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません（カテゴリ管理から追加）</div>
           ) : paymentServices.map(service => (
             <PickerRow key={service.id} label={service.name}
               value={[service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
@@ -514,7 +514,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <input type="text" inputMode="numeric" aria-label="引き落とし日" value={cardDayInput} onChange={e => setCardDayInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={{ ...numInputStyle, width: '96px', boxSizing: 'border-box' }} />
             <span style={{ fontSize: '15px', color: ink }}>日</span>
           </div>
-          <div style={{ fontSize: '13px', color: muted, marginBottom: '18px', lineHeight: 1.6 }}>空欄にすると、このカードの引き落とし日の通知は出ません。31日は、月の末日として扱います。</div>
+          <div style={{ fontSize: '13px', color: muted, marginBottom: '18px', lineHeight: 1.6 }}>空欄なら通知なし・31日は月末</div>
           <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし口座</div>
           <OptionList value={cardAssetId} onSelect={setCardAssetId} colors={subPageColors}
             options={[{ key: '', label: '未設定' }, ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: asset.id, label: asset.name, sub: `¥${(Number(asset.balance) || 0).toLocaleString()}` }))]} />
@@ -549,7 +549,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                     { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
                     { key: 'violet', color: '#987878', label: 'Hushed Violet' },
                   ].map(c => (
-                    <button key={c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
+                    <button key={c.key} className="swatch" aria-pressed={accentColor === c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
                   ))}
                 </div>
               </div>

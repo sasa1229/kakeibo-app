@@ -180,7 +180,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, marginBottom: '12px' }}>
           家賃やサブスクなど、決まった間隔で払うものを登録します。支払日の入力は不要で、
-          <b style={{ color: ink }}>その月に入ると自動で1日付の支出として記録されます</b>。
+          <b style={{ color: ink }}>毎月1日に自動で記録</b>。
         </div>
 
         {summary.count > 0 && (
@@ -195,7 +195,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
                 <div style={{ fontSize: '15px', fontWeight: '700' }}>{yen(summary.yearly)}</div>
               </div>
             </div>
-            <div style={{ fontSize: '13px', color: muted, marginTop: '6px' }}>年払いなど月をまたぐものは、月あたりに割った金額で計算しています</div>
+            <div style={{ fontSize: '13px', color: muted, marginTop: '6px' }}>年払いは月割りで計算</div>
             {summary.categories.length > 1 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
                 {summary.categories.map(category => (

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import ColorSwatches from './ColorSwatches'
 import { getUserErrorMessage } from '../lib/userError'
 import { clearLocalBilling, moveLocalBilling } from '../lib/paymentServices'
-import { moveItem, sortOrderChanges } from '../lib/sortOrder'
+import { sortOrderChanges } from '../lib/sortOrder'
+import SortableList from './SortableList'
 import { supabase } from '../lib/supabaseOffline'
 import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
 import { getReadableColors, getTheme } from '../lib/theme'
@@ -102,9 +104,6 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   const [newBillingDay, setNewBillingDay] = useState('')
   const [editBillingDay, setEditBillingDay] = useState('')
   const [editId, setEditId] = useState(null)
-  // 並び替え中の順番
-  const [orderDraft, setOrderDraft] = useState(null)
-  const [orderSaving, setOrderSaving] = useState(false)
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState('')
   const [editBillingAssetId, setEditBillingAssetId] = useState('')
@@ -270,18 +269,22 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
     ? paymentServices.filter(p => p.kind === activeType)
     : categories.filter(c => c.type === activeType)
 
-  async function saveOrder() {
-    setOrderSaving(true)
-    const results = await Promise.all(sortOrderChanges(orderDraft).map(change =>
+  // 長押しドラッグで並べ替えたら、すぐ保存する
+  async function reorder(next) {
+    const numbered = next.map((item, index) => ({ ...item, sort_order: index + 1 }))
+    const merge = list => {
+      const byId = new Map(numbered.map(item => [item.id, item]))
+      return [...list.map(item => byId.get(item.id) || item)].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    }
+    if (isPaymentTab) setPaymentServices(merge)
+    else setCategories(merge)
+    const results = await Promise.all(sortOrderChanges(next).map(change =>
       supabase.from(isPaymentTab ? 'payment_services' : 'categories').update({ sort_order: change.sort_order }).eq('id', change.id).eq('user_id', session.user.id)))
-    setOrderSaving(false)
     const failed = results.find(result => result.error)
     if (failed) {
-      setNotice({ type: 'error', title: '並び順を保存できませんでした', message: getUserErrorMessage(failed.error, '並び順の保存に失敗しました'), onRetry: saveOrder })
-      return
+      setNotice({ type: 'error', title: '並び順を保存できませんでした', message: getUserErrorMessage(failed.error, '並び順の保存に失敗しました') })
+      fetchAll()
     }
-    setOrderDraft(null)
-    fetchAll()
   }
 
   return (
@@ -291,16 +294,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>カテゴリ管理</div>
-            {!loading && !adding && !orderDraft && filtered.length > 1 && (
-              <button className="compact" onClick={() => { setEditId(null); setOrderDraft(filtered) }} style={{ padding: '4px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
-            )}
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: muted, padding: '4px 8px' }}>×</button>
         </div>
 
         <div style={{ display: 'flex', borderBottom: `1px solid ${border}`, background: surface, flexShrink: 0 }}>
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
-            <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null); setOrderDraft(null) }} style={{
+            <button key={key} onClick={() => { setActiveType(key); setAdding(false); setEditId(null) }} style={{
               flex: 1, padding: '10px 4px', background: 'none', border: 'none',
               borderBottom: activeType === key ? `2px solid ${accent}` : '2px solid transparent',
               fontSize: '15px', cursor: 'pointer',
@@ -316,11 +316,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           {adding && (
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
               <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>色を選択</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                {PRESET_COLORS.map(c => (
-                  <div key={c} onClick={() => setNewColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: newColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
-                ))}
-              </div>
+              <div style={{ marginBottom: '10px' }}><ColorSwatches colors={PRESET_COLORS} value={newColor} onChange={setNewColor} size={26} /></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: newColor, flexShrink: 0 }} />
                 <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={isPaymentTab ? 'カード名・サービス名を入力...' : 'カテゴリ名を入力...'} style={{ ...inputStyle, flex: 1 }} autoFocus />
@@ -336,7 +332,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                     <input type="number" inputMode="numeric" min="1" max="31" value={newBillingDay} onChange={e => setNewBillingDay(e.target.value)} placeholder="26" style={{ ...inputStyle, width: '76px', textAlign: 'center' }} />
                     <span style={{ fontSize: '15px', color: muted }}>日</span>
                   </div>
-                  <div style={{ fontSize: '13px', color: muted, marginBottom: '10px' }}>空欄のカードは、引き落とし日の通知が出ません</div>
+                  <div style={{ fontSize: '13px', color: muted, marginBottom: '10px' }}>空欄なら通知なし</div>
                   <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     <button onClick={() => setNewBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${newBillingAssetId === '' ? ink : border}`, background: newBillingAssetId === '' ? ink : surface, color: newBillingAssetId === '' ? bg : ink }}>未設定</button>
@@ -362,34 +358,16 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
               </div>
             </div>
           )}
-          {orderDraft ? orderDraft.map((item, index) => {
-            const arrow = disabled => ({ width: '40px', height: '40px', borderRadius: '12px', fontSize: '15px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
-            return (
-              <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: surface, border: `1px solid ${border}`, borderRadius: '12px', padding: '8px 12px', marginBottom: '8px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: item.color + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  {item.icon && !item.icon.startsWith('ti-')
-                    ? <CatIcon id={item.icon} size={17} color={item.color} />
-                    : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: item.color }} />}
-                </div>
-                <div style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink, overflowWrap: 'anywhere' }}>{item.name}</div>
-                <button aria-label={`${item.name}を上へ`} disabled={index === 0} onClick={() => setOrderDraft(moveItem(orderDraft, item.id, -1))} style={arrow(index === 0)}>↑</button>
-                <button aria-label={`${item.name}を下へ`} disabled={index === orderDraft.length - 1} onClick={() => setOrderDraft(moveItem(orderDraft, item.id, 1))} style={arrow(index === orderDraft.length - 1)}>↓</button>
-              </div>
-            )
-          }) : loading ? (
+          {loading ? (
             <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px' }}>読み込み中...</div>
           ) : filtered.length === 0 ? (
             !adding && <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '20px' }}>まだ登録がありません</div>
-          ) : filtered.map(item => (
-            <div key={item.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
+          ) : <SortableList items={filtered} onReorder={reorder} canDrag={item => editId !== item.id} hintKey="sortHintCategories" renderItem={item => (
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
               {editId === item.id ? (
                 <div>
                   <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>色を選択</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                    {PRESET_COLORS.map(c => (
-                      <div key={c} onClick={() => setEditColor(c)} style={{ width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer', border: editColor === c ? '3px solid #fff' : '2px solid transparent', flexShrink: 0 }} />
-                    ))}
-                  </div>
+                  <div style={{ marginBottom: '10px' }}><ColorSwatches colors={PRESET_COLORS} value={editColor} onChange={setEditColor} size={26} /></div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                     <div style={{ width: '14px', height: '14px', borderRadius: '50%', background: editColor, flexShrink: 0 }} />
                     <input value={editName} onChange={e => setEditName(e.target.value)} style={{ ...inputStyle, flex: 1 }} autoFocus />
@@ -405,7 +383,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                     <input type="number" inputMode="numeric" min="1" max="31" value={editBillingDay} onChange={e => setEditBillingDay(e.target.value)} placeholder="26" style={{ ...inputStyle, width: '76px', textAlign: 'center' }} />
                     <span style={{ fontSize: '15px', color: muted }}>日</span>
                   </div>
-                  <div style={{ fontSize: '13px', color: muted, marginBottom: '10px' }}>空欄のカードは、引き落とし日の通知が出ません</div>
+                  <div style={{ fontSize: '13px', color: muted, marginBottom: '10px' }}>空欄なら通知なし</div>
                       <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>引き落とし口座（任意）</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         <button onClick={() => setEditBillingAssetId('')} style={{ padding: '5px 10px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${editBillingAssetId === '' ? ink : border}`, background: editBillingAssetId === '' ? ink : surface, color: editBillingAssetId === '' ? bg : ink }}>未設定</button>
@@ -448,20 +426,14 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
                 </div>
               )}
             </div>
-          ))}
+          )} />}
         </div>
 
-        {orderDraft && (
-          <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0, display: 'flex', gap: '8px' }}>
-            <button onClick={saveOrder} disabled={orderSaving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: orderSaving ? 'default' : 'pointer', opacity: orderSaving ? 0.6 : 1 }}>{orderSaving ? '保存中...' : '完了'}</button>
-            <button onClick={() => setOrderDraft(null)} disabled={orderSaving} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
-          </div>
-        )}
-        {!orderDraft && <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
+        <div style={{ padding: '12px 16px', borderTop: `1px solid ${border}`, flexShrink: 0 }}>
           <button onClick={() => { setAdding(true); setEditId(null) }} style={{ width: '100%', padding: '13px', background: surface, border: `1.5px dashed ${accent}`, borderRadius: '12px', fontSize: '15px', cursor: 'pointer', color: accent, fontWeight: '500' }}>
             ＋ {isPaymentTab ? (activeType === 'credit_card' ? 'クレカを追加する' : '後払いサービスを追加する') : 'カテゴリを追加する'}
           </button>
-        </div>}
+        </div>
 
       </div>
       <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />

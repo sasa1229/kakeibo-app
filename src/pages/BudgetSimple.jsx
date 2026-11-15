@@ -387,7 +387,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
             {message && <div style={{ background: accentLight, border: `1px solid ${accent}44`, color: accent, borderRadius: '8px', padding: '8px 12px', fontSize: '13px' }}>{message}</div>}
             <div style={card}>
               <div style={{ fontSize: '15px', fontWeight: '800' }}>普段使う口座</div>
-              <div style={{ fontSize: '13px', color: muted, marginTop: '3px', marginBottom: '10px' }}>財布・デビット用口座など、普段の生活に使う口座だけ選びます</div>
+              <div style={{ fontSize: '13px', color: muted, marginTop: '3px', marginBottom: '10px' }}>普段使う口座を選ぶ</div>
               {assets.length === 0 ? (
                 <div style={{ color: muted, fontSize: '13px', padding: '8px 0' }}>資産ページで口座を登録してください</div>
               ) : assets.map(asset => {
@@ -438,10 +438,10 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
                   </button>
                 )}
               </MoneySetting>
-              <MoneySetting label="今月の収入（予定）" description="予想の給料など。実際の額が分かったら直せます" value={income} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(incomeKey, value)} />
+              <MoneySetting label="今月の収入（予定）" description="予想でOK・あとで直せます" value={income} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(incomeKey, value)} />
               <MoneySetting label="今月のクレカ支払い" description="今月引き落とされる金額" value={cardPaymentDue} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(cardPaymentKey, value)} />
               <MoneySetting label="先取り貯金" description="使う前に確保しておく金額" value={savingTarget} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(savingKey, value)} />
-              <MoneySetting label="今月のクレカ上限" description="今月クレカで使ってよい金額。来月の支払いになります" value={creditLimit} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(creditKey, value)} />
+              <MoneySetting label="今月のクレカ上限" description="今月クレカで使っていい額" value={creditLimit} accent={accent} ink={ink} muted={muted} border={border} inputBg={inputBg} surface2={surface2} onSave={value => saveBudget(creditKey, value)} />
               <div style={{ paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '15px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
                   <span style={{ color: muted }}>現金で使えるお金</span>
@@ -477,7 +477,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
             {message && <div style={{ background: accentLight, border: `1px solid ${accent}44`, color: accent, borderRadius: '8px', padding: '8px 12px', fontSize: '13px' }}>{message}</div>}
             <div style={card}>
               <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '4px' }}>カテゴリ支出の集計</div>
-              <div style={{ fontSize: '13px', color: muted }}>現金・デビット・クレカ・後払いをすべて含めます。支払い方法が違っても、使ったカテゴリは同じ支出として管理します。</div>
+              <div style={{ fontSize: '13px', color: muted }}>どの払い方でも同じカテゴリで数えます</div>
             </div>
 
             <div style={card}>

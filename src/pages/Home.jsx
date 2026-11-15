@@ -200,7 +200,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     for (const t of txList) {
       // ポイント利用の明細は単独で精算できないため、一括支払いに任せる
       if (t.amount < 0) {
-        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用の明細は、同じカードの他の未払い明細とまとめて（一括支払いで）精算してください。' })
+        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用は「一括支払い」でまとめて精算してください' })
         continue
       }
       // 引き落とし先を決定：取引に直接設定されたasset_idを優先
@@ -598,7 +598,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       {/* メインコンテンツ */}
       <div className="rise-stagger" style={{ padding: '12px 16px' }}>
         {/* 予算の残り：買う前に「あといくら使えるか」をすぐ見られるようにする */}
-        <div className="pressable" onClick={() => navigate('/budget')} style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px', cursor: 'pointer' }}>
+        <div className={categoryBudgetTotal > 0 ? 'pressable' : 'pressable glow-hint'} onClick={() => navigate('/budget')} style={{ '--glow': accent + '40', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px', cursor: 'pointer' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', color: muted, marginBottom: '2px' }}>
             <span>予算の残り</span>
             <span style={{ color: accent }}>予算を見る ›</span>
@@ -640,7 +640,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               </div>
             </>
           ) : (
-            <div style={{ fontSize: '15px', color: muted, padding: '6px 0' }}>カテゴリ予算が未設定です。押すと設定できます</div>
+            <div style={{ fontSize: '15px', color: muted, padding: '6px 0' }}>タップしてカテゴリ予算を決める</div>
           )}
         </div>
 

@@ -5,7 +5,7 @@ export default function ActionNotice({ notice, darkMode, accent, onClose }) {
   const background = darkMode ? '#1c2030' : '#fff'
 
   return (
-    <div role="alert" style={{
+    <div role="alert" className="toast-in" style={{
       position: 'fixed', left: '50%', bottom: '82px', transform: 'translateX(-50%)',
       zIndex: 1100, width: 'calc(100% - 32px)', maxWidth: '460px',
       background, color, border: `1px solid ${color}55`, borderRadius: '12px',

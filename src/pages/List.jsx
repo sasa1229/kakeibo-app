@@ -21,7 +21,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-function SwipeRow({ children, onDelete, id }) {
+function SwipeRow({ children, onDelete, id, hint = false }) {
   const rowRef = useRef(null)
   const startX = useRef(null)
   const isDragging = useRef(false)
@@ -74,7 +74,7 @@ function SwipeRow({ children, onDelete, id }) {
           <span>削除</span>
         </button>
       </div>
-      <div ref={rowRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClick={resetSwipe}
+      <div ref={rowRef} className={hint ? 'swipe-hint' : undefined} onAnimationEnd={() => { try { localStorage.setItem('swipeHintShown', '1') } catch { /* 保存できなくても動く */ } }} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClick={resetSwipe}
         style={{ position: 'relative', zIndex: 1, willChange: 'transform' }}>
         {children}
       </div>
@@ -132,6 +132,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+  // 左にずらすと消せることを、初めて開いたときだけ見せる
+  const [swipeHint] = useState(() => { try { return !localStorage.getItem('swipeHintShown') } catch { return false } })
   // 並び順（新しい順／古い順）。この端末で前に選んだものを使う
   const [sortOrder, setSortOrder] = useState(() => {
     try { return localStorage.getItem('listSortOrder') === 'asc' ? 'asc' : 'desc' } catch { return 'desc' }
@@ -319,7 +321,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     let error
     if (!t.is_paid) {
       if (t.amount < 0) {
-        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用の明細は、同じカードの他の未払い明細とまとめて（一括支払いで）精算してください。' })
+        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用は「一括支払い」でまとめて精算してください' })
         return
       }
       const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
@@ -348,7 +350,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     if (t.type === 'saving' && t.saving_mode) {
       setNotice({
         type: 'error', title: 'この貯金は編集できません',
-        message: '口座残高と目標を正しく保つため編集できません。変更する場合は削除して、もう一度貯金してください。',
+        message: '貯金の記録は編集できません。削除して記録し直してください',
       })
       return
     }
@@ -856,7 +858,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
-                <SwipeRow key={t.id} id={`tx-${t.id}`} onDelete={() => handleDelete(t.id)}>
+                <SwipeRow key={t.id} id={`tx-${t.id}`} hint={swipeHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
                 <div onClick={() => openListSub('tx', t.id)} style={{
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
@@ -885,7 +887,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       </>}
 
       {pendingDelete && (
-        <div style={{
+        <div className="toast-in" style={{
           position: 'fixed', left: '50%', bottom: navStyle === 'bottom' ? '78px' : '20px',
           transform: 'translateX(-50%)', zIndex: 1000,
           width: 'calc(100% - 32px)', maxWidth: '440px',

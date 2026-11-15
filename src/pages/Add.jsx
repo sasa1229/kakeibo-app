@@ -551,7 +551,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (receiveError) {
       setNotice({
         type: 'error', title: '受け取りを記録できませんでした',
-        message: '明細は保存できました。「立替」の画面から「もらった」を押して、受け取りを記録してください。',
+        message: '保存しました。受け取りは「立替」画面で記録できます',
       })
       setAmount(''); setMemo('')
       setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
@@ -652,7 +652,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         <input type="checkbox" checked={advance.on} onChange={e => updateAdvance({ on: e.target.checked })} />
         <div>
           <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>相手の分も払った（立替・割り勘）</div>
-          <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>支出には自分の分だけを記録し、相手の分は「立替中」で管理します</div>
+          <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>自分の分だけ支出に、相手の分は立替中へ</div>
         </div>
       </label>
       {advance.on && (
@@ -705,7 +705,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
                   {asset.name}
                 </button>
               ))}
-              <div style={{ width: '100%', fontSize: '13px', color: muted }}>選んだ口座・財布の残高が、相手の分だけ増えます</div>
+              <div style={{ width: '100%', fontSize: '13px', color: muted }}>相手の分だけ残高が増えます</div>
             </div>
           )}
         </div>
@@ -845,7 +845,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       title: '貯金方法', value: savingMode, onSelect: setSavingMode,
       options: [
         { key: 'transfer', label: '口座から移す', description: '元の口座の残高も更新します' },
-        { key: 'direct', label: '直接入れる', description: 'アプリに登録していない現金・口座などから入れるときに使います' },
+        { key: 'direct', label: '直接入れる', description: '登録していないお金から入れるとき' },
       ],
     },
     savingSource: { title: 'お金を出す口座', value: savingSourceAssetId, onSelect: setSavingSourceAssetId, options: assetOptions({ excludeCredit: true }), emptyText: noAssets },

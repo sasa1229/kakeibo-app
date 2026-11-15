@@ -8,6 +8,7 @@ import { getReadableColors, getTheme } from '../lib/theme'
 import { SubPage } from '../components/FormPicker'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
+import ColorSwatches from '../components/ColorSwatches'
 
 const PRESET_COLORS = [
   '#ef4444','#f97316','#f59e0b','#84cc16',
@@ -24,71 +25,53 @@ function GoalForm({ data, onChange, onSave, onCancel, saveLabel, isEvent, dm, ac
   const surface = dm ? '#141720' : '#ffffff'
 
   const inputStyle = {
-    width: '100%', padding: '8px 10px', border: `1px solid ${border}`,
-    borderRadius: '4px', fontSize: '15px', background: inputBg,
-    outline: 'none', color: ink,
+    width: '100%', padding: '10px 12px', border: `1px solid ${border}`, boxSizing: 'border-box',
+    borderRadius: '12px', fontSize: '15px', background: inputBg, outline: 'none', color: ink,
   }
-  const labelStyle = {
-    fontSize: '13px', color: muted, marginBottom: '4px',
-    display: 'block',
-  }
+  const labelStyle = { fontSize: '13px', color: muted, marginBottom: '6px', display: 'block' }
+  const field = { marginBottom: '14px' }
 
   return (
-    <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '14px', marginBottom: '10px' }}>
-      <div style={{ marginBottom: '10px' }}>
-        <label style={labelStyle}>名前（絵文字も使えます）</label>
+    <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '16px', marginBottom: '10px' }}>
+      <div style={field}>
+        <label style={labelStyle}>名前</label>
         <input value={data.label} onChange={e => onChange('label', e.target.value)}
-          placeholder={isEvent ? '例：🎃 新しいイベント' : '例：🛡️ 新しい目標'} style={inputStyle} />
+          placeholder={isEvent ? '例：🎃 旅行' : '例：🛡️ 生活防衛費'} style={inputStyle} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-        <div>
-          <label style={labelStyle}>目標金額（円）</label>
-          <input type="number" value={data.target_amount} onChange={e => onChange('target_amount', e.target.value)} placeholder="500000" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>優先度（小さいほど上）</label>
-          <input type="number" value={data.priority} onChange={e => onChange('priority', e.target.value)} placeholder="1" style={inputStyle} />
-        </div>
+      <div style={field}>
+        <label style={labelStyle}>目標金額</label>
+        <input type="number" inputMode="numeric" value={data.target_amount} onChange={e => onChange('target_amount', e.target.value)} placeholder="500000" style={inputStyle} />
       </div>
-      <div style={{ marginBottom: '10px' }}>
+      <div style={field}>
         <label style={labelStyle}>どの口座で貯める？</label>
-        <select value={data.asset_id || ''} onChange={e => onChange('asset_id', e.target.value)} style={{ ...inputStyle, height: '40px' }}>
-          <option value="">口座を選ばない（金額を手で入れる）</option>
+        <select value={data.asset_id || ''} onChange={e => onChange('asset_id', e.target.value)} style={inputStyle}>
+          <option value="">選ばない（金額を手入力）</option>
           {assets.filter(asset => asset.type !== 'credit').map(asset => (
             <option key={asset.id} value={asset.id} disabled={usedAssetIds.includes(asset.id)}>
-              {asset.name}（¥{(Number(asset.balance) || 0).toLocaleString()}）{usedAssetIds.includes(asset.id) ? ' ・ほかの目標で使用中' : ''}
+              {asset.name}（¥{(Number(asset.balance) || 0).toLocaleString()}）{usedAssetIds.includes(asset.id) ? ' ・使用中' : ''}
             </option>
           ))}
         </select>
-        <div style={{ fontSize: '13px', color: muted, marginTop: '4px' }}>
-          {data.asset_id ? 'この口座の残高が、目標の金額になります。貯金は「振替」でこの口座に移すだけです' : '口座を選ぶと、口座の残高から自動で金額が出ます'}
-        </div>
+        {data.asset_id && <div style={{ fontSize: '13px', color: muted, marginTop: '6px' }}>口座の残高＝貯まった額</div>}
       </div>
       {!data.asset_id && (
-        <div style={{ marginBottom: '10px' }}>
-          <label style={labelStyle}>今の金額（円）</label>
+        <div style={field}>
+          <label style={labelStyle}>今の金額</label>
           <input type="number" inputMode="numeric" value={data.manual_amount ?? ''} onChange={e => onChange('manual_amount', e.target.value)} placeholder="0" style={inputStyle} />
         </div>
       )}
-      <div style={{ marginBottom: '12px' }}>
-        <label style={labelStyle}>{isEvent ? '日程・期限' : '目標期限（任意）'}</label>
+      <div style={field}>
+        <label style={labelStyle}>{isEvent ? '日程' : '期限（なくてもOK）'}</label>
         <input value={data.due_date} onChange={e => onChange('due_date', e.target.value)}
           placeholder={isEvent ? '例：2027年8月' : '例：2029年'} style={inputStyle} />
       </div>
-      <div style={{ marginBottom: '12px' }}>
+      <div style={{ marginBottom: '20px' }}>
         <label style={labelStyle}>色</label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {PRESET_COLORS.map(c => (
-            <div key={c} onClick={() => onChange('color', c)} style={{
-              width: '24px', height: '24px', borderRadius: '50%', background: c, cursor: 'pointer',
-              border: data.color === c ? '3px solid #fff' : '2px solid transparent',
-            }} />
-          ))}
-        </div>
+        <ColorSwatches colors={PRESET_COLORS} value={data.color} onChange={color => onChange('color', color)} />
       </div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <button onClick={onSave} style={{ flex: 1, padding: '10px', background: accent, color: '#fff', border: 'none', borderRadius: '4px', fontSize: '15px', cursor: 'pointer' }}>{saveLabel}</button>
-        <button onClick={onCancel} style={{ flex: 1, padding: '10px', background: dm ? '#252a3a' : '#f5f2ee', color: muted, border: 'none', borderRadius: '4px', fontSize: '15px', cursor: 'pointer' }}>キャンセル</button>
+        <button onClick={onCancel} style={{ flex: 1, padding: '12px', background: surface, color: muted, border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', cursor: 'pointer' }}>キャンセル</button>
+        <button onClick={onSave} style={{ flex: 2, padding: '12px', background: accent, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>{saveLabel}</button>
       </div>
     </div>
   )

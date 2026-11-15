@@ -100,13 +100,136 @@ a {
 }
 /* ===== アニメーション ===== */
 
-/* 1. ボタン・カードを押した瞬間に少し沈む */
+/* 1. ボタン・カード：押すと沈んで少し暗くなり、離すとばねのように戻る。色の切り替えもふわっと */
 button, .pressable {
-  transition: transform 0.12s ease;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease,
+    background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   -webkit-tap-highlight-color: transparent;
 }
 button:not(:disabled):active, .pressable:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
+  filter: brightness(0.94);
+  transition-duration: 0.08s;
+}
+@media (hover: hover) {
+  button:not(:disabled):hover, .pressable:hover {
+    filter: brightness(1.04);
+  }
+}
+
+/* 選んだチップ（カテゴリ・支払い方法など）が小さくはねる */
+[data-selected="true"] {
+  animation: chipPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes chipPop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.06); }
+}
+
+/* 色の丸：指をのせると少し大きく、選ぶとぽんと大きくなって ✓ */
+.swatch {
+  position: relative;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  .swatch:hover { transform: scale(1.1); }
+}
+.swatch[aria-pressed="true"] {
+  transform: scale(1.18);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+.swatch[aria-pressed="true"]::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  animation: popIn 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* ON/OFF スイッチのつまみが弾むように動く */
+.switch > div {
+  transition: left 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+/* お知らせが下からすっと出る／確認の小窓がふわっと出る */
+.toast-in {
+  animation: toastIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 18px); }
+}
+.modal-in {
+  animation: modalIn 0.22s ease-out both;
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.95); }
+}
+
+/* 明細：初めて開いたとき1行目が少し左にすべって「左にずらすと消せる」を見せる */
+.swipe-hint {
+  animation: swipeHint 1.3s ease-in-out 0.7s both;
+}
+@keyframes swipeHint {
+  0%, 100% { transform: translateX(0); }
+  35%, 60% { transform: translateX(-64px); }
+}
+
+/* 並び替えできる一覧：初めて開いたとき1行目がふわっと浮いて戻る（長押しで動かせるお手本） */
+.lift-hint {
+  animation: liftHint 1.4s ease-in-out 0.8s both;
+}
+@keyframes liftHint {
+  0%, 100% { transform: none; box-shadow: none; }
+  30%, 65% { transform: translateY(-4px) scale(1.03); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2); }
+}
+
+/* 予算がまだ空のとき、押す場所がゆっくり光る */
+.glow-hint {
+  animation: glowHint 2.2s ease-in-out infinite;
+}
+.rise-stagger > .glow-hint {
+  animation: riseIn 0.4s ease backwards, glowHint 2.2s ease-in-out 0.5s infinite;
+}
+@keyframes glowHint {
+  0%, 100% { box-shadow: 0 0 0 0 var(--glow, rgba(0, 0, 0, 0.12)); }
+  50% { box-shadow: 0 0 0 6px var(--glow, rgba(0, 0, 0, 0.12)); }
+}
+
+/* 画像の位置合わせのお手本：指が動いて「ずらす」「2本指で広げる」を見せる */
+.hint-finger {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+.hint-finger.a { animation: hintA 2.8s ease-in-out 2 both; }
+.hint-finger.b { animation: hintB 2.8s ease-in-out 2 both; }
+@keyframes hintA {
+  0% { transform: translate(-28px, 0); opacity: 0; }
+  10% { opacity: 1; }
+  40% { transform: translate(28px, 0); opacity: 1; }
+  48% { transform: translate(0, 0); opacity: 0; }
+  55% { transform: translate(-8px, -8px); opacity: 1; }
+  85% { transform: translate(-34px, -34px); opacity: 1; }
+  100% { transform: translate(-34px, -34px); opacity: 0; }
+}
+@keyframes hintB {
+  0%, 50% { transform: translate(8px, 8px); opacity: 0; }
+  55% { opacity: 1; }
+  85% { transform: translate(34px, 34px); opacity: 1; }
+  100% { transform: translate(34px, 34px); opacity: 0; }
 }
 
 /* 3. 予算・目標のバーが左から伸びる */

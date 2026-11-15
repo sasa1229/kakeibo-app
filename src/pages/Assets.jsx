@@ -5,7 +5,8 @@ import { byManualOrder } from '../lib/cachedOrder'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { format } from 'date-fns'
 import { getReadableColors, getTheme } from '../lib/theme'
-import { moveItem, sortOrderChanges } from '../lib/sortOrder'
+import { sortOrderChanges } from '../lib/sortOrder'
+import SortableList from '../components/SortableList'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
@@ -17,6 +18,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { getAssetBalanceDelta } from '../lib/assetCalculations'
 import { useCountUp } from '../hooks/useCountUp'
+import ColorSwatches from '../components/ColorSwatches'
 
 const CURRENCIES = [
   { code: 'JPY', symbol: '¥',   label: '円 (JPY)' },
@@ -69,10 +71,8 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   // 口座・カードの詳細は別の画面で開く（履歴に積むので「戻る」で一覧へ戻れる）
   const detailKind = location.state?.assetDetail || null
   const detailId = location.state?.assetDetailId || null
-  const [reordering, setReordering] = useState(false)
   const [iconCrop, setIconCrop] = useState(null)
   const iconFileRef = useRef(null)
-  const [reorderSaving, setReorderSaving] = useState(false)
   const [assets, setAssets] = useState([])
   const [transactions, setTransactions] = useState([])
   const [goals, setGoals] = useState([])
@@ -116,28 +116,34 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   }
   function closeDetail() { navigate(-1) }
 
-  async function saveOrder() {
+  async function saveOrder(table, rows, field) {
     if (!isOnline) {
       setNotice({ type: 'error', title: '並び順を保存できませんでした', message: '通信できる状態でお試しください。' })
+      fetchAssets()
       return
     }
-    setReorderSaving(true)
-    const results = await Promise.all(sortOrderChanges(assets).map(change =>
-      supabase.from('assets').update({ sort_order: change.sort_order }).eq('id', change.id).eq('user_id', session.user.id)))
-    setReorderSaving(false)
+    const changes = rows
+      .map((row, index) => ({ id: row.id, value: index + 1, previous: row[field] }))
+      .filter(change => change.value !== change.previous)
+    const results = await Promise.all(changes.map(change =>
+      supabase.from(table).update({ [field]: change.value }).eq('id', change.id).eq('user_id', session.user.id)))
     const failed = results.find(result => result.error)
     if (failed) {
-      setNotice({ type: 'error', title: '並び順を保存できませんでした', message: getUserErrorMessage(failed.error, '並び順の保存に失敗しました'), onRetry: saveOrder })
-      return
+      setNotice({ type: 'error', title: '並び順を保存できませんでした', message: getUserErrorMessage(failed.error, '並び順の保存に失敗しました') })
+      fetchAssets()
     }
-    setReordering(false)
-    fetchAssets()
   }
 
-  function cancelReorder() {
-    setReordering(false)
-    fetchAssets()
+  function reorderAssets(next) {
+    setAssets(next.map((asset, index) => ({ ...asset, sort_order: index + 1 })))
+    saveOrder('assets', next, 'sort_order')
   }
+
+  function reorderGoals(next) {
+    setGoals(next.map((goal, index) => ({ ...goal, priority: index + 1 })))
+    saveOrder('goals', next, 'priority')
+  }
+
   useEffect(() => {
     const handler = () => setNavStyle(localStorage.getItem('navStyle') || 'bottom')
     window.addEventListener('navStyleChange', handler)
@@ -371,7 +377,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </label>
               <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
                 placeholder="0" style={inputStyle} />
-              {showEdit && <div style={{ fontSize: '13px', color: muted, marginTop: '5px' }}>実際の残高とずれた場合の修正用です。通常の増減は収支追加・振替から記録してください。</div>}
+              {showEdit && <div style={{ fontSize: '13px', color: muted, marginTop: '5px' }}>ずれたときの修正用</div>}
             </div>
             <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -418,14 +424,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div style={{ marginBottom: '12px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '8px', display: 'block' }}>カラー</label>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {COLORS.map(c => (
-                  <button key={c} className="swatch" onClick={() => setForm(f => ({ ...f, color: c }))} style={{
-                    width: '28px', height: '28px', borderRadius: '50%', background: c,
-                    border: form.color === c ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer',
-                  }} />
-                ))}
-              </div>
+              <ColorSwatches colors={COLORS} value={form.color} onChange={c => setForm(f => ({ ...f, color: c }))} />
             </div>
             <div style={{ display: 'flex', gap: '8px', position: 'sticky', bottom: 0, background: surface, padding: '12px 0 20px', marginTop: '4px', borderTop: `1px solid ${border}` }}>
               <button onClick={() => { setShowAdd(false); setShowEdit(null) }} style={{
@@ -500,30 +499,16 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '4px 2px 8px' }}>
-                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{reordering ? '↑↓で順番を変更' : '口座・資産'}</span>
-                {!reordering && assets.length > 1 && (
-                  <button onClick={() => setReordering(true)} style={{ padding: '6px 14px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }}>並び替え</button>
-                )}
+                <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>口座・資産</span>
               </div>
-              {assets.map((asset, index) => {
+              <SortableList items={assets} onReorder={reorderAssets} hintKey="sortHintAssets" renderItem={asset => {
                 const currency = assetCurrencies[asset.id] || 'JPY'
                 const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
                 const icon = (
                   <AssetBadge asset={asset} size={42} />
                 )
-                if (reordering) {
-                  const arrow = disabled => ({ width: '42px', height: '42px', borderRadius: '12px', fontSize: '18px', background: surface, border: `1px solid ${border}`, color: ink, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.35 : 1, flexShrink: 0 })
-                  return (
-                    <div key={asset.id} style={rowCard}>
-                      {icon}
-                      <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>{asset.name}</span>
-                      <button aria-label={`${asset.name}を上へ`} disabled={index === 0} onClick={() => setAssets(moveItem(assets, asset.id, -1))} style={arrow(index === 0)}>↑</button>
-                      <button aria-label={`${asset.name}を下へ`} disabled={index === assets.length - 1} onClick={() => setAssets(moveItem(assets, asset.id, 1))} style={arrow(index === assets.length - 1)}>↓</button>
-                    </div>
-                  )
-                }
                 return (
-                  <button key={asset.id} onClick={() => openDetail('asset', asset.id)} style={{ ...rowCard, cursor: 'pointer' }}>
+                  <button onClick={() => openDetail('asset', asset.id)} style={{ ...rowCard, cursor: 'pointer' }}>
                     {icon}
                     <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>
                       {asset.name}
@@ -533,18 +518,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     <span aria-hidden="true" style={{ fontSize: '18px', color: muted, flexShrink: 0 }}>›</span>
                   </button>
                 )
-              })}
-              {reordering && (
-                <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-                  <button onClick={saveOrder} disabled={reorderSaving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: reorderSaving ? 'default' : 'pointer', opacity: reorderSaving ? 0.6 : 1 }}>{reorderSaving ? '保存中...' : '完了'}</button>
-                  <button onClick={cancelReorder} disabled={reorderSaving} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
-                </div>
-              )}
+              }} />
             </>
           )}
 
           {/* 貯金目標（押すと詳しい画面・編集） */}
-          {!loading && !reordering && (
+          {!loading && (
             <div style={{ marginTop: '18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 2px 8px' }}>
                 <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>
@@ -554,12 +533,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               </div>
               {goals.length === 0 ? (
                 <div style={{ fontSize: '15px', color: muted, padding: '12px 4px' }}>まだ目標がありません</div>
-              ) : goals.map(goal => {
+              ) : <SortableList items={goals} onReorder={reorderGoals} hintKey="sortHintGoals" renderItem={goal => {
                 const current = goalAmount(goal, assets)
                 const goalAsset = assets.find(asset => asset.id === goal.asset_id)
                 const pct = goal.target_amount > 0 ? Math.min(100, Math.max(0, Math.round(current / goal.target_amount * 100))) : 0
                 return (
-                  <button key={goal.id} onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer' }}>
+                  <button onClick={() => navigate('/goals', { state: { goalDetailId: goal.id } })} style={{ width: '100%', display: 'block', textAlign: 'left', background: card, border: `1px solid ${border}`, borderRadius: '12px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</span>
                       <span style={{ fontSize: '15px', color: ink, flexShrink: 0 }}><b>¥{current.toLocaleString()}</b><span style={{ color: muted }}> / ¥{(goal.target_amount || 0).toLocaleString()}</span></span>
@@ -571,7 +550,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     </div>
                   </button>
                 )
-              })}
+              }} />}
             </div>
           )}
 

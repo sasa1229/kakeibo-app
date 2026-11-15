@@ -212,7 +212,7 @@ useEffect(() => {
               </button>
             )}
             {!isSignUp && (
-              <p style={{ fontSize: '12px', color: '#9a918a', margin: '0 0 14px', textAlign: 'center' }}>見本データ入りのアカウントで触れます。データは毎朝もとに戻ります</p>
+              <p style={{ fontSize: '12px', color: '#9a918a', margin: '0 0 14px', textAlign: 'center' }}>見本データで試せます（毎朝リセット）</p>
             )}
 
             <button onClick={handleGoogle} style={{

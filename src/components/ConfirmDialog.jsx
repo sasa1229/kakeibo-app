@@ -9,7 +9,7 @@ export default function ConfirmDialog({ dialog, darkMode, accent, onClose }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} onClick={onClose} />
-      <div style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '16px', width: '100%', maxWidth: '360px', padding: '22px', zIndex: 1, boxShadow: '0 8px 28px rgba(0,0,0,0.22)' }}>
+      <div className="modal-in" style={{ position: 'relative', background: dm ? '#1a1d2e' : '#fff', borderRadius: '16px', width: '100%', maxWidth: '360px', padding: '22px', zIndex: 1, boxShadow: '0 8px 28px rgba(0,0,0,0.22)' }}>
         {dialog.title && (
           <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '8px' }}>{dialog.title}</div>
         )}

@@ -14,13 +14,13 @@ import {
 import { getUserErrorMessage } from '../lib/userError'
 
 const SUPPORT_MESSAGES = {
-  'ios-not-installed': 'iPhoneでは、Safariの共有ボタンから「ホーム画面に追加」したアプリで開くと通知を使えます。',
+  'ios-not-installed': 'iPhoneは「ホーム画面に追加」したアプリで使えます',
   unsupported: 'このブラウザは通知に対応していません。',
   'not-configured': '通知の設定がまだ完了していません（管理者向け: docs/PUSH_NOTIFICATIONS.md）。',
 }
 
 function pushErrorMessage(error) {
-  if (error?.message === 'permission-denied') return '通知がブロックされています。端末やブラウザの設定で、このアプリの通知を許可してください。'
+  if (error?.message === 'permission-denied') return '通知がブロックされています。端末の設定で許可してください'
   if (error?.message === 'service-worker-unavailable') return 'アプリの準備がまだできていません。少し待ってからもう一度お試しください。'
   return getUserErrorMessage(error, '通知の設定に失敗しました')
 }
@@ -66,7 +66,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
         await saveNotificationSettings(userId, next)
         setSettings(next)
         setDeviceOn(true)
-        setMessage({ type: 'ok', text: 'この端末への通知をオンにしました。「テスト通知」で確認できます。' })
+        setMessage({ type: 'ok', text: '通知をオンにしました' })
       }
     } catch (error) {
       setMessage({ type: 'error', text: pushErrorMessage(error) })
@@ -94,8 +94,8 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
     try {
       const result = await sendTestPush()
       setMessage(result?.delivered > 0
-        ? { type: 'ok', text: 'テスト通知を送りました。数秒以内に届きます。' }
-        : { type: 'error', text: '通知を送れませんでした。いったんオフにして、もう一度オンにしてください。' })
+        ? { type: 'ok', text: 'テスト通知を送りました' }
+        : { type: 'error', text: '送れませんでした。オフ→オンを試してください' })
     } catch (error) {
       setMessage({ type: 'error', text: pushErrorMessage(error) })
     } finally {
@@ -149,16 +149,16 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
 
             {deviceOn && (
               <>
-                {row('カード引き落とし', '引き落とし日の前に、金額と口座の残高をお知らせ（朝9時ごろ）', settings.enabled, () => update({ enabled: !settings.enabled }),
+                {row('カード引き落とし', '引き落とし前に金額と残高（朝9時）', settings.enabled, () => update({ enabled: !settings.enabled }),
                   <select aria-label="お知らせのタイミング" value={settings.daysBefore} onChange={e => update({ daysBefore: Number(e.target.value) })} style={selectStyle}>
                     {REMINDER_DAY_OPTIONS.map(days => <option key={days} value={days}>引き落とし日の{days === 0 ? '当日' : reminderDaysLabel(days)}</option>)}
                   </select>)}
-                {row('記録のリマインド', 'その日まだ記録していないときに「記録しましたか？」とお知らせ', settings.recordEnabled, () => update({ recordEnabled: !settings.recordEnabled }),
+                {row('記録のリマインド', '記録がない日にお知らせ', settings.recordEnabled, () => update({ recordEnabled: !settings.recordEnabled }),
                   <select aria-label="リマインドの時間" value={settings.recordHour} onChange={e => update({ recordHour: Number(e.target.value) })} style={selectStyle}>
                     {RECORD_HOUR_OPTIONS.map(hour => <option key={hour} value={hour}>毎日 {hour}時</option>)}
                   </select>)}
-                {row('予算の通知', 'カテゴリの予算を8割使ったとき・超えたときにお知らせ', settings.budgetEnabled, () => update({ budgetEnabled: !settings.budgetEnabled }))}
-                {row('週1回の振り返り', '日曜の夜8時に、今週の支出と気を付けたいカテゴリをお知らせ', settings.weeklyEnabled, () => update({ weeklyEnabled: !settings.weeklyEnabled }))}
+                {row('予算の通知', '予算の8割・超えたとき', settings.budgetEnabled, () => update({ budgetEnabled: !settings.budgetEnabled }))}
+                {row('週1回の振り返り', '日曜20時に今週のふりかえり', settings.weeklyEnabled, () => update({ weeklyEnabled: !settings.weeklyEnabled }))}
                 <button onClick={sendTest} disabled={busy}
                   style={{ width: '100%', marginTop: '4px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
                   この端末にテスト通知を送る

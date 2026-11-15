@@ -245,7 +245,7 @@ export default function App() {
       <div className="main-content">
           {isDemoUser(session.user) && (
             <div style={{ background: darkMode ? '#3a3000' : '#fff7d6', color: darkMode ? '#fde68a' : '#7a5b00', fontSize: '13px', textAlign: 'center', padding: '6px 12px' }}>
-              デモ用のアカウントです。自由に触ってOK・データは毎朝4時にもとに戻ります
+              デモ中・自由に触ってOK（毎朝4時にリセット）
             </div>
           )}
           <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>

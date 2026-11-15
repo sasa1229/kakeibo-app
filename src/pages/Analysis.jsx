@@ -547,7 +547,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
           <>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '8px' }}>AI分析について</div>
-              <div style={{ fontSize: '15px', color: ink, lineHeight: '1.7' }}>今月の支出データを分析して、節約のアドバイスを表示します。</div>
+              <div style={{ fontSize: '15px', color: ink, lineHeight: '1.7' }}>今月の支出から節約のヒントを出します</div>
             </div>
             <button onClick={handleAiAnalysis} disabled={catData.length === 0} style={{
               width: '100%', padding: '14px',

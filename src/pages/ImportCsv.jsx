@@ -98,7 +98,7 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
       const text = decodeCsvBuffer(await file.arrayBuffer())
       const next = parseTransactionsCsv(parseCsv(text))
       if (!next.format) {
-        setNotice({ type: 'error', title: '形式を判定できません', message: 'マネーフォワードME・Zaim・このアプリのCSVに対応しています。日付と金額の列があるCSVか確認してください。' })
+        setNotice({ type: 'error', title: '形式を判定できません', message: 'マネーフォワードME・Zaim・このアプリのCSVに対応。日付と金額の列があるか確認してください' })
         return
       }
       if (next.records.length === 0) {
