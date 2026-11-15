@@ -540,7 +540,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
       {!billsPage && <>
       {/* ヘッダー */}
-      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px 16px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px 16px' }}>
 
         {/* 年月ナビ + 設定（アイコン） */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>

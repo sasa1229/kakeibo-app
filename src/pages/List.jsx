@@ -65,8 +65,8 @@ function SwipeRow({ children, onDelete, id }) {
   }
 
   return (
-    <div id={id} style={{ position: 'relative', marginBottom: '6px', overflow: 'hidden', borderRadius: '12px' }}>
-      <div style={{ position: 'absolute', inset: 0, background: '#b42318', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px', borderRadius: '12px' }}>
+    <div id={id} style={{ position: 'relative', overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', inset: 0, background: '#b42318', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px' }}>
         <button onClick={execDelete} style={{ background: 'none', border: 'none', color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
           <ListIcn type="trash" size={18} color="#fff" />
           <span>削除</span>
@@ -518,9 +518,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const activeFilterLabel = LIST_FILTERS.find(item => item.key === filterType)?.label || ''
   const filterChipStyle = { padding: '4px 11px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${accent}`, background: accentLight, color: accent }
 
-  function paidLabel(t) {
-    return t.is_paid ? '支払済' : '未払い'
-  }
 
   // 一覧の2行目
   function rowSummary(t) {
@@ -528,10 +525,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     if (isTransfer(t.type) || t.type === 'payment' || t.type === 'saving') return [typeLabel, getBalanceImpact(t)].join(' · ')
     const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
     const method = isCard ? t.credit_card : assets.find(a => a.id === t.asset_id)?.name
+    const title = t.memo || t.category
     return [
-      t.category,
+      title === t.category ? '' : t.category,
       method,
-      isCard ? paidLabel(t) : '',
       t.advance_amount > 0 ? `立替 ¥${t.advance_amount.toLocaleString()}` : '',
     ].filter(Boolean).join(' · ')
   }
@@ -753,7 +750,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {!subPageContent && <>
       {/* ヘッダー */}
-      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>明細</div>
@@ -806,35 +803,30 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         ) : sortedDates.map(date => (
           <div key={date} style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', paddingLeft: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>{format(new Date(date + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
+            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '0 4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ flex: 1 }}>{format(new Date(date + 'T00:00:00'), 'M月d日（EEE）', { locale: ja })}</span>
               {(() => {
                 const dayExp = grouped[date].filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
                 const dayInc = grouped[date].filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0)
                 return (
                   <>
-                    {dayExp > 0 && <span style={{ fontSize: '15px', fontWeight: '400', color: muted }}>-¥{dayExp.toLocaleString()}</span>}
-                    {dayInc > 0 && <span style={{ fontSize: '15px', fontWeight: '400', color: dm ? '#4ade80' : '#15803d' }}>+¥{dayInc.toLocaleString()}</span>}
+                    {dayInc > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: dm ? '#4ade80' : '#15803d' }}>+¥{dayInc.toLocaleString()}</span>}
+                    {dayExp > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: muted }}>¥{dayExp.toLocaleString()}</span>}
                   </>
                 )
               })()}
             </div>
-            {grouped[date].map(t => {
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+            {grouped[date].map((t, index) => {
               const isIncome = t.type === 'income'
               const isSaving = t.type === 'saving'
               const isTransferTx = isTransfer(t.type)
-              const isPaymentTx = t.type === 'payment'
               const isDiscount = isDiscountTx(t)
               const amtColor = isTransferTx ? muted : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : isSaving ? accent : (dm ? '#f87171' : '#b42318')
-              const sign = isTransferTx ? '⇄ ' : isSaving ? (t.amount < 0 ? '↙ ' : '↗ ') : isPaymentTx ? '-' : (isIncome || isDiscount) ? '+' : '-'
+              const sign = isTransferTx ? '⇄ ' : isSaving ? (t.amount < 0 ? '↙ ' : '↗ ') : (isIncome || isDiscount) ? '+' : '-'
               const catColor = getCatColor(t.category)
               const catIcon = getCatIcon(t.category)
-              const hasReceipt = !!t.receipt_url
-              const barColor = isIncome || isPaymentTx ? (dm ? '#4ade80' : '#15803d') : t.type === 'saving' ? accent : isTransferTx ? muted : (dm ? '#f87171' : '#b42318')
               const goal = goals.find(g => g.id === t.goal_id)
-              const sourceAsset = assets.find(a => a.id === t.source_asset_id)
-              const destinationAsset = assets.find(a => a.id === t.asset_id)
-              const [typeLabel, typeColor] = getTypeBadge(t)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
                 <SwipeRow key={t.id} id={`tx-${t.id}`} onDelete={() => handleDelete(t.id)}>
@@ -842,11 +834,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
                   transition: 'background 0.8s ease',
-                  border: `1px solid ${(showHighlight && t.id === highlightId) ? (dm ? '#3b6fd4' : '#93c5fd') : border}`,
-                  borderLeft: `3px solid ${barColor}`, borderRadius: '12px',
+                  borderTop: index > 0 ? `1px solid ${border}` : 'none',
                   padding: '11px 14px',
-                  display: 'flex', alignItems: 'center', gap: '10px',
-                  opacity: t.is_paid ? 0.78 : 1,
+                  display: 'flex', alignItems: 'center', gap: '12px',
                 }}>
                   <div style={{ width: '22px', textAlign: 'center', flexShrink: 0 }}>
                     {catIcon && !catIcon.startsWith('ti-')
@@ -856,7 +846,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
-                    <div style={{ fontSize: '15px', color: muted, marginTop: '3px', lineHeight: 1.4 }}>{rowSummary(t)}</div>
+                    {rowSummary(t) && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rowSummary(t)}</div>}
                   </div>
                   <div style={{ fontSize: '15px', fontWeight: '700', color: amtColor, flexShrink: 0 }}>
                     {sign}¥{Math.abs(t.amount).toLocaleString()}
@@ -865,6 +855,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </SwipeRow>
               )
             })}
+            </div>
           </div>
         ))}
       </div>

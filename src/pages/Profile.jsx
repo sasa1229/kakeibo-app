@@ -382,7 +382,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {!settingsSub && <>
       {/* プロフィールカード */}
-      <div style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <div

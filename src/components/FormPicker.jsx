@@ -27,12 +27,10 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
 }
 
 export function SubPage({ title, onBack, colors, children }) {
-  const { accent, border, ink } = colors
-  // 上部の帯は白（ダークモードでは濃い紺）。colors に surface が無いときは文字色から判断する
-  const surface = colors.surface || (ink === '#e8eaf0' ? '#141720' : '#ffffff')
+  const { accent, accentLight, border, ink } = colors
   return (
     <div>
-      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
         <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
         <div style={{ fontSize: '15px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
