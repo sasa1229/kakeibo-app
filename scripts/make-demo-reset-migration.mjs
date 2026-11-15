@@ -36,6 +36,11 @@ const rows = [
   ['prev', 28, 'expense', '食費', 3110, 'スーパー', 'rakuten'],
   ['prev', 28, 'expense', '娯楽・趣味', 2860, '漫画', 'paidy'],
   ['prev', 28, 'expense', '食費', 830, 'コンビニ', 'paypay'],
+  ['prev', 6, 'expense', '日用品', 1980, 'ホームセンター', 'aeon'],
+  ['prev', 13, 'expense', '食費', 3200, 'イオン', 'aeon'],
+  ['prev', 20, 'expense', 'ファッション', 2450, 'くつ下・肌着', 'aeon'],
+  ['prev', 23, 'expense', '食費', 1650, 'イオン', 'aeon'],
+  ['prev', 27, 'expense', '娯楽・趣味', 890, '映画（イオンシネマ）', 'aeon'],
   ['cur', 1, 'expense', '通信費', 2970, 'スマホ代', 'mizuho', true],
   ['cur', 1, 'expense', '娯楽・趣味', 1490, 'Netflix', 'rakuten', true],
   ['cur', 1, 'expense', '食費', 2480, 'スーパー', 'wallet'],
@@ -69,6 +74,8 @@ const rows = [
   ['cur', 23, 'expense', '交際費', 3500, 'カラオケ', 'wallet'],
   ['cur', 26, 'expense', '食費', 2640, 'スーパー', 'rakuten'],
   ['cur', 28, 'expense', '食費', 1150, 'ランチ', 'paypay'],
+  ['cur', 3, 'expense', '食費', 2280, 'イオン', 'aeon'],
+  ['cur', 11, 'expense', '日用品', 1340, 'ホームセンター', 'aeon'],
 ]
 
 const budgets = [['食費', 30000], ['日用品', 5000], ['交通費', 6000], ['通信費', 3000], ['娯楽・趣味', 8000], ['美容・コスメ', 5000], ['交際費', 10000], ['ファッション', 8000], ['その他支出', 3000],
@@ -78,10 +85,10 @@ const txLines = rows.map(([month, day, type, category, amount, memo, pay, recurr
   const dateExpr = `(${month === 'prev' ? 'v_prev' : 'v_cur'} + ${day - 1})`
   const guard = month === 'cur' ? `  if ${dateExpr} <= v_today then\n  ` : '  '
   const end = month === 'cur' ? '\n  end if;' : ''
-  const card = pay === 'rakuten' ? ['credit', '楽天カード'] : pay === 'paidy' ? ['deferred', 'ペイディ'] : null
+  const card = pay === 'rakuten' ? ['credit', '楽天カード', 'v_mizuho'] : pay === 'aeon' ? ['credit', 'イオンカード', 'v_wallet'] : pay === 'paidy' ? ['deferred', 'ペイディ', 'v_mizuho'] : null
   const body = card
     ? `insert into public.transactions (user_id, type, amount, date, category, memo, asset_id, credit_card, is_credit, billing_month, is_paid, is_recurring, created_at)
-    values (v_user, ${q(card[0])}, ${amount}, ${dateExpr}, ${q(category)}, ${q(memo)}, v_mizuho, ${q(card[1])}, ${card[0] === 'credit'}, to_char(${dateExpr} + interval '1 month', 'YYYY-MM'), false, ${recurring}, (${dateExpr})::timestamp + interval '3 hours');`
+    values (v_user, ${q(card[0])}, ${amount}, ${dateExpr}, ${q(category)}, ${q(memo)}, ${card[2]}, ${q(card[1])}, ${card[0] === 'credit'}, to_char(${dateExpr} + interval '1 month', 'YYYY-MM'), false, ${recurring}, (${dateExpr})::timestamp + interval '3 hours');`
     : `insert into public.transactions (user_id, type, amount, date, category, memo, asset_id, is_recurring, created_at)
     values (v_user, ${q(type)}, ${amount}, ${dateExpr}, ${q(category)}, ${q(memo)}, v_${pay}, ${recurring}, (${dateExpr})::timestamp + interval '3 hours');`
   return guard + body + end
@@ -150,9 +157,21 @@ begin
 
   insert into public.payment_services (user_id, name, kind, color, sort_order, billing_day, billing_asset_id) values
     (v_user, '楽天カード', 'credit_card', '#ef4444', 1, 27, v_mizuho),
-    (v_user, 'ペイディ', 'deferred', '#8b5cf6', 2, 10, v_mizuho);
+    (v_user, 'ペイディ', 'deferred', '#8b5cf6', 2, 10, v_mizuho),
+    (v_user, 'イオンカード', 'credit_card', '#3b82f6', 3, 20, v_wallet);
 
 ${txLines}
+
+  -- ペイディは10日引き落とし。過ぎていたら今月分を支払い済みにする
+  if v_cur + 9 <= v_today then
+    insert into public.transactions (user_id, type, amount, date, category, memo, asset_id, payment_ref_ids, is_paid, created_at)
+    select v_user, 'payment', sum(amount), v_cur + 9, 'クレカ支払い', 'ペイディ', v_mizuho, array_agg(id), true, (v_cur + 9)::timestamp + interval '9 hours'
+    from public.transactions
+    where user_id = v_user and credit_card = 'ペイディ' and billing_month = to_char(v_cur, 'YYYY-MM') and coalesce(is_paid, false) = false
+    having count(*) > 0;
+    update public.transactions set is_paid = true
+    where user_id = v_user and credit_card = 'ペイディ' and billing_month = to_char(v_cur, 'YYYY-MM') and type = 'deferred';
+  end if;
 
   -- 立替：飲み会 ¥8,000 のうち、ゆかさんの分 ¥4,000
   if v_cur + 7 <= v_today then

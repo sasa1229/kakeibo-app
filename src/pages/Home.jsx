@@ -55,6 +55,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   // カードの請求：今月／来月の切り替えと、支払ったカード（スタンプを出す）
   const [billTab, setBillTab] = useState('this')
   const [stampCard, setStampCard] = useState(null)
+  const [openBillCards, setOpenBillCards] = useState({})
 
   const { dm, accentLight, bg, surface, ink, border } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
@@ -430,7 +431,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   const yen = value => `¥${Math.abs(value).toLocaleString()}`
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
-  const openHomeSub = kind => { setBillTab('this'); navigate('/home', { state: { homeSub: kind } }) }
+  const openHomeSub = kind => { setBillTab('this'); setOpenBillCards({}); navigate('/home', { state: { homeSub: kind } }) }
   const closeHomeSub = () => navigate(-1)
   // 明細はその明細を使った月で開く（「戻る」で請求の一覧へ戻る）
   const openBillDetail = t => {
@@ -459,6 +460,12 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
       if (!group) { group = { name, items: [] }; groups.push(group) }
       group.items.push(t)
     }
+    for (const group of groups) group.items.sort((a, b) => Number(!!a.is_paid) - Number(!!b.is_paid))
+    if (!isNext) groups.sort((a, b) => Number(a.items.every(t => t.is_paid)) - Number(b.items.every(t => t.is_paid)))
+    const isOpen = name => openBillCards[name] ?? groups.length === 1
+    const toggleCard = name => setOpenBillCards(current => ({ ...current, [name]: !isOpen(name) }))
+    const anyOpen = groups.some(group => isOpen(group.name))
+    const setAll = open => setOpenBillCards(Object.fromEntries(groups.map(group => [group.name, open])))
     const creditLimit = budgets[budgetMode === 'cycle' ? '__cyc_deferredtotal' : '__deferredtotal'] || 0
     const greenC = dm ? '#4ade80' : '#15803d'
     const tabButton = (key, label, amount) => {
@@ -494,6 +501,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </div>
           )}
 
+          {groups.length > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
+              <button className="compact" onClick={() => setAll(!anyOpen)} style={{ border: 'none', background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer', padding: '4px 2px' }}>
+                {anyOpen ? '明細をすべて閉じる ▴' : '明細をすべて開く ▾'}
+              </button>
+            </div>
+          )}
           {groups.length === 0 && <div style={{ fontSize: '15px', color: muted, textAlign: 'center', padding: '28px 12px' }}>{isNext ? '来月の請求予定はまだありません' : 'この月の請求はありません'}</div>}
 
           {groups.map(group => {
@@ -506,7 +520,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             const billingDay = setting?.billing_day ? Math.min(setting.billing_day, endOfMonth(billMonth).getDate()) : null
             const dueDate = billingDay ? new Date(billMonth.getFullYear(), billMonth.getMonth(), billingDay) : null
             const daysLeft = dueDate ? Math.ceil((dueDate - new Date(new Date().toDateString())) / 86400000) : null
-            const amount = isNext ? total : unpaidTotal
+            const amount = isNext || allPaid ? total : unpaidTotal
             const balance = Number(billingAsset?.balance) || 0
             const short = billingAsset ? amount - balance : 0
             const stamped = stampCard === group.name
@@ -550,8 +564,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                   )}
                 </div>
 
-                {/* そのカードの明細 */}
-                <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+                {/* そのカードの明細（開く／閉じる） */}
+                <button type="button" className="compact" onClick={() => toggleCard(group.name)} aria-expanded={isOpen(group.name)}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '8px', marginBottom: isOpen(group.name) ? '8px' : 0, border: 'none', background: 'none', color: muted, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>
+                  明細 {group.items.length}件
+                  <span aria-hidden="true" style={{ display: 'inline-block', transition: 'transform 0.25s', transform: isOpen(group.name) ? 'rotate(180deg)' : 'none' }}>▾</span>
+                </button>
+                {isOpen(group.name) && <div className="modal-in" style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
                   {group.items.map((t, index) => (
                     <div key={t.id} onClick={() => openBillDetail(t)} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', cursor: 'pointer', borderTop: index > 0 ? `1px solid ${border}` : 'none', opacity: t.is_paid ? 0.55 : 1 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -569,7 +588,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                       )}
                     </div>
                   ))}
-                </div>
+                </div>}
               </div>
             )
           })}
