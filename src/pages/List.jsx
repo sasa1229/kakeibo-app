@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { findCategory } from '../lib/categoryLookup'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { CatIcon } from '../lib/catIcons'
 import { readCache, supabase } from '../lib/supabaseOffline'
@@ -440,7 +441,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getCatColor(name) {
-    return categories.find(c => c.name === name)?.color || '#9a918a'
+    return findCategory(categories, name)?.color || '#9a918a'
   }
 
   function getEditCats() {
@@ -497,7 +498,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getCatIcon(name) {
-    return categories.find(c => c.name === name)?.icon || null
+    return findCategory(categories, name)?.icon || null
   }
 
   function getBalanceImpact(t) {
@@ -668,7 +669,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       {editTx && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setEditTx(null)} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto' }}>
+          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '7px' }}><ListIcn type="pencil" size={15} color={ink} /> 取引を編集</div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種別</label>

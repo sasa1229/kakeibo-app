@@ -348,7 +348,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       {(showAdd || showEdit) && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => { setShowAdd(false); setShowEdit(null) }} />
-          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto' }}>
+          <div style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '420px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px' }}>
               {showAdd ? '資産を追加' : '資産を編集'}
             </div>

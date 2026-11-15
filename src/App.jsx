@@ -1,4 +1,6 @@
-import { useEffect, useState, lazy, Suspense } from 'react'
+import { useEffect, useState, Suspense } from 'react'
+import { lazyPage } from './lib/lazyPage'
+import ErrorBoundary from './components/ErrorBoundary'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
@@ -9,19 +11,19 @@ import { isDemoUser } from './lib/demo'
 import { clearOtherAccountStorage } from './lib/accountStorage'
 import { getReadableColors } from './lib/theme'
 
-const Home = lazy(() => import('./pages/Home'))
-const Add = lazy(() => import('./pages/Add'))
-const List = lazy(() => import('./pages/List'))
-const Calendar = lazy(() => import('./pages/Calendar'))
-const Analysis = lazy(() => import('./pages/Analysis'))
-const Goals = lazy(() => import('./pages/Goals'))
-const Profile = lazy(() => import('./pages/Profile'))
-const Assets = lazy(() => import('./pages/Assets'))
-const Budget = lazy(() => import('./pages/BudgetSimple'))
-const RecurringSettings = lazy(() => import('./pages/RecurringSettings'))
-const ImportCsv = lazy(() => import('./pages/ImportCsv'))
-const Rules = lazy(() => import('./pages/Rules'))
-const Advances = lazy(() => import('./pages/Advances'))
+const Home = lazyPage(() => import('./pages/Home'))
+const Add = lazyPage(() => import('./pages/Add'))
+const List = lazyPage(() => import('./pages/List'))
+const Calendar = lazyPage(() => import('./pages/Calendar'))
+const Analysis = lazyPage(() => import('./pages/Analysis'))
+const Goals = lazyPage(() => import('./pages/Goals'))
+const Profile = lazyPage(() => import('./pages/Profile'))
+const Assets = lazyPage(() => import('./pages/Assets'))
+const Budget = lazyPage(() => import('./pages/BudgetSimple'))
+const RecurringSettings = lazyPage(() => import('./pages/RecurringSettings'))
+const ImportCsv = lazyPage(() => import('./pages/ImportCsv'))
+const Rules = lazyPage(() => import('./pages/Rules'))
+const Advances = lazyPage(() => import('./pages/Advances'))
 
 const PALETTE = {
   rose:   { a: '#c47880', al: '#fdf0f2' },
@@ -88,6 +90,12 @@ function SideNav({ darkMode, accentColor }) {
 }
 
 // BottomNavのnavItemsからスワイプ順を自動生成（タブ順を変えたらnavItemsだけ編集でOK）
+
+// 画面でエラーが起きても白い画面にしない（別の画面へ移ったら、もう一度表示してみる）
+function RouteErrorBoundary({ children }) {
+  const location = useLocation()
+  return <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>
+}
 
 function AddWithMonth(props) {
   const location = useLocation()
@@ -248,6 +256,7 @@ export default function App() {
               デモ中・自由に触ってOK（毎朝4時にリセット）
             </div>
           )}
+          <RouteErrorBoundary>
           <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
             <Routes>
               <Route path="/" element={<Navigate to="/add" replace />} />
@@ -267,6 +276,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/add" />} />
             </Routes>
           </Suspense>
+          </RouteErrorBoundary>
         </div>
 
       {/* スマホ用BottomNav */}

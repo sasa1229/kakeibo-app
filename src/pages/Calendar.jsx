@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { findCategory } from '../lib/categoryLookup'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ViewSwitch from '../components/ViewSwitch'
 import { supabase } from '../lib/supabaseOffline'
@@ -62,10 +63,10 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getCatColor(name) {
-    return categories.find(c => c.name === name)?.color || '#9a918a'
+    return findCategory(categories, name)?.color || '#9a918a'
   }
   function getCatIcon(name) {
-    return categories.find(c => c.name === name)?.icon || null
+    return findCategory(categories, name)?.icon || null
   }
 
   const dayMap = {}

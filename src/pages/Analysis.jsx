@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { findCategory } from '../lib/categoryLookup'
 import { supabase } from '../lib/supabaseOffline'
 import { addDays, endOfMonth, format, startOfMonth, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -70,10 +71,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getCatColor(name) {
-    return categories.find(c => c.name === name)?.color || '#9a918a'
+    return findCategory(categories, name)?.color || '#9a918a'
   }
   function getCatIconId(name) {
-    return categories.find(c => c.name === name)?.icon || null
+    return findCategory(categories, name)?.icon || null
   }
 
   const catMap = {}

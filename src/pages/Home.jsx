@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { findCategory } from '../lib/categoryLookup'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { readCache, supabase } from '../lib/supabaseOffline'
 import { byManualOrder } from '../lib/cachedOrder'
@@ -326,11 +327,11 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   }
 
   function getCatColor(name) {
-    return categories.find(c => c.name === name)?.color || '#9a918a'
+    return findCategory(categories, name)?.color || '#9a918a'
   }
 
   function getCatIcon(name) {
-    return categories.find(c => c.name === name)?.icon || null
+    return findCategory(categories, name)?.icon || null
   }
 
 

@@ -134,6 +134,13 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   useEffect(() => { fetchAll() }, [])
+  // 開いている間は後ろの画面をスクロールさせない（閉じたら元に戻す）
+  useEffect(() => {
+    const { body } = document
+    const previous = { overflow: body.style.overflow, touchAction: body.style.touchAction }
+    body.style.overflow = 'hidden'
+    return () => { body.style.overflow = previous.overflow; body.style.touchAction = previous.touchAction }
+  }, [])
 
   async function fetchAll() {
     setLoading(true)
@@ -227,7 +234,18 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           .neq('is_paid', true)
       }
     } else {
-      await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id)
+      const { error } = await supabase.from('categories').update({ name: editName.trim(), color: editColor, icon: editIcon || null }).eq('id', item.id).eq('user_id', session.user.id)
+      if (error) return setNotice({ type: 'error', title: '保存できませんでした', message: getUserErrorMessage(error, 'カテゴリの保存に失敗しました') })
+      if (editName.trim() !== item.name) {
+        // 名前を変えたら、これまでの明細などの名前も変える（色やアイコンが一致しなくならないように）
+        const newName = editName.trim()
+        const types = item.type === 'income' ? ['income'] : item.type === 'expense' ? ['expense', 'credit', 'deferred'] : [item.type]
+        await Promise.all([
+          supabase.from('transactions').update({ category: newName }).eq('user_id', session.user.id).eq('category', item.name).in('type', types),
+          item.type === 'expense' ? supabase.from('recurring_schedules').update({ category: newName }).eq('user_id', session.user.id).eq('category', item.name) : Promise.resolve(),
+          supabase.from('categorization_rules').update({ category: newName }).eq('user_id', session.user.id).eq('category', item.name).eq('type', item.type),
+        ])
+      }
       if (item.type === 'expense' && editName.trim() !== item.name) {
         const newName = editName.trim()
         const matchingKeys = budgetKeys.filter(k => isBudgetKeyForCategory(k, item.name))
@@ -288,7 +306,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 200, overscrollBehavior: 'contain', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto' }}>
       <div style={{ background: bg, borderRadius: '16px', width: '100%', maxWidth: '480px', maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
@@ -312,7 +330,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
           ))}
         </div>
 
-        <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+        <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: '12px 16px' }}>
           {adding && (
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }}>
               <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>色を選択</div>
