@@ -915,10 +915,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   })()
   const dateRelative = date === todayKey ? '今日' : date === yesterdayKey ? '昨日' : ''
   const stepButton = { width: '40px', height: '40px', minHeight: '40px', flexShrink: 0, borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '18px', cursor: 'pointer' }
-  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }
+  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', borderTop: `1px solid ${border}` }
   const memoInputStyle = { flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: ink, fontSize: '15px', textAlign: 'right', padding: '8px 0' }
   const dateRow = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', boxSizing: 'border-box' }}>
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{tab === 'deferred' ? '使った日' : '日付'}</span>
       {dateRelative && <span style={{ fontSize: '13px', color: accent, background: accentLight, padding: '2px 8px', borderRadius: '999px', fontWeight: '700', flexShrink: 0 }}>{dateRelative}</span>}
       <button type="button" className="compact" aria-label="前の日" onClick={() => shiftDate(-1)} style={{ ...stepButton, marginLeft: 'auto' }}>‹</button>
@@ -1000,6 +1000,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const submitLabel = tab === 'transfer' ? '振替する'
     : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する')
     : isPointDiscount ? 'ポイントを適用する' : '追加する'
+  const amountNumber = parseInt(amountValue) || 0
+  const submitText = amountNumber > 0 && /する$/.test(submitLabel) && !isPointDiscount ? `¥${amountNumber.toLocaleString()} を${submitLabel.replace(/する$/, '')}` : submitLabel
   const submitDoneLabel = tab === 'transfer' ? '振替しました！' : isPointDiscount ? '適用しました！' : '追加しました！'
 
   return (
@@ -1029,13 +1031,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>収支を追加</div>
           </div>
-          <button onClick={() => setShowCatManager(true)} style={{
-            background: surface, border: `1px solid ${accent}`, color: accent,
-            padding: '8px 14px', borderRadius: '16px', fontSize: '15px',
-            cursor: 'pointer', fontWeight: '700', flexShrink: 0,
-            display: 'flex', alignItems: 'center', gap: '5px',
+          <button className="compact" aria-label="カテゴリ管理" title="カテゴリ管理" onClick={() => setShowCatManager(true)} style={{
+            width: '40px', height: '40px', minHeight: '40px', borderRadius: '50%', padding: 0, flexShrink: 0,
+            background: surface, border: `1px solid ${border}`, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <AddIcn type="gear" size={13} color={accent} /> カテゴリ管理
+            <AddIcn type="gear" size={18} color={muted} />
           </button>
         </div>
       </div>
@@ -1060,18 +1061,22 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
         {mode !== 'transfer' && frequentRow}
 
-        {/* 金額 */}
-        <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
-          <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
-            <button className="compact" onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '13px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '8px', padding: '2px 8px', cursor: 'pointer' }}>
-              {showNumpad ? 'キーボード' : 'テンキー'}
+        {/* 金額：真ん中に大きく。色は支出＝赤・収入＝緑・振替＝青 */}
+        <div style={{ position: 'relative', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px 14px 12px', marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '13px', color: muted }}>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
+            <button className="compact" aria-label={showNumpad ? 'キーボードで入力' : 'テンキーで入力'} title={showNumpad ? 'キーボード' : 'テンキー'} onClick={() => setShowNumpad(v => !v)}
+              style={{ width: '34px', height: '34px', minHeight: '34px', borderRadius: '10px', padding: 0, border: `1px solid ${showNumpad ? modeColor(mode) : border}`, background: showNumpad ? `${modeColor(mode)}14` : surface, cursor: 'pointer', display: 'grid', gridTemplateColumns: 'repeat(3, 4px)', gap: '3px', alignContent: 'center', justifyContent: 'center' }}>
+              {Array.from({ length: 9 }, (_, i) => <span key={i} style={{ width: '4px', height: '4px', borderRadius: '1px', background: showNumpad ? modeColor(mode) : muted }} />)}
             </button>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '4px', cursor: 'text', color: modeColor(mode) }}>
+            <span style={{ fontSize: '24px', fontWeight: '800' }}>¥</span>
+            <input ref={amountInputRef} type="number" inputMode="numeric" enterKeyHint="next" value={amountValue} onChange={e => setAmountValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); memoInputRef.current?.focus() } }}
+              readOnly={showNumpad} aria-label="金額"
+              placeholder="0" data-size="big" style={{ width: `${Math.max(1, String(amountValue || '0').length) + 0.6}ch`, maxWidth: '100%', fontSize: '40px', fontWeight: '800', textAlign: 'center', border: 'none', outline: 'none', background: 'transparent', color: modeColor(mode), padding: 0 }} />
           </label>
-          <input ref={amountInputRef} type="number" inputMode="numeric" enterKeyHint="next" value={amountValue} onChange={e => setAmountValue(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); memoInputRef.current?.focus() } }}
-            readOnly={showNumpad}
-            placeholder="0" data-size="big" style={{ ...inputStyle, fontSize: '28px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
         </div>
         {showNumpad && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
@@ -1128,10 +1133,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           </>
         )}
 
-        {dateRow}
-
-        {/* メモ（打つと過去のメモが候補に出る） */}
-        <div style={{ ...sectionGap, position: 'relative' }}>
+        {/* 日付・メモ・その他を1枚のカードに */}
+        <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '8px' }}>
+          {dateRow}
           <div style={memoRowStyle}>
             <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
             <input ref={memoInputRef} type="text" aria-label="メモ" enterKeyHint="done" value={memoValue}
@@ -1140,6 +1144,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
               placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isPointDiscount ? '例：誕生日ポイント' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
           </div>
+          {mode === 'expense' && !isPointDiscount && (
+            <button type="button" onClick={() => openSubPage('other')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ fontSize: '15px', color: muted }}>その他</span>
+              <span style={{ marginLeft: 'auto', fontSize: '15px', color: otherSummary ? ink : muted, fontWeight: otherSummary ? '700' : '400' }}>{otherSummary || 'なし'}</span>
+              <span aria-hidden="true" style={{ fontSize: '18px', color: muted }}>›</span>
+            </button>
+          )}
+        </div>
+        {/* メモの候補（打つと過去のメモが出る） */}
+        <div style={{ ...sectionGap, position: 'relative' }}>
           {memoFocused && memoSuggestions.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
               {memoSuggestions.map(item => (
@@ -1157,7 +1171,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           )}
         </div>
 
-        {mode === 'expense' && !isPointDiscount && <PickerRow label="その他" value={otherSummary} placeholder="なし" onClick={() => openSubPage('other')} colors={pickerColors} />}
 
         {!isOnline && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '15px', color: dm ? '#fca5a5' : '#b42318' }}>
@@ -1171,16 +1184,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))',
         }}>
           <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline} style={{
-            width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#15803d') : accent,
+            width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#15803d') : modeColor(mode),
             color: '#fff', border: 'none', borderRadius: '12px', boxShadow: isSideNav ? 'none' : '0 4px 14px rgba(0,0,0,0.18)',
             fontSize: '15px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
-            opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
+            opacity: (loading || !isOnline) ? 0.7 : amountNumber > 0 || done ? 1 : 0.55, transition: 'background 0.3s, opacity 0.2s',
           }}>
             {done
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><span className="pop-in" style={{ display: 'inline-flex' }}><AddIcn type="check" size={17} color="#fff" /></span> {submitDoneLabel}</span>
               : loading ? '処理中...'
               : !isOnline ? 'オフラインでは利用できません'
-              : submitLabel}
+              : submitText}
           </button>
         </div>
       </div>
