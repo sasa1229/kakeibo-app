@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(21);
+select plan(25);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -111,6 +111,25 @@ select ok(
 select is(
   (select count(*) from public.transactions where memo = '来月開始' and date = '2026-10-01'), 1::bigint,
   '削除された月がもう一度記録される'
+);
+
+-- ON/OFFの繰り返しなどでlast_paid_monthが古い状態に戻っても、既に明細がある月は重複して作られない
+update public.recurring_schedules set last_paid_month = '2026-09' where name = '家賃';
+select is(
+  (select count(*) from public.transactions where memo = '家賃'), 4::bigint,
+  '重複チェック前の家賃の明細件数は4件'
+);
+select is(
+  (public.apply_due_recurring('2026-11-05')->>'created')::int, 0,
+  'last_paid_monthが巻き戻っていても、既に明細がある月は重複して作られない'
+);
+select is(
+  (select count(*) from public.transactions where memo = '家賃'), 4::bigint,
+  '家賃の明細件数は増えない'
+);
+select is(
+  (select last_paid_month from public.recurring_schedules where name = '家賃'), '2026-11',
+  '既存の明細を確認したうえでlast_paid_monthは正しい月まで戻される'
 );
 
 -- 紐づけていた口座が削除されていた場合：記録はするが、asset_missing件数で知らせる
