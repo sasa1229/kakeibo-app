@@ -26,20 +26,31 @@ const LONG_PRESS_MS = 2000
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
-// 伸びていき、到達すると削除（undoできるトーストが出るonDelete）を呼ぶ
-function LongPressRow({ children, onDelete, id, hint = false }) {
+// 伸びていき、到達すると削除確認（onDelete）を呼ぶ。確認をキャンセルされたら
+// confirming が false に戻るので、それを見て赤いバーを元に戻す
+function LongPressRow({ children, onDelete, id, hint = false, confirming = false }) {
   const rowRef = useRef(null)
   const fillRef = useRef(null)
   const timerRef = useRef(null)
   const rafRef = useRef(null)
   const startPos = useRef(null)
   const firedRef = useRef(false)
+  const wasConfirmingRef = useRef(false)
 
   function resetFill() {
     if (!fillRef.current) return
     fillRef.current.style.transition = 'width 0.15s ease-out'
     fillRef.current.style.width = '0%'
   }
+
+  useEffect(() => {
+    if (wasConfirmingRef.current && !confirming) {
+      firedRef.current = false
+      resetFill()
+    }
+    wasConfirmingRef.current = confirming
+  }, [confirming])
+
   function clearPress() {
     clearTimeout(timerRef.current)
     timerRef.current = null
@@ -187,6 +198,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  // 削除確認を出している明細のid。閉じたときに、その行の赤いバーを元に戻すために使う
+  const [confirmTargetId, setConfirmTargetId] = useState(null)
 
   function notify(message) {
     setNotice({ type: 'error', title: '入力を確認してください', message })
@@ -305,6 +318,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       setNotice({ type: 'error', title: '削除できませんでした', message })
       return
     }
+    setConfirmTargetId(id)
     // 相手から受け取り済みの立替がある明細は、受け取りも取り消されることを先に確認する
     if (Number(tx.advance_amount) > 0) {
       const { data: receipts } = await rawSupabase.from('advance_receipts').select('amount, asset_id').eq('transaction_id', id)
@@ -908,7 +922,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
-                <LongPressRow key={t.id} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
+                <LongPressRow key={t.id} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} confirming={confirmTargetId === t.id} onDelete={() => handleDelete(t.id)}>
                 <div onClick={() => openListSub('tx', t.id)} style={{
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
@@ -959,7 +973,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
-      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => { setDialog(null); setConfirmTargetId(null) }} />
     </div>
   )
 }
