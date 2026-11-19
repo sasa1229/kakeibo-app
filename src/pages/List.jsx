@@ -22,61 +22,56 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-function SwipeRow({ children, onDelete, id, hint = false }) {
-  const rowRef = useRef(null)
-  const startX = useRef(null)
-  const isDragging = useRef(false)
+const LONG_PRESS_MS = 500
+const LONG_PRESS_CANCEL_PX = 10
 
-  function onTouchStart(e) {
-    startX.current = e.touches[0].clientX
-    isDragging.current = true
+// タップで開き、長押しで削除する行。長押し中はじわっと沈み込み、しきい値を超えると
+// 赤く縮んで消える演出にして、その後に本当の削除（onDelete）を呼ぶ
+function LongPressRow({ children, onDelete, id, hint = false }) {
+  const rowRef = useRef(null)
+  const timerRef = useRef(null)
+  const startPos = useRef(null)
+  const firedRef = useRef(false)
+
+  function clearPress() {
+    clearTimeout(timerRef.current)
+    timerRef.current = null
+    startPos.current = null
+    if (rowRef.current) rowRef.current.classList.remove('press-active')
   }
-  function onTouchMove(e) {
-    if (!isDragging.current || startX.current === null) return
-    const dx = Math.max(-90, Math.min(0, e.touches[0].clientX - startX.current))
-    if (rowRef.current) {
-      rowRef.current.style.transform = `translateX(${dx}px)`
-      rowRef.current.style.transition = 'none'
-    }
+
+  function onPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    firedRef.current = false
+    startPos.current = { x: e.clientX, y: e.clientY }
+    if (rowRef.current) rowRef.current.classList.add('press-active')
+    timerRef.current = setTimeout(() => {
+      firedRef.current = true
+      if (rowRef.current) {
+        rowRef.current.classList.remove('press-active')
+        rowRef.current.classList.add('press-delete')
+      }
+      setTimeout(onDelete, 250)
+    }, LONG_PRESS_MS)
   }
-  function onTouchEnd() {
-    isDragging.current = false
-    if (!rowRef.current) return
-    const cur = parseFloat(rowRef.current.style.transform.replace(/[^-\d.]/g, '') || '0')
-    if (cur < -45) {
-      rowRef.current.style.transform = 'translateX(-80px)'
-      rowRef.current.style.transition = 'transform 0.2s ease'
-    } else {
-      rowRef.current.style.transform = 'translateX(0)'
-      rowRef.current.style.transition = 'transform 0.2s ease'
-    }
-    startX.current = null
+  function onPointerMove(e) {
+    if (!startPos.current) return
+    const dx = e.clientX - startPos.current.x
+    const dy = e.clientY - startPos.current.y
+    if (Math.hypot(dx, dy) > LONG_PRESS_CANCEL_PX) clearPress()
   }
-  function execDelete(e) {
-    e.stopPropagation()
-    if (rowRef.current) {
-      rowRef.current.style.transform = 'translateX(-110%)'
-      rowRef.current.style.transition = 'transform 0.25s ease'
-    }
-    setTimeout(onDelete, 250)
-  }
-  function resetSwipe() {
-    if (rowRef.current) {
-      rowRef.current.style.transform = 'translateX(0)'
-      rowRef.current.style.transition = 'transform 0.2s ease'
-    }
+  function onClickCapture(e) {
+    if (firedRef.current) { e.preventDefault(); e.stopPropagation() }
   }
 
   return (
     <div id={id} style={{ position: 'relative', overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', inset: 0, background: '#b42318', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '16px' }}>
-        <button onClick={execDelete} style={{ background: 'none', border: 'none', color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
-          <ListIcn type="trash" size={18} color="#fff" />
-          <span>削除</span>
-        </button>
-      </div>
-      <div ref={rowRef} className={hint ? 'swipe-hint' : undefined} onAnimationEnd={() => { try { localStorage.setItem('swipeHintShown', '1') } catch { /* 保存できなくても動く */ } }} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClick={resetSwipe}
-        style={{ position: 'relative', zIndex: 1, willChange: 'transform' }}>
+      <div ref={rowRef} className={hint ? 'lift-hint' : undefined}
+        onAnimationEnd={() => { try { localStorage.setItem('longPressHintShown', '1') } catch { /* 保存できなくても動く */ } }}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+        onPointerUp={clearPress} onPointerCancel={clearPress} onPointerLeave={clearPress}
+        onClickCapture={onClickCapture}
+        style={{ position: 'relative', zIndex: 1 }}>
         {children}
       </div>
     </div>
@@ -133,8 +128,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  // 左にずらすと消せることを、初めて開いたときだけ見せる
-  const [swipeHint] = useState(() => { try { return !localStorage.getItem('swipeHintShown') } catch { return false } })
+  // 長押しで消せることを、初めて開いたときだけ見せる
+  const [longPressHint] = useState(() => { try { return !localStorage.getItem('longPressHintShown') } catch { return false } })
   // 並び順（新しい順／古い順）。この端末で前に選んだものを使う
   const [sortOrder, setSortOrder] = useState(() => {
     try { return localStorage.getItem('listSortOrder') === 'asc' ? 'asc' : 'desc' } catch { return 'desc' }
@@ -875,7 +870,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
-                <SwipeRow key={t.id} id={`tx-${t.id}`} hint={swipeHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
+                <LongPressRow key={t.id} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
                 <div onClick={() => openListSub('tx', t.id)} style={{
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
@@ -894,7 +889,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                     {sign}¥{Math.abs(t.amount).toLocaleString()}
                   </div>
                 </div>
-                </SwipeRow>
+                </LongPressRow>
               )
             })}
             </div>
