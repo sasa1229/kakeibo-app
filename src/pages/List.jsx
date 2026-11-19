@@ -22,7 +22,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-const LONG_PRESS_MS = 550
+const LONG_PRESS_MS = 3000
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
@@ -83,7 +83,6 @@ function LongPressRow({ children, onDelete, id, hint = false }) {
         background: 'linear-gradient(90deg, rgba(180,35,24,0.45), rgba(180,35,24,0.6))',
       }} />
       <div ref={rowRef} className={hint ? 'lift-hint' : undefined}
-        onAnimationEnd={() => { try { localStorage.setItem('longPressHintShown', '1') } catch { /* 保存できなくても動く */ } }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={clearPress} onPointerCancel={clearPress} onPointerLeave={clearPress}
         onClickCapture={onClickCapture}
@@ -144,8 +143,19 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  // 長押しで消せることを、初めて開いたときだけ見せる
-  const [longPressHint] = useState(() => { try { return !localStorage.getItem('longPressHintShown') } catch { return false } })
+  // 長押しで消せることを、使い始めてから1週間は明細を開くたびに見せる
+  const [longPressHint] = useState(() => {
+    try {
+      const key = 'longPressHintFirstSeenAt'
+      let firstSeenAt = localStorage.getItem(key)
+      if (!firstSeenAt) {
+        firstSeenAt = String(Date.now())
+        localStorage.setItem(key, firstSeenAt)
+      }
+      const daysSince = (Date.now() - Number(firstSeenAt)) / (1000 * 60 * 60 * 24)
+      return daysSince < 7
+    } catch { return false }
+  })
   // 並び順（新しい順／古い順）。この端末で前に選んだものを使う
   const [sortOrder, setSortOrder] = useState(() => {
     try { return localStorage.getItem('listSortOrder') === 'asc' ? 'asc' : 'desc' } catch { return 'desc' }
