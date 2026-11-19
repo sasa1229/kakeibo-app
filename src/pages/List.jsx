@@ -22,36 +22,48 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-const LONG_PRESS_MS = 500
+const LONG_PRESS_MS = 550
 const LONG_PRESS_CANCEL_PX = 10
 
-// タップで開き、長押しで削除する行。長押し中はじわっと沈み込み、しきい値を超えると
-// 赤く縮んで消える演出にして、その後に本当の削除（onDelete）を呼ぶ
+// タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
+// 伸びていき、到達すると削除（undoできるトーストが出るonDelete）を呼ぶ
 function LongPressRow({ children, onDelete, id, hint = false }) {
   const rowRef = useRef(null)
+  const fillRef = useRef(null)
   const timerRef = useRef(null)
+  const rafRef = useRef(null)
   const startPos = useRef(null)
   const firedRef = useRef(false)
 
+  function resetFill() {
+    if (!fillRef.current) return
+    fillRef.current.style.transition = 'width 0.15s ease-out'
+    fillRef.current.style.width = '0%'
+  }
   function clearPress() {
     clearTimeout(timerRef.current)
     timerRef.current = null
+    cancelAnimationFrame(rafRef.current)
     startPos.current = null
-    if (rowRef.current) rowRef.current.classList.remove('press-active')
+    if (!firedRef.current) resetFill()
   }
 
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     firedRef.current = false
     startPos.current = { x: e.clientX, y: e.clientY }
-    if (rowRef.current) rowRef.current.classList.add('press-active')
+    if (fillRef.current) {
+      fillRef.current.style.transition = 'none'
+      fillRef.current.style.width = '0%'
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      if (!fillRef.current) return
+      fillRef.current.style.transition = `width ${LONG_PRESS_MS}ms linear`
+      fillRef.current.style.width = '100%'
+    })
     timerRef.current = setTimeout(() => {
       firedRef.current = true
-      if (rowRef.current) {
-        rowRef.current.classList.remove('press-active')
-        rowRef.current.classList.add('press-delete')
-      }
-      setTimeout(onDelete, 250)
+      setTimeout(onDelete, 150)
     }, LONG_PRESS_MS)
   }
   function onPointerMove(e) {
@@ -66,6 +78,10 @@ function LongPressRow({ children, onDelete, id, hint = false }) {
 
   return (
     <div id={id} style={{ position: 'relative', overflow: 'hidden' }}>
+      <div ref={fillRef} aria-hidden="true" style={{
+        position: 'absolute', inset: 0, width: '0%', zIndex: 2, pointerEvents: 'none',
+        background: 'linear-gradient(90deg, rgba(180,35,24,0.45), rgba(180,35,24,0.6))',
+      }} />
       <div ref={rowRef} className={hint ? 'lift-hint' : undefined}
         onAnimationEnd={() => { try { localStorage.setItem('longPressHintShown', '1') } catch { /* 保存できなくても動く */ } }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
