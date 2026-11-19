@@ -22,7 +22,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-const LONG_PRESS_MS = 3000
+const LONG_PRESS_MS = 2000
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
@@ -333,7 +333,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       })
       return
     }
-    await startDelete(tx)
+    setDialog({
+      title: '削除しますか？',
+      message: `「${tx.memo || tx.category || '取引'}」を削除します。本当に削除していいですか？`,
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => startDelete(tx),
+    })
   }
 
   async function startDelete(tx, skipRecurringRollback = false) {
