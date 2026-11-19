@@ -63,8 +63,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [showNumpad, setShowNumpad] = useState(false)
-  const [receiptApplied, setReceiptApplied] = useState(false)
-  const [receiptLoading, setReceiptLoading] = useState(false)
   const [categories, setCategories] = useState([])
   const [showCatManager, setShowCatManager] = useState(false)
   const [catManagerKey, setCatManagerKey] = useState(0)
@@ -339,39 +337,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setBillingMonth(format(addMonths(new Date(y, m - 1, d), 1), 'yyyy-MM'))
   }
 
-  async function handleReceiptScan(file) {
-    if (!file) return
-    setReceiptLoading(true)
-    const reader = new FileReader()
-    reader.onload = async (e) => {
-      try {
-        const base64 = e.target.result.split(',')[1]
-        const { data: parsed, error } = await supabase.functions.invoke('scan-receipt', {
-          body: { imageBase64: base64, mediaType: file.type },
-        })
-        if (error) throw error
-        if (parsed.amount) setAmount(String(parsed.amount))
-        if (parsed.memo) setMemo(parsed.memo)
-        if (parsed.category) setCategory(parsed.category)
-        // 自動分類ルールに合う店名なら、AIの推測よりルールを優先する
-        if (parsed.memo) applyRuleFor(parsed.memo, { force: true })
-        setReceiptApplied(true)
-        if (subPageRef.current === 'other') closeSubPage()
-        if (parsed.date) setDate(parsed.date)
-      } catch (e) {
-        console.error(e)
-        setNotice({
-          type: 'error', title: 'レシートを読み取れませんでした',
-          message: getUserErrorMessage(e, 'レシートの読み取りに失敗しました'),
-          onRetry: () => handleReceiptScan(file),
-        })
-      } finally {
-        setReceiptLoading(false)
-      }
-    }
-    reader.readAsDataURL(file)
-  }
-
   async function handleSubmit(options) {
     if (!amount || parseInt(amount) <= 0) return notify('金額を入力してください')
     if (!isOnline) {
@@ -555,7 +520,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       })
       setAmount(''); setMemo('')
       setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
-      setReceiptApplied(false)
       setLoading(false)
       return
     }
@@ -565,7 +529,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setAmount('')
       setMemo('')
       setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
-      setReceiptApplied(false)
       categoryLockedRef.current = false
       setAppliedRule(null)
       // 追加したあとは、新しい入力の追加画面に戻す（/ は /add へ転送され、入力欄が初期状態になる）
@@ -903,7 +866,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const advanceSummary = !advance.on
     ? ''
     : advancePreview && !advancePreview.error ? `立替 ${yen(advancePreview.others)}` : '立替あり'
-  const otherSummary = [advanceSummary, receiptApplied ? 'レシート読取済み' : ''].filter(Boolean).join('・')
+  const otherSummary = advanceSummary
 
   const backButtonStyle = { width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }
   const subPageContent = (() => {
@@ -911,17 +874,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       return (
         <SubPage title="その他" onBack={closeSubPage} colors={pickerColors}>
           <PickerRow label="立替・割り勘" value={advanceSummary} placeholder="なし" onClick={() => openSubPage('advance')} colors={pickerColors} />
-          <label style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
-            minHeight: '50px', padding: '10px 14px', boxSizing: 'border-box',
-            background: surface, border: `1px solid ${border}`, borderRadius: '16px', cursor: receiptLoading ? 'wait' : 'pointer',
-          }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', color: muted }}><AddIcn type="camera" size={15} color={muted} />レシートを撮影</span>
-            <span style={{ fontSize: '15px', color: ink, fontWeight: receiptApplied ? '600' : '400' }}>
-              {receiptLoading ? '読み取り中...' : receiptApplied ? '読取済み' : '撮影・選択'}
-            </span>
-            <input type="file" accept="image/*" capture="environment" onChange={e => e.target.files[0] && handleReceiptScan(e.target.files[0])} style={{ display: 'none' }} />
-          </label>
           <button type="button" onClick={closeSubPage} style={backButtonStyle}>完了</button>
         </SubPage>
       )

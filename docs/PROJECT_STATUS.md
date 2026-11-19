@@ -24,12 +24,10 @@
 - RPC成功後の資産・明細キャッシュ破棄
 - 支出先資産を変更した際の残高表示問題を修正
 
-### レシート読取
+### レシート読取（削除済み）
 
-- Anthropic APIの直接呼び出しをフロントエンドから削除
-- `scan-receipt` Edge Functionを作成・配備
-- APIキーをSupabase Secretsへ移動
-- 認証、画像形式、画像サイズ、応答内容を検証
+- 使われていなかったため、AIによるレシート自動入力機能（`scan-receipt` Edge Function、ANTHROPIC_API_KEY）を削除
+- レシート写真をそのまま明細に添付する機能（AI不使用、Supabase Storage）は引き続き利用可能
 
 ### 品質
 
@@ -142,7 +140,6 @@ DBテストはローカルSupabaseで実行し、テストデータをロール�
 ## 注意事項
 
 - `.env`と`.env.local`は秘密情報を含むためGitへ追加しない。
-- `ANTHROPIC_API_KEY`はSupabase Secretsだけで管理する。
 - DB変更は必ず新しいマイグレーションに保存し、`db push --dry-run`後に適用する。
 - 本番DBへ直接テストデータを作らない。`npm run test:db`を使用する。
 - `db push`後に表示されるpg-delta証明書キャッシュ警告は、マイグレーション適用結果と分けて確認する。

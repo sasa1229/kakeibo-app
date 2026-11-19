@@ -129,13 +129,6 @@ npx supabase db push --dry-run
 npx supabase db push
 ```
 
-レシート読取Functionを配備します。
-
-```powershell
-npx supabase secrets set ANTHROPIC_API_KEY=<API_KEY>
-npx supabase functions deploy scan-receipt
-```
-
 スマホ通知用のFunction（`push-notify`）の配備、VAPID鍵、1時間ごとの定期実行の設定は[スマホ通知の設定手順](docs/PUSH_NOTIFICATIONS.md)を参照してください。
 
 Google ログインは、Google Cloud で OAuth クライアントを作り、Supabase の Authentication → Providers → Google に設定します。今のアカウントへの連携には「Allow manual linking」を ON にします。
