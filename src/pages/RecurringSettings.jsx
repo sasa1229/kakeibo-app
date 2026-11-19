@@ -31,6 +31,11 @@ function nextDueMonth(schedule, fromMonth) {
   return null
 }
 
+function nextMonthStart(date = new Date()) {
+  const next = new Date(date.getFullYear(), date.getMonth() + 1, 1)
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`
+}
+
 function formatMonth(key) {
   const [year, month] = key.split('-')
   return `${year}年${Number(month)}月`
@@ -50,6 +55,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [recordedScheduleIds, setRecordedScheduleIds] = useState(new Set())
 
   const thisMonth = currentMonthKey()
   const summary = useMemo(() => summarizeSubscriptions(schedules), [schedules])
@@ -61,16 +67,19 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   useEffect(() => { fetchAll() }, [])
 
   async function fetchAll() {
-    const [{ data: scheduleData }, { data: categoryData }, { data: assetData }, { data: serviceData }] = await Promise.all([
+    const [{ data: scheduleData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: recordedData }] = await Promise.all([
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).order('created_at'),
       supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order').order('created_at'),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
+      supabase.from('transactions').select('recurring_schedule_id').eq('user_id', session.user.id)
+        .not('recurring_schedule_id', 'is', null).gte('date', `${currentMonthKey()}-01`).lt('date', nextMonthStart()),
     ])
     setSchedules(scheduleData || [])
     setCategories(categoryData || [])
     setAssets(assetData || [])
     setServices(orderServices(serviceData))
+    setRecordedScheduleIds(new Set((recordedData || []).map(row => row.recurring_schedule_id)))
     if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
   }
 
@@ -264,6 +273,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
         ) : <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}>{schedules.map((schedule, index) => {
           const interval = scheduleInterval(schedule)
           const dueNow = schedule.is_active && isScheduleDueInMonth(schedule, thisMonth)
+          const skippedThisMonth = dueNow && !recordedScheduleIds.has(schedule.id) && schedule.last_paid_month >= thisMonth
           const next = schedule.is_active && !dueNow ? nextDueMonth(schedule, thisMonth) : null
           const asset = assets.find(item => item.id === schedule.asset_id)
           return (
@@ -277,8 +287,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {[scheduleIntervalLabel(schedule), interval > 1 ? `月${yen(monthlyAmount(schedule))}` : '', schedule.credit_card || asset?.name || ''].filter(Boolean).join(' · ')}
                   </span>
-                  <span style={{ flexShrink: 0, color: !schedule.is_active ? muted : dueNow ? '#15803d' : muted }}>
-                    {!schedule.is_active ? '停止中' : dueNow ? '今月 記録済み ✓' : next ? `次は${formatMonth(next)}` : ''}
+                  <span style={{ flexShrink: 0, color: !schedule.is_active ? muted : skippedThisMonth ? muted : dueNow ? '#15803d' : muted }}>
+                    {!schedule.is_active ? '停止中' : skippedThisMonth ? '今月はスキップ' : dueNow ? '今月 記録済み ✓' : next ? `次は${formatMonth(next)}` : ''}
                   </span>
                 </div>
               </div>
