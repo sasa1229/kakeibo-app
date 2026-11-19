@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(17);
+select plan(21);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -89,6 +89,28 @@ select is(
 select is(
   (select count(*) from public.transactions where memo = '年払い保険'), 1::bigint,
   '年払いは12か月後まで記録されない'
+);
+
+-- 自動記録された明細を手動で削除したら、その分の最終記録月はロールバックされ、
+-- 次回の自動記録で同じ月がもう一度記録される
+select public.delete_transaction_with_balance(
+  (select id from public.transactions where memo = '来月開始' order by date limit 1)
+);
+select is(
+  (select last_paid_month from public.recurring_schedules where name = '来月開始'), null,
+  '明細を削除すると、その分の最終記録月はロールバックされる'
+);
+select is(
+  (select count(*) from public.transactions where memo = '来月開始'), 0::bigint,
+  '削除直後は明細が残っていない'
+);
+select ok(
+  (public.apply_due_recurring('2026-11-05')->>'created')::int > 0,
+  '次回の自動記録が実行される'
+);
+select is(
+  (select count(*) from public.transactions where memo = '来月開始' and date = '2026-10-01'), 1::bigint,
+  '削除された月がもう一度記録される'
 );
 
 -- 紐づけていた口座が削除されていた場合：記録はするが、asset_missing件数で知らせる
