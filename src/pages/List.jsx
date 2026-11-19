@@ -251,7 +251,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     clearTimeout(item.timer)
     pendingDeleteRef.current = null
     setPendingDelete(null)
-    const { error } = await supabase.rpc('delete_transaction_with_advance', { p_transaction_id: item.tx.id })
+    const { error } = await supabase.rpc('delete_transaction_with_advance', {
+      p_transaction_id: item.tx.id,
+      p_skip_recurring_rollback: !!item.skipRecurringRollback,
+    })
     if (error) {
       setTransactions(prev => [...prev, item.tx].sort((a, b) =>
         b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || '')
@@ -289,14 +292,27 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         return
       }
     }
+    // 定期支出が自動記録した明細は、消し方によって次回また記録されるかが変わるので先に確認する
+    if (tx.is_recurring) {
+      setDialog({
+        title: '定期支出の明細を削除します',
+        message: 'このまま削除すると、アプリを開き直した時に同じ月の分がもう一度自動で記録されます。今月はこの支出自体を無しにしたい場合は「今月はスキップ」を選んでください。',
+        confirmLabel: '削除する（また記録される）',
+        secondaryLabel: '今月はスキップする（記録しない）',
+        cancelLabel: 'キャンセル',
+        onConfirm: () => startDelete(tx, false),
+        onSecondary: () => startDelete(tx, true),
+      })
+      return
+    }
     await startDelete(tx)
   }
 
-  async function startDelete(tx) {
+  async function startDelete(tx, skipRecurringRollback = false) {
     const id = tx.id
     if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
     setTransactions(prev => prev.filter(t => t.id !== id))
-    const item = { tx, timer: null }
+    const item = { tx, skipRecurringRollback, timer: null }
     item.timer = setTimeout(() => commitDelete(item), 5000)
     pendingDeleteRef.current = item
     setPendingDelete(item)

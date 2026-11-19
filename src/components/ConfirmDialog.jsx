@@ -16,21 +16,29 @@ export default function ConfirmDialog({ dialog, darkMode, accent, onClose }) {
         <div style={{ fontSize: '13px', color: dialog.title ? muted : ink, lineHeight: '1.7', marginBottom: '20px', whiteSpace: 'pre-line' }}>
           {dialog.message}
         </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {dialog.onConfirm ? (
             <>
-              <button onClick={onClose} style={{
-                flex: 1, padding: '11px', background: 'transparent', border: `1px solid ${border}`,
-                borderRadius: '12px', fontSize: '13px', color: muted, cursor: 'pointer',
-              }}>{dialog.cancelLabel || 'キャンセル'}</button>
-              <button onClick={() => { onClose(); dialog.onConfirm() }} style={{
-                flex: 1, padding: '11px', background: dialog.danger ? danger : accent, border: 'none',
-                borderRadius: '12px', fontSize: '13px', fontWeight: '700', color: '#fff', cursor: 'pointer',
-              }}>{dialog.confirmLabel || 'OK'}</button>
+              {dialog.onSecondary && (
+                <button onClick={() => { onClose(); dialog.onSecondary() }} style={{
+                  padding: '11px', background: 'transparent', border: `1px solid ${border}`,
+                  borderRadius: '12px', fontSize: '13px', fontWeight: '700', color: ink, cursor: 'pointer',
+                }}>{dialog.secondaryLabel}</button>
+              )}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button onClick={onClose} style={{
+                  flex: 1, padding: '11px', background: 'transparent', border: `1px solid ${border}`,
+                  borderRadius: '12px', fontSize: '13px', color: muted, cursor: 'pointer',
+                }}>{dialog.cancelLabel || 'キャンセル'}</button>
+                <button onClick={() => { onClose(); dialog.onConfirm() }} style={{
+                  flex: 1, padding: '11px', background: dialog.danger ? danger : accent, border: 'none',
+                  borderRadius: '12px', fontSize: '13px', fontWeight: '700', color: '#fff', cursor: 'pointer',
+                }}>{dialog.confirmLabel || 'OK'}</button>
+              </div>
             </>
           ) : (
             <button onClick={onClose} style={{
-              flex: 1, padding: '11px', background: accent, border: 'none',
+              padding: '11px', background: accent, border: 'none',
               borderRadius: '12px', fontSize: '13px', fontWeight: '700', color: '#fff', cursor: 'pointer',
             }}>{dialog.confirmLabel || 'OK'}</button>
           )}
