@@ -16,7 +16,7 @@ import { offlineWriteError } from '../lib/offlinePolicy'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule, normalizeText } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
-import { estimateGoalSaved } from '../lib/goalSavings'
+import { estimateGoalSaved, goalAmount } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
 import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
 
@@ -370,7 +370,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           return notify('使ったもののカテゴリを選んでください')
         }
         const goal = goals.find(item => item.id === savingGoalId)
-        const saved = goal ? estimateGoalSaved(goal, goalTransactions) : null
+        const saved = goal ? (goal.asset_id ? goalAmount(goal, assets) : estimateGoalSaved(goal, goalTransactions)) : null
         if (saved !== null && parseInt(amount) > saved && options?.skipOverCheck !== true) {
           setDialog({
             title: '貯金額を超えています',
@@ -933,7 +933,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   )
 
   const withdrawGoal = goals.find(goal => goal.id === savingGoalId)
-  const withdrawSaved = withdrawGoal ? estimateGoalSaved(withdrawGoal, goalTransactions) : null
+  const withdrawSaved = withdrawGoal ? (withdrawGoal.asset_id ? goalAmount(withdrawGoal, assets) : estimateGoalSaved(withdrawGoal, goalTransactions)) : null
 
   const isSideNav = navStyle === 'side'
 

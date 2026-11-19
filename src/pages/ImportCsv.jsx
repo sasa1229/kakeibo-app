@@ -181,6 +181,18 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
       setResult({ inserted, categories: created.size, duplicates: duplicates.length })
       setStep('done')
     } catch (error) {
+      // 一部だけ取り込めた状態のまま再試行すると、同じ内容をもう一度送ってしまい重複登録される。
+      // 「重複を除いて続きから」という案内を実際に成立させるため、現在のカテゴリ・既存明細を取り直しておく
+      try {
+        const [{ data: categoryData }, refreshedExisting] = await Promise.all([
+          supabase.from('categories').select('name, type').eq('user_id', session.user.id),
+          summary ? fetchExistingTransactions(session.user.id, summary.from, summary.to) : Promise.resolve(existing),
+        ])
+        if (categoryData) setCategories(categoryData)
+        setExisting(refreshedExisting)
+      } catch (refreshError) {
+        console.error('再試行用のデータ取得に失敗しました', refreshError)
+      }
       setNotice({ type: 'error', title: '取り込みを完了できませんでした', message: error.message || getUserErrorMessage(error, '取り込みに失敗しました') })
     } finally {
       setBusy(false)
