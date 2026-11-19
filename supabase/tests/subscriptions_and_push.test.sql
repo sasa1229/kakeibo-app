@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(17);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -43,7 +43,7 @@ select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002
 set local role authenticated;
 
 select is(
-  public.apply_due_recurring('2026-09-19'), 4,
+  (public.apply_due_recurring('2026-09-19')->>'created')::int, 4,
   '開始月から今月までの対象分（家賃2か月・年払い1件・Netflix1件）が記録される'
 );
 select is(
@@ -74,7 +74,7 @@ select is(
   '開始月より前は記録されない'
 );
 select is(
-  public.apply_due_recurring('2026-09-25'), 0,
+  (public.apply_due_recurring('2026-09-25')->>'created')::int, 0,
   '同じ月に再実行しても二重に記録されない'
 );
 select is(
@@ -83,12 +83,29 @@ select is(
   '再実行しても残高は変わらない'
 );
 select is(
-  public.apply_due_recurring('2026-10-01'), 3,
+  (public.apply_due_recurring('2026-10-01')->>'created')::int, 3,
   '翌月は家賃・来月開始・Netflixが記録され、年払いは対象外'
 );
 select is(
   (select count(*) from public.transactions where memo = '年払い保険'), 1::bigint,
   '年払いは12か月後まで記録されない'
+);
+
+-- 紐づけていた口座が削除されていた場合：記録はするが、asset_missing件数で知らせる
+insert into public.recurring_schedules (
+  user_id, name, amount, category, payment_day, payment_months,
+  asset_id, credit_card, is_credit, is_active, start_month
+) values (
+  '00000000-0000-4000-8000-000000000002', '口座が消えたサブスク', 980, '娯楽', 1, 1,
+  '00000000-0000-4000-8000-0000000000ff', null, false, true, '2026-11'
+);
+select is(
+  (public.apply_due_recurring('2026-11-05')->>'asset_missing')::int, 1,
+  '紐づけ先の口座が見つからない分はasset_missingに数えられる'
+);
+select is(
+  (select asset_id from public.transactions where memo = '口座が消えたサブスク'), null,
+  '口座が見つからない分は明細自体は記録され、asset_idはnullになる'
 );
 
 select lives_ok(

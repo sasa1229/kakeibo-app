@@ -77,8 +77,15 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
   // 対象月に入った分を今すぐ明細へ記録する（オフライン時は次にホームを開いたときに記録される）
   async function recordDueSchedules() {
     if (!navigator.onLine) return
-    const { error } = await supabase.rpc('apply_due_recurring')
-    if (error) setNotice({ type: 'error', title: '明細へ記録できませんでした', message: getUserErrorMessage(error, '定期支出の記録に失敗しました') })
+    const { data, error } = await supabase.rpc('apply_due_recurring')
+    if (error) {
+      setNotice({ type: 'error', title: '明細へ記録できませんでした', message: getUserErrorMessage(error, '定期支出の記録に失敗しました') })
+    } else if (data?.asset_missing > 0) {
+      setNotice({
+        type: 'error', title: '一部、口座なしで記録されました',
+        message: `${data.asset_missing}件は、紐づけていた口座が見つからず残高に反映されていません。支払い元を選び直してください。`,
+      })
+    }
   }
 
   function updateForm(field, value) {

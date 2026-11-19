@@ -141,8 +141,14 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     // 対象月に入ったサブスク・定期支出を、1日付の明細として自動記録する（画面を開いたときに1回）
     if (!recurringApplied.current && isOnline) {
       recurringApplied.current = true
-      const { error } = await supabase.rpc('apply_due_recurring')
+      const { data, error } = await supabase.rpc('apply_due_recurring')
       if (error) console.warn('定期支出の自動記録に失敗しました', error)
+      else if (data?.asset_missing > 0) {
+        setNotice({
+          type: 'error', title: '一部、口座なしで記録されました',
+          message: `定期支出のうち${data.asset_missing}件は、紐づけていた口座が見つからず残高に反映されていません。「定期支出・固定費」の設定画面で支払い元を選び直してください。`,
+        })
+      }
     }
     const [{ data: txData }, { data: catData }, { data: profileData }, { data: assetData }, { data: budgetData }, { data: goalData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
