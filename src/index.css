@@ -336,6 +336,14 @@ button:not(:disabled):active, .pressable:active {
   from { stroke-dashoffset: var(--ring); }
 }
 
+/* 明細の削除のお手本：赤いバーが左から伸びて戻る */
+.delete-demo { animation: deleteDemo 2.4s ease-in-out 0.8s 2; }
+@keyframes deleteDemo {
+  0% { width: 0%; }
+  55%, 70% { width: 75%; }
+  100% { width: 0%; }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -22,13 +22,13 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 
-const LONG_PRESS_MS = 2000
+const LONG_PRESS_MS = 1100
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
 // 伸びていき、到達すると削除確認（onDelete）を呼ぶ。確認が出ない（オフライン等）・
 // キャンセルされた場合は、親からref.reset()を呼んでもらって赤いバーを元に戻す
-const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, hint = false }, ref) {
+const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, hint = false, disabled = false }, ref) {
   const rowRef = useRef(null)
   const fillRef = useRef(null)
   const timerRef = useRef(null)
@@ -55,6 +55,7 @@ const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, 
   }
 
   function onPointerDown(e) {
+    if (disabled) return
     if (e.pointerType === 'mouse' && e.button !== 0) return
     // 前回の長押しが途中で（テキスト選択などに奪われて）pointerup/cancelを受け取れず
     // 残っていることがあるので、新しく始める前に必ず止めておく
@@ -88,11 +89,11 @@ const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, 
 
   return (
     <div id={id} style={{ position: 'relative', overflow: 'hidden' }}>
-      <div ref={fillRef} aria-hidden="true" style={{
+      <div ref={fillRef} aria-hidden="true" className={hint ? 'delete-demo' : undefined} style={{
         position: 'absolute', inset: 0, width: '0%', zIndex: 2, pointerEvents: 'none',
         background: 'linear-gradient(90deg, rgba(180,35,24,0.45), rgba(180,35,24,0.6))',
       }} />
-      <div ref={rowRef} className={hint ? 'lift-hint' : undefined}
+      <div ref={rowRef}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={clearPress} onPointerCancel={clearPress} onPointerLeave={clearPress}
         onClickCapture={onClickCapture} onContextMenu={e => e.preventDefault()}
@@ -156,19 +157,26 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  // 長押しで消せることを、使い始めてから1週間は明細を開くたびに見せる
-  const [longPressHint] = useState(() => {
-    try {
-      const key = 'longPressHintFirstSeenAt'
-      let firstSeenAt = localStorage.getItem(key)
-      if (!firstSeenAt) {
-        firstSeenAt = String(Date.now())
-        localStorage.setItem(key, firstSeenAt)
-      }
-      const daysSince = (Date.now() - Number(firstSeenAt)) / (1000 * 60 * 60 * 24)
-      return daysSince < 7
-    } catch { return false }
+  // 長押しで削除できることの案内。3回削除するか「×」を押すまで、明細を開くたびに見せる
+  const [deleteGuide, setDeleteGuide] = useState(() => {
+    try { return localStorage.getItem('deleteGuideDone') !== '1' && Number(localStorage.getItem('deleteCount') || 0) < 3 } catch { return false }
   })
+  function closeDeleteGuide() {
+    setDeleteGuide(false)
+    try { localStorage.setItem('deleteGuideDone', '1') } catch { /* 保存できなくても閉じる */ }
+  }
+  // まとめて削除：選択中かどうかと、選んだ明細
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const toggleSelected = id => setSelectedIds(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  function exitSelectMode() {
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
   // 並び順（新しい順／古い順）。この端末で前に選んだものを使う
   const [sortOrder, setSortOrder] = useState(() => {
     try { return localStorage.getItem('listSortOrder') === 'asc' ? 'asc' : 'desc' } catch { return 'desc' }
@@ -352,15 +360,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         return
       }
     }
-    setDialog({
-      title: '削除しますか？',
-      message: `「${tx.memo || tx.category || '取引'}」を削除します。本当に削除していいですか？`,
-      confirmLabel: '削除する', danger: true,
-      onConfirm: () => startDelete(tx),
-    })
+    confirmTargetIdRef.current = null
+    startDelete(tx)
   }
 
   async function startDelete(tx, skipRecurringRollback = false) {
+    try { localStorage.setItem('deleteCount', String(Number(localStorage.getItem('deleteCount') || 0) + 1)) } catch { /* 数えられなくても削除はする */ }
     const id = tx.id
     if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
     setTransactions(prev => prev.filter(t => t.id !== id))
@@ -368,6 +373,37 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     item.timer = setTimeout(() => commitDelete(item), 5000)
     pendingDeleteRef.current = item
     setPendingDelete(item)
+  }
+
+  function confirmBulkDelete() {
+    if (!isOnline) {
+      const { message } = offlineWriteError('transactions')
+      setNotice({ type: 'error', title: '削除できませんでした', message })
+      return
+    }
+    const targets = transactions.filter(t => selectedIds.has(t.id))
+    if (targets.length === 0) return
+    const recurringCount = targets.filter(t => t.is_recurring).length
+    setDialog({
+      title: `${targets.length}件を削除しますか？`,
+      message: `口座の残高も自動で元に戻ります。${recurringCount > 0 ? `\nサブスクの自動記録 ${recurringCount}件は、アプリを開き直すとまた記録されることがあります。` : ''}`,
+      confirmLabel: '削除する', danger: true,
+      onConfirm: () => runBulkDelete(targets),
+    })
+  }
+
+  async function runBulkDelete(targets) {
+    if (pendingDeleteRef.current) await commitDelete(pendingDeleteRef.current)
+    let failed = 0
+    for (const tx of targets) {
+      const { error } = await supabase.rpc('delete_transaction_with_advance', { p_transaction_id: tx.id, p_skip_recurring_rollback: false })
+      if (error) failed += 1
+    }
+    exitSelectMode()
+    setNotice(failed > 0
+      ? { type: 'error', title: `${failed}件を削除できませんでした`, message: '通信状態を確かめて、もう一度お試しください' }
+      : { type: 'success', title: `${targets.length}件を削除しました` })
+    await fetchData()
   }
 
   function undoDelete() {
@@ -856,6 +892,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <span>支出 <b style={{ color: danger }}>¥{monthExpense.toLocaleString()}</b></span>
             <span>貯金 <b style={{ color: accent }}>¥{monthSaving.toLocaleString()}</b></span>
           </div>
+          <button className="compact" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={{ flexShrink: 0, padding: '5px 12px', borderRadius: '999px', border: `1px solid ${selectMode ? accent : border}`, background: selectMode ? accent : surface, color: selectMode ? '#fff' : ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>{selectMode ? '完了' : '選択'}</button>
           <select aria-label="並び順" value={sortOrder} onChange={e => changeSortOrder(e.target.value)} style={{ flexShrink: 0, fontSize: '13px', color: ink, background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '4px 6px', cursor: 'pointer', outline: 'none' }}>
             <option value="desc">新しい順</option>
             <option value="asc">古い順</option>
@@ -884,6 +921,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
+        {deleteGuide && !selectMode && sortedDates.length > 0 && (
+          <div className="modal-in" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '12px', borderRadius: '12px', background: dm ? '#3a1a1a' : '#fdecea', color: ink, fontSize: '13px' }}>
+            <span aria-hidden="true" style={{ fontSize: '18px' }}>👆</span>
+            <span style={{ flex: 1, lineHeight: 1.6 }}><b>明細を長押し</b>すると、赤いバーが伸びて削除できます。まとめて消すときは右上の<b>「選択」</b>から。</span>
+            <button className="compact" aria-label="案内を閉じる" onClick={closeDeleteGuide} style={{ border: 'none', background: 'none', color: muted, fontSize: '18px', cursor: 'pointer', padding: '0 2px', flexShrink: 0 }}>×</button>
+          </div>
+        )}
         {loading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {[...Array(6)].map((_, i) => (
@@ -927,8 +971,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
-                <LongPressRow key={t.id} ref={el => { rowRefs.current[t.id] = el }} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
-                <div onClick={() => openListSub('tx', t.id)} style={{
+                <LongPressRow key={t.id} ref={el => { rowRefs.current[t.id] = el }} id={`tx-${t.id}`} hint={deleteGuide && !selectMode && date === sortedDates[0] && index === 0} disabled={selectMode} onDelete={() => handleDelete(t.id)}>
+                <div onClick={() => (selectMode ? toggleSelected(t.id) : openListSub('tx', t.id))} style={{
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
                   transition: 'background 0.8s ease',
@@ -936,6 +980,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   padding: '11px 14px',
                   display: 'flex', alignItems: 'center', gap: '12px',
                 }}>
+                  {selectMode && (
+                    <span aria-hidden="true" style={{ width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: '800', color: '#fff', border: `2px solid ${selectedIds.has(t.id) ? danger : border}`, background: selectedIds.has(t.id) ? danger : 'transparent', transition: 'background 0.15s' }}>{selectedIds.has(t.id) ? '✓' : ''}</span>
+                  )}
                   <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
                   {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -954,6 +1001,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         ))}
       </div>
       </>}
+
+      {selectMode && (
+        <div className="toast-in" style={{ position: 'fixed', left: '50%', bottom: navStyle === 'bottom' ? 'calc(74px + env(safe-area-inset-bottom, 0px))' : '20px', transform: 'translateX(-50%)', zIndex: 1000, width: 'calc(100% - 32px)', maxWidth: '440px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderRadius: '16px', background: surface, border: `1px solid ${border}`, boxShadow: '0 8px 28px rgba(0,0,0,0.22)' }}>
+          <span style={{ flex: 1, fontSize: '15px', fontWeight: '700' }}>{selectedIds.size}件を選択</span>
+          <button className="compact" onClick={() => setSelectedIds(selectedIds.size === filtered.length ? new Set() : new Set(filtered.map(t => t.id)))} style={{ padding: '7px 12px', borderRadius: '999px', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>{selectedIds.size === filtered.length && filtered.length > 0 ? '選択を外す' : 'すべて選ぶ'}</button>
+          <button className="compact" onClick={confirmBulkDelete} disabled={selectedIds.size === 0} style={{ padding: '7px 14px', borderRadius: '999px', border: 'none', background: selectedIds.size === 0 ? border : danger, color: '#fff', fontSize: '13px', fontWeight: '800', cursor: selectedIds.size === 0 ? 'default' : 'pointer' }}>削除</button>
+        </div>
+      )}
 
       {pendingDelete && (
         <div className="toast-in" style={{
