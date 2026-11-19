@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, forwardRef, useImperativeHandle } from 'react'
 import { findCategory } from '../lib/categoryLookup'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { CatIcon } from '../lib/catIcons'
@@ -26,16 +26,15 @@ const LONG_PRESS_MS = 2000
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
-// 伸びていき、到達すると削除確認（onDelete）を呼ぶ。確認をキャンセルされたら
-// confirming が false に戻るので、それを見て赤いバーを元に戻す
-function LongPressRow({ children, onDelete, id, hint = false, confirming = false }) {
+// 伸びていき、到達すると削除確認（onDelete）を呼ぶ。確認が出ない（オフライン等）・
+// キャンセルされた場合は、親からref.reset()を呼んでもらって赤いバーを元に戻す
+const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, hint = false }, ref) {
   const rowRef = useRef(null)
   const fillRef = useRef(null)
   const timerRef = useRef(null)
   const rafRef = useRef(null)
   const startPos = useRef(null)
   const firedRef = useRef(false)
-  const wasConfirmingRef = useRef(false)
 
   function resetFill() {
     if (!fillRef.current) return
@@ -43,13 +42,9 @@ function LongPressRow({ children, onDelete, id, hint = false, confirming = false
     fillRef.current.style.width = '0%'
   }
 
-  useEffect(() => {
-    if (wasConfirmingRef.current && !confirming) {
-      firedRef.current = false
-      resetFill()
-    }
-    wasConfirmingRef.current = confirming
-  }, [confirming])
+  useImperativeHandle(ref, () => ({
+    reset: () => { firedRef.current = false; resetFill() },
+  }))
 
   function clearPress() {
     clearTimeout(timerRef.current)
@@ -109,7 +104,7 @@ function LongPressRow({ children, onDelete, id, hint = false, confirming = false
       </div>
     </div>
   )
-}
+})
 
 const TYPE_OPTIONS = {
   income:   { key: 'income',   label: '収入',     color: '#34d399' },
@@ -198,8 +193,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
-  // 削除確認を出している明細のid。閉じたときに、その行の赤いバーを元に戻すために使う
-  const [confirmTargetId, setConfirmTargetId] = useState(null)
+  // 削除確認を出している明細のid（閉じたとき、その行のLongPressRowをresetするために使う）
+  const confirmTargetIdRef = useRef(null)
+  // tx.id -> LongPressRowのref。確認が出ない/キャンセルされた時に赤いバーを戻すのに使う
+  const rowRefs = useRef({})
 
   function notify(message) {
     setNotice({ type: 'error', title: '入力を確認してください', message })
@@ -312,13 +309,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleDelete(id) {
     const tx = transactions.find(t => t.id === id)
-    if (!tx) return
+    if (!tx) { rowRefs.current[id]?.reset(); return }
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '削除できませんでした', message })
+      rowRefs.current[id]?.reset()
       return
     }
-    setConfirmTargetId(id)
+    confirmTargetIdRef.current = id
     // 相手から受け取り済みの立替がある明細は、受け取りも取り消されることを先に確認する
     if (Number(tx.advance_amount) > 0) {
       const { data: receipts } = await rawSupabase.from('advance_receipts').select('amount, asset_id').eq('transaction_id', id)
@@ -334,18 +332,25 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         return
       }
     }
-    // 定期支出が自動記録した明細は、消し方によって次回また記録されるかが変わるので先に確認する
-    if (tx.is_recurring) {
-      setDialog({
-        title: '定期支出の明細を削除します',
-        message: 'このまま削除すると、アプリを開き直した時に同じ月の分がもう一度自動で記録されます。今月はこの支出自体を無しにしたい場合は「今月はスキップ」を選んでください。',
-        confirmLabel: '削除する（また記録される）',
-        secondaryLabel: '今月はスキップする（記録しない）',
-        cancelLabel: 'キャンセル',
-        onConfirm: () => startDelete(tx, false),
-        onSecondary: () => startDelete(tx, true),
-      })
-      return
+    // 定期支出が自動記録した明細は、消し方によって次回また記録されるかが変わるので先に確認する。
+    // ただし「もう一度記録される」のは、その定期支出の中で一番新しい月を消した時だけ
+    // （last_paid_monthは一番新しい月までしか巻き戻らないため）。それ以外の月は普通に消えるだけ。
+    if (tx.is_recurring && tx.recurring_schedule_id) {
+      const { data: latest } = await rawSupabase.from('transactions')
+        .select('date').eq('recurring_schedule_id', tx.recurring_schedule_id)
+        .order('date', { ascending: false }).limit(1).maybeSingle()
+      if (latest?.date === tx.date) {
+        setDialog({
+          title: '定期支出の明細を削除します',
+          message: 'このまま削除すると、アプリを開き直した時に同じ月の分がもう一度自動で記録されます。今月はこの支出自体を無しにしたい場合は「今月はスキップ」を選んでください。',
+          confirmLabel: '削除する（また記録される）',
+          secondaryLabel: '今月はスキップする（記録しない）',
+          cancelLabel: 'キャンセル',
+          onConfirm: () => startDelete(tx, false),
+          onSecondary: () => startDelete(tx, true),
+        })
+        return
+      }
     }
     setDialog({
       title: '削除しますか？',
@@ -922,7 +927,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
               return (
-                <LongPressRow key={t.id} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} confirming={confirmTargetId === t.id} onDelete={() => handleDelete(t.id)}>
+                <LongPressRow key={t.id} ref={el => { rowRefs.current[t.id] = el }} id={`tx-${t.id}`} hint={longPressHint && date === sortedDates[0] && index === 0} onDelete={() => handleDelete(t.id)}>
                 <div onClick={() => openListSub('tx', t.id)} style={{
                   cursor: 'pointer',
                   background: (showHighlight && t.id === highlightId) ? (dm ? '#1e3a5f' : '#eff6ff') : surface,
@@ -973,7 +978,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
       )}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
-      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => { setDialog(null); setConfirmTargetId(null) }} />
+      <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => {
+        setDialog(null)
+        rowRefs.current[confirmTargetIdRef.current]?.reset()
+        confirmTargetIdRef.current = null
+      }} />
     </div>
   )
 }
