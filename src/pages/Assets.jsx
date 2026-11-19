@@ -10,6 +10,7 @@ import SortableList from '../components/SortableList'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
+import ListIcn from '../components/ListIcn'
 import AssetBadge, { hasAssetImage } from '../components/AssetBadge'
 import { goalAmount } from '../lib/goalSavings'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
@@ -83,6 +84,14 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [selectedAssetId, setSelectedAssetId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState(false)
+  // 「生活に使えるお金」カードを隠すか。閉じた/また表示するの状態はこの端末に保存する
+  const [livingCardHidden, setLivingCardHidden] = useState(() => {
+    try { return localStorage.getItem('livingCardHidden') === '1' } catch { return false }
+  })
+  function setLivingCardHiddenPersist(hidden) {
+    setLivingCardHidden(hidden)
+    try { localStorage.setItem('livingCardHidden', hidden ? '1' : '0') } catch { /* 保存できなくても動く */ }
+  }
   const [showAdd, setShowAdd] = useState(false)
   const [showEdit, setShowEdit] = useState(null)
   const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#2d6a4f', include_in_balance: true, currency: 'JPY' })
@@ -503,11 +512,25 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         {/* 左カラム：総資産・収支・資産一覧 */}
         <div>
           {/* 生活に使えるお金と、口座ごとの内わけのバー */}
-          {!loading && assets.length > 0 && (() => {
+          {!loading && assets.length > 0 && (livingCardHidden ? (
+            <button onClick={() => setLivingCardHiddenPersist(false)} style={{
+              display: 'flex', alignItems: 'center', gap: '6px', width: '100%',
+              background: 'none', border: `1px dashed ${border}`, borderRadius: '12px',
+              padding: '8px 12px', marginBottom: '14px', color: muted, fontSize: '13px', cursor: 'pointer',
+            }}>
+              <ListIcn type="eye" size={14} color={muted} />「生活に使えるお金」を表示する
+            </button>
+          ) : (() => {
             const parts = assets.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY' && (Number(asset.balance) || 0) > 0)
             const sum = parts.reduce((total, asset) => total + Number(asset.balance), 0)
             return (
-              <div style={{ background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '14px 16px', marginBottom: '14px' }}>
+              <div style={{ position: 'relative', background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '14px 16px', marginBottom: '14px' }}>
+                <button onClick={() => setLivingCardHiddenPersist(true)} aria-label="このカードを非表示にする" style={{
+                  position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none',
+                  padding: '4px', cursor: 'pointer', color: muted, display: 'flex',
+                }}>
+                  <ListIcn type="x" size={16} color={muted} />
+                </button>
                 <div style={{ fontSize: '13px', color: muted }}>生活に使えるお金</div>
                 <div style={{ fontSize: '30px', fontWeight: '800', color: livingBalance < 0 ? danger : accent, lineHeight: 1.3 }}>{shownLiving < 0 ? '−' : ''}¥{Math.abs(shownLiving).toLocaleString()}</div>
                 <div style={{ fontSize: '13px', color: muted }}>全部の合計 <b style={{ color: ink }}>¥{shownTotal.toLocaleString()}</b>{foreignAssetCount > 0 ? `（外貨${foreignAssetCount}件は除く）` : ''}</div>
@@ -527,7 +550,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                 )}
               </div>
             )
-          })()}
+          })())}
 
           {/* 資産一覧 */}
           {loading ? (
