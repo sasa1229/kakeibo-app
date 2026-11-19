@@ -367,6 +367,28 @@ button:not(:disabled):active, .pressable:active {
   100% { opacity: 0; transform: scale(1); }
 }
 
+/* 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消す（最後まで動かしたら消さない） */
+.chip-scroll[data-more="true"] {
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+  mask-image: linear-gradient(to right, #000 88%, transparent);
+}
+
+/* パソコン（マウス操作）では、横にスクロールするチップの行にスクロールバーを出す */
+@media (hover: hover) and (pointer: fine) {
+  .chip-scroll {
+    scrollbar-width: thin !important;
+    padding-bottom: 6px !important;
+  }
+  .chip-scroll::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+  .chip-scroll::-webkit-scrollbar-thumb {
+    background: #cfc7be;
+    border-radius: 3px;
+  }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

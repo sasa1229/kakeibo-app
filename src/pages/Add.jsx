@@ -33,6 +33,12 @@ function SelectedBadge({ active, children }) {
   return <span style={{ display: 'inline-flex', background: '#fff', borderRadius: '6px', flexShrink: 0 }}>{children}</span>
 }
 
+// 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消して「続きがある」と見せる
+function markChipScrollEnd(element) {
+  if (!element) return
+  element.dataset.more = element.scrollLeft + element.clientWidth < element.scrollWidth - 4 ? 'true' : 'false'
+}
+
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -136,6 +142,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   useEffect(() => {
     document.querySelectorAll('.chip-scroll [data-selected="true"]').forEach(el => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+    // チップが読み込まれたあとも、右に続きがあるかを付け直す
+    document.querySelectorAll('.chip-scroll').forEach(markChipScrollEnd)
   })
   useEffect(() => {
     window.scrollTo(0, subPage ? 0 : formScrollRef.current)
@@ -947,9 +955,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     <div style={{ marginBottom: '10px' }}>
       <div style={{ fontSize: '13px', color: muted, marginBottom: '5px' }}>{label}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <div className="chip-scroll" style={{
+        <div className="chip-scroll" ref={markChipScrollEnd} onScroll={event => markChipScrollEnd(event.currentTarget)} style={{
           flex: 1, minWidth: 0, display: 'flex', gap: '6px', overflowX: 'auto', padding: '1px 0 2px', scrollbarWidth: 'none',
-          WebkitMaskImage: 'linear-gradient(to right, #000 88%, transparent)', maskImage: 'linear-gradient(to right, #000 88%, transparent)',
         }}>{chips}</div>
         <button className="compact" onClick={onMore} style={{ flexShrink: 0, padding: '6px 8px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: 'none', background: 'none', color: accent, fontWeight: '700' }}>一覧 ›</button>
       </div>
@@ -1001,7 +1008,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する')
     : isPointDiscount ? 'ポイントを適用する' : '追加する'
   const amountNumber = parseInt(amountValue) || 0
-  const submitText = amountNumber > 0 && /する$/.test(submitLabel) && !isPointDiscount ? `¥${amountNumber.toLocaleString()} を${submitLabel.replace(/する$/, '')}` : submitLabel
   const submitDoneLabel = tab === 'transfer' ? '振替しました！' : isPointDiscount ? '適用しました！' : '追加しました！'
 
   return (
@@ -1061,22 +1067,18 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
         {mode !== 'transfer' && frequentRow}
 
-        {/* 金額：真ん中に大きく。色は支出＝赤・収入＝緑・振替＝青 */}
-        <div style={{ position: 'relative', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px 14px 12px', marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', color: muted }}>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
-            <button className="compact" aria-label={showNumpad ? 'キーボードで入力' : 'テンキーで入力'} title={showNumpad ? 'キーボード' : 'テンキー'} onClick={() => setShowNumpad(v => !v)}
-              style={{ width: '34px', height: '34px', minHeight: '34px', borderRadius: '10px', padding: 0, border: `1px solid ${showNumpad ? modeColor(mode) : border}`, background: showNumpad ? `${modeColor(mode)}14` : surface, cursor: 'pointer', display: 'grid', gridTemplateColumns: 'repeat(3, 4px)', gap: '3px', alignContent: 'center', justifyContent: 'center' }}>
-              {Array.from({ length: 9 }, (_, i) => <span key={i} style={{ width: '4px', height: '4px', borderRadius: '1px', background: showNumpad ? modeColor(mode) : muted }} />)}
+        {/* 金額 */}
+        <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
+          <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
+            <button className="compact" onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '13px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '8px', padding: '2px 8px', cursor: 'pointer' }}>
+              {showNumpad ? 'キーボード' : 'テンキー'}
             </button>
-          </div>
-          <label style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '4px', cursor: 'text', color: modeColor(mode) }}>
-            <span style={{ fontSize: '24px', fontWeight: '800' }}>¥</span>
-            <input ref={amountInputRef} type="number" inputMode="numeric" enterKeyHint="next" value={amountValue} onChange={e => setAmountValue(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); memoInputRef.current?.focus() } }}
-              readOnly={showNumpad} aria-label="金額"
-              placeholder="0" data-size="big" style={{ width: `${Math.max(1, String(amountValue || '0').length) + 0.6}ch`, maxWidth: '100%', fontSize: '40px', fontWeight: '800', textAlign: 'center', border: 'none', outline: 'none', background: 'transparent', color: modeColor(mode), padding: 0 }} />
           </label>
+          <input ref={amountInputRef} type="number" inputMode="numeric" enterKeyHint="next" value={amountValue} onChange={e => setAmountValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); memoInputRef.current?.focus() } }}
+            readOnly={showNumpad}
+            placeholder="0" data-size="big" style={{ ...inputStyle, fontSize: '28px', fontWeight: '700', textAlign: 'right', paddingRight: '14px' }} />
         </div>
         {showNumpad && (
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px', marginBottom: sectionGap.marginBottom, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
@@ -1183,17 +1185,17 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           position: 'fixed', zIndex: 90, left: '50%', transform: 'translateX(-50%)', width: 'min(calc(100% - 32px), 668px)',
           bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))',
         }}>
-          <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline} style={{
-            width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#15803d') : modeColor(mode),
+          <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline || (!done && amountNumber <= 0)} style={{
+            width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#15803d') : accent,
             color: '#fff', border: 'none', borderRadius: '12px', boxShadow: isSideNav ? 'none' : '0 4px 14px rgba(0,0,0,0.18)',
-            fontSize: '15px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
+            fontSize: '15px', fontWeight: '700', cursor: (loading || !isOnline || amountNumber <= 0) ? 'not-allowed' : 'pointer',
             opacity: (loading || !isOnline) ? 0.7 : amountNumber > 0 || done ? 1 : 0.55, transition: 'background 0.3s, opacity 0.2s',
           }}>
             {done
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><span className="pop-in" style={{ display: 'inline-flex' }}><AddIcn type="check" size={17} color="#fff" /></span> {submitDoneLabel}</span>
               : loading ? '処理中...'
               : !isOnline ? 'オフラインでは利用できません'
-              : submitText}
+              : submitLabel}
           </button>
         </div>
       </div>
