@@ -50,6 +50,10 @@ function LongPressRow({ children, onDelete, id, hint = false }) {
 
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    // 前回の長押しが途中で（テキスト選択などに奪われて）pointerup/cancelを受け取れず
+    // 残っていることがあるので、新しく始める前に必ず止めておく
+    clearTimeout(timerRef.current)
+    cancelAnimationFrame(rafRef.current)
     firedRef.current = false
     startPos.current = { x: e.clientX, y: e.clientY }
     if (fillRef.current) {
@@ -85,8 +89,11 @@ function LongPressRow({ children, onDelete, id, hint = false }) {
       <div ref={rowRef} className={hint ? 'lift-hint' : undefined}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={clearPress} onPointerCancel={clearPress} onPointerLeave={clearPress}
-        onClickCapture={onClickCapture}
-        style={{ position: 'relative', zIndex: 1 }}>
+        onClickCapture={onClickCapture} onContextMenu={e => e.preventDefault()}
+        style={{
+          position: 'relative', zIndex: 1, touchAction: 'manipulation',
+          userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
+        }}>
         {children}
       </div>
     </div>
