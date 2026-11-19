@@ -635,6 +635,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     return types[t.type] || [t.type, muted]
   }
 
+  const toolButton = active => ({ padding: '5px 12px', borderRadius: '999px', border: `1px solid ${active ? accent : border}`, background: active ? accent : surface, color: active ? '#fff' : ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' })
   const filtersActive = filterType !== 'all' || !!dateFrom || !!dateTo
   const activeFilterLabel = LIST_FILTERS.find(item => item.key === filterType)?.label || ''
   const filterChipStyle = { padding: '4px 11px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${accent}`, background: accentLight, color: accent }
@@ -883,17 +884,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </button>
           <ViewSwitch value="list" colors={{ accent, surface, border, muted }} onChange={() => navigate('/calendar', { state: { month: monthKey } })} />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', columnGap: '12px', rowGap: '2px', fontSize: '13px', color: muted }}>
-            <span>収入 <b style={{ color: dm ? '#4ade80' : '#15803d' }}>¥{monthIncome.toLocaleString()}</b></span>
-            <span>支出 <b style={{ color: danger }}>¥{monthExpense.toLocaleString()}</b></span>
-            <span>貯金 <b style={{ color: accent }}>¥{monthSaving.toLocaleString()}</b></span>
-          </div>
-          <button className="compact" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={{ flexShrink: 0, padding: '5px 12px', borderRadius: '999px', border: `1px solid ${selectMode ? accent : border}`, background: selectMode ? accent : surface, color: selectMode ? '#fff' : ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>{selectMode ? '完了' : '選択'}</button>
-          <select aria-label="並び順" value={sortOrder} onChange={e => changeSortOrder(e.target.value)} style={{ flexShrink: 0, fontSize: '13px', color: ink, background: surface, border: `1px solid ${border}`, borderRadius: '8px', padding: '4px 6px', cursor: 'pointer', outline: 'none' }}>
-            <option value="desc">新しい順</option>
-            <option value="asc">古い順</option>
-          </select>
+        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0', marginTop: '10px' }}>
+          {[['収入', monthIncome, dm ? '#4ade80' : '#15803d'], ['支出', monthExpense, danger], ['貯金', monthSaving, accent]].map(([label, value, color], index) => (
+            <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
+              <div style={{ fontSize: '12px', color: muted }}>{label}</div>
+              <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -917,7 +914,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       )}
 
       {/* 取引一覧 */}
-      <div style={{ padding: '12px 16px' }}>
+      <div style={{ padding: '10px 16px 12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginBottom: '6px' }}>
+          <button className="compact" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={toolButton(selectMode)}>{selectMode ? '完了' : '選択'}</button>
+          <button className="compact" aria-label="並び順を切り替える" onClick={() => changeSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')} style={toolButton(false)}>
+            {sortOrder === 'asc' ? '↑ 古い順' : '↓ 新しい順'}
+          </button>
+        </div>
         {loading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {[...Array(6)].map((_, i) => (
@@ -930,7 +933,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         ) : sortedDates.map(date => (
           <div key={date} style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '0 4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+            <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 4, background: bg, fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '6px 4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
               <span style={{ flex: 1 }}>
                 {format(new Date(date + 'T00:00:00'), 'd日', { locale: ja })}
                 <span style={{ fontSize: '13px', fontWeight: '400', marginLeft: '2px', color: (() => { const w = new Date(date + 'T00:00:00').getDay(); return w === 0 ? danger : w === 6 ? (dm ? '#8fb0d0' : '#4f6d8c') : muted })() }}>
