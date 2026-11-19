@@ -344,6 +344,29 @@ button:not(:disabled):active, .pressable:active {
   100% { width: 0%; }
 }
 
+/* 明細の削除のお手本：指のマークが押して、離れる */
+.press-finger {
+  position: absolute;
+  left: 34%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: rgba(28, 24, 22, 0.32);
+  box-shadow: 0 0 0 6px rgba(28, 24, 22, 0.1);
+  z-index: 3;
+  pointer-events: none;
+  animation: pressFinger 2.4s ease-in-out 0.8s 2 both;
+}
+@keyframes pressFinger {
+  0% { opacity: 0; transform: scale(1.4); }
+  10% { opacity: 1; transform: scale(1); }
+  18%, 62% { opacity: 1; transform: scale(0.82); }
+  75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

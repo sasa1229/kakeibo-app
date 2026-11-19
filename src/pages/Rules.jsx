@@ -171,7 +171,6 @@ export default function Rules({ session, darkMode, accentColor = 'rose' }) {
             <span className="demo-pick" style={{ fontSize: '13px', fontWeight: '700', color: '#fff', background: '#f59e0b', borderRadius: '999px', padding: '3px 12px' }}>食費 ✓</span>
           </div>
         </div>
-        <div style={{ fontSize: '13px', color: muted, textAlign: 'center', margin: '-4px 0 14px' }}>メモの言葉でカテゴリを自動で選ぶ</div>
 
         <div style={cardStyle}>
           <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>ルールを追加</div>

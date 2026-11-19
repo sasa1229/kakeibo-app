@@ -89,6 +89,7 @@ const LongPressRow = forwardRef(function LongPressRow({ children, onDelete, id, 
 
   return (
     <div id={id} style={{ position: 'relative', overflow: 'hidden' }}>
+      {hint && <span aria-hidden="true" className="press-finger" />}
       <div ref={fillRef} aria-hidden="true" className={hint ? 'delete-demo' : undefined} style={{
         position: 'absolute', inset: 0, width: '0%', zIndex: 2, pointerEvents: 'none',
         background: 'linear-gradient(90deg, rgba(180,35,24,0.45), rgba(180,35,24,0.6))',
@@ -157,14 +158,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  // 長押しで削除できることの案内。3回削除するか「×」を押すまで、明細を開くたびに見せる
-  const [deleteGuide, setDeleteGuide] = useState(() => {
+  // 長押しで削除できることの案内（指のマークと赤いバーのお手本）。3回削除するまで、明細を開くたびに見せる
+  const [deleteGuide] = useState(() => {
     try { return localStorage.getItem('deleteGuideDone') !== '1' && Number(localStorage.getItem('deleteCount') || 0) < 3 } catch { return false }
   })
-  function closeDeleteGuide() {
-    setDeleteGuide(false)
-    try { localStorage.setItem('deleteGuideDone', '1') } catch { /* 保存できなくても閉じる */ }
-  }
   // まとめて削除：選択中かどうかと、選んだ明細
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
@@ -921,13 +918,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 取引一覧 */}
       <div style={{ padding: '12px 16px' }}>
-        {deleteGuide && !selectMode && sortedDates.length > 0 && (
-          <div className="modal-in" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '12px', borderRadius: '12px', background: dm ? '#3a1a1a' : '#fdecea', color: ink, fontSize: '13px' }}>
-            <span aria-hidden="true" style={{ fontSize: '18px' }}>👆</span>
-            <span style={{ flex: 1, lineHeight: 1.6 }}><b>明細を長押し</b>すると、赤いバーが伸びて削除できます。まとめて消すときは右上の<b>「選択」</b>から。</span>
-            <button className="compact" aria-label="案内を閉じる" onClick={closeDeleteGuide} style={{ border: 'none', background: 'none', color: muted, fontSize: '18px', cursor: 'pointer', padding: '0 2px', flexShrink: 0 }}>×</button>
-          </div>
-        )}
         {loading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {[...Array(6)].map((_, i) => (
