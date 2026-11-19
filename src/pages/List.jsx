@@ -158,9 +158,15 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  // 長押しで削除できることの案内（指のマークと赤いバーのお手本）。3回削除するまで、明細を開くたびに見せる
+  // 長押しで削除できることの案内（指のマークと赤いバーのお手本）
   const [deleteGuide] = useState(() => {
-    try { return localStorage.getItem('deleteGuideDone') !== '1' && Number(localStorage.getItem('deleteCount') || 0) < 3 } catch { return false }
+    try {
+      // 明細画面を開いた最初の2回だけ見せる。一度でも削除したら、もう見せない
+      const shown = Number(localStorage.getItem('deleteGuideShown') || 0)
+      const show = localStorage.getItem('deleteGuideDone') !== '1' && Number(localStorage.getItem('deleteCount') || 0) < 1 && shown < 2
+      if (show) localStorage.setItem('deleteGuideShown', String(shown + 1))
+      return show
+    } catch { return false }
   })
   // まとめて削除：選択中かどうかと、選んだ明細
   const [selectMode, setSelectMode] = useState(false)
