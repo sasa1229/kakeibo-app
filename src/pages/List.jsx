@@ -1050,7 +1050,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               )
             })}
             {(plannedByDate[date] || []).map((p, index) => (
-              <div key={p.id} className={date < today ? 'glow-hint' : undefined} style={{
+              <div key={p.id} className={date < today ? 'glow-hint-inset' : undefined} style={{
                 background: accentLight,
                 borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px dashed ${accent}66` : 'none',
                 padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',

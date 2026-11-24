@@ -177,11 +177,8 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       <SubPageHeader title="今後の支払い予定" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '13px', color: muted, margin: '0 2px 14px', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
-          {'まだ払っていない、これから払う予定の支払いをメモしておけます。\n'
-            + '・日付が決まっていれば日付を、決まっていなければ月だけ選んで登録します\n'
-            + '・カレンダーや明細にも薄く表示されます（勝手には記録されません）\n'
-            + '・実際に払ったら「記録する」を押すと、内容を入れた記録画面が開き、保存すると自動で「済み」になります'}
+        <div style={{ fontSize: '13px', color: muted, margin: '0 2px 14px', lineHeight: 1.6 }}>
+          まだ払っていない支払いのメモです（勝手には記録されません）。払ったら「記録する」を押せば記録できます。
         </div>
 
         {activePayments.length > 0 && (
@@ -236,7 +233,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               const dueLabel = payment.due_date ? formatDate(payment.due_date) : payment.due_month ? formatMonth(payment.due_month) : ''
               const completing = completingIds.has(payment.id)
               return (
-                <div key={payment.id} className={completing ? 'payment-complete' : (overdue ? 'glow-hint' : undefined)}
+                <div key={payment.id} className={completing ? 'payment-complete' : (overdue ? 'glow-hint-inset' : undefined)}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px',
                     borderTop: index > 0 ? `1px solid ${border}` : 'none',

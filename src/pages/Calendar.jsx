@@ -207,7 +207,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           const clickable = !t.is_scheduled
           const overdue = t.is_planned && t.date < today
           return (
-            <div key={t.id} onClick={() => openTx(t)} className={[clickable && 'pressable', overdue && 'glow-hint'].filter(Boolean).join(' ') || undefined} style={{
+            <div key={t.id} onClick={() => openTx(t)} className={[clickable && 'pressable', overdue && 'glow-hint-inset'].filter(Boolean).join(' ') || undefined} style={{
               cursor: clickable ? 'pointer' : 'default',
               borderTop: index > 0 ? `1px ${preview ? 'dashed ' + accent + '66' : 'solid ' + border}` : 'none',
               padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
