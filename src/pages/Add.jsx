@@ -541,7 +541,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       return
     }
     if (prefillPlannedPaymentId) {
-      await supabase.from('planned_payments').update({ is_done: true }).eq('id', prefillPlannedPaymentId).eq('user_id', session.user.id)
+      const { error } = await supabase.from('planned_payments').update({ is_done: true }).eq('id', prefillPlannedPaymentId).eq('user_id', session.user.id)
+      if (error) {
+        setNotice({
+          type: 'error', title: '明細は保存しましたが',
+          message: '「今後の支払い予定」を済みにできませんでした。お手数ですが、その画面で済みにしてください。',
+        })
+        setAmount(''); setMemo('')
+        setLoading(false)
+        return
+      }
     }
     setDone(true)
     setTimeout(() => {

@@ -80,8 +80,14 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
     setAssets(assetData || [])
     setServices(orderServices(serviceData))
     // recurring_schedule_idは2026年11月20日の修正より前に自動記録された明細には入っていないため、
-    // それらは名前（memo）で記録済みとみなす
-    setRecordedScheduleIds(new Set((recordedData || []).flatMap(row => [row.recurring_schedule_id, row.memo]).filter(Boolean)))
+    // その分だけ名前（memo）で記録済みとみなす（紐づけ済みの明細のmemoは、同名の別スケジュールと
+    // 混同しないよう使わない）
+    const recorded = new Set()
+    ;(recordedData || []).forEach(row => {
+      if (row.recurring_schedule_id) recorded.add(row.recurring_schedule_id)
+      else if (row.memo) recorded.add(row.memo)
+    })
+    setRecordedScheduleIds(recorded)
     if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
   }
 

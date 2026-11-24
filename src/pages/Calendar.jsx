@@ -101,7 +101,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       })
       if (alreadyPaid) return
       if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
-      dayMap[dateStr].expense += s.amount
+      // まだ記録されていない予定なので、日の支出合計（実際の金額）には含めない
       dayMap[dateStr].items.push({
         id: `recurring-${s.id}`, type: 'expense', amount: s.amount,
         category: s.category, memo: s.name, date: dateStr,
@@ -114,7 +114,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   plannedPayments.forEach(p => {
     const dateStr = p.due_date
     if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
-    dayMap[dateStr].expense += p.amount
+    // まだ記録されていない予定なので、日の支出合計（実際の金額）には含めない
     dayMap[dateStr].items.push({
       id: `planned-${p.id}`, type: 'expense', amount: p.amount,
       category: p.category, memo: p.memo, date: dateStr,
