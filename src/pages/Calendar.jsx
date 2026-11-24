@@ -149,8 +149,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       title === t.category ? '' : t.category,
       method,
       t.advance_amount > 0 ? `立替 ¥${t.advance_amount.toLocaleString()}` : '',
-      t.is_scheduled ? '予定' : '',
-      t.is_planned ? '支払い予定' : '',
+      t.is_scheduled ? '予定・自動記録' : '',
+      t.is_planned ? '支払い予定・要記録' : '',
     ].filter(Boolean).join(' · ')
   }
 

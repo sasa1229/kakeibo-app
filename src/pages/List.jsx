@@ -970,7 +970,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   <ListIcn type="clock" size={18} color={accent} />
                   <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                     <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
-                    <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定', p.category].filter(Boolean).join(' · ')}</div>
+                    <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定・要記録', p.category].filter(Boolean).join(' · ')}</div>
                   </div>
                   <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
                     -¥{Math.abs(p.amount).toLocaleString()}
@@ -1058,7 +1058,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 <ListIcn type="clock" size={18} color={accent} />
                 <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                   <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
-                  <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定', p.category].filter(Boolean).join(' · ')}</div>
+                  <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定・要記録', p.category].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
                   -¥{Math.abs(p.amount).toLocaleString()}

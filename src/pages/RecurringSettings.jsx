@@ -72,14 +72,16 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
       supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order').order('created_at'),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('payment_services').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
-      supabase.from('transactions').select('recurring_schedule_id').eq('user_id', session.user.id)
-        .not('recurring_schedule_id', 'is', null).gte('date', `${currentMonthKey()}-01`).lt('date', nextMonthStart()),
+      supabase.from('transactions').select('recurring_schedule_id, memo').eq('user_id', session.user.id)
+        .eq('is_recurring', true).gte('date', `${currentMonthKey()}-01`).lt('date', nextMonthStart()),
     ])
     setSchedules(scheduleData || [])
     setCategories(categoryData || [])
     setAssets(assetData || [])
     setServices(orderServices(serviceData))
-    setRecordedScheduleIds(new Set((recordedData || []).map(row => row.recurring_schedule_id)))
+    // recurring_schedule_idは2026年11月20日の修正より前に自動記録された明細には入っていないため、
+    // それらは名前（memo）で記録済みとみなす
+    setRecordedScheduleIds(new Set((recordedData || []).flatMap(row => [row.recurring_schedule_id, row.memo]).filter(Boolean)))
     if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
   }
 
@@ -272,7 +274,8 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
         ) : <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}>{schedules.map((schedule, index) => {
           const interval = scheduleInterval(schedule)
           const dueNow = schedule.is_active && isScheduleDueInMonth(schedule, thisMonth)
-          const skippedThisMonth = dueNow && !recordedScheduleIds.has(schedule.id) && schedule.last_paid_month >= thisMonth
+          const recordedThisMonth = recordedScheduleIds.has(schedule.id) || recordedScheduleIds.has(schedule.name)
+          const skippedThisMonth = dueNow && !recordedThisMonth && schedule.last_paid_month >= thisMonth
           const next = schedule.is_active && !dueNow ? nextDueMonth(schedule, thisMonth) : null
           const asset = assets.find(item => item.id === schedule.asset_id)
           return (
