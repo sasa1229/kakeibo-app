@@ -166,7 +166,8 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
 
   // 押したら明細画面のその明細を開く（予定・支払い予定はまだ記録がないので開かない）
   function openTx(t) {
-    if (t.is_scheduled || t.is_planned) return
+    if (t.is_planned) { navigate('/planned-payments'); return }
+    if (t.is_scheduled) return
     sessionStorage.setItem('listMonth', t.date.slice(0, 7))
     navigate('/list', { state: { listSub: 'tx', listTxId: t.id } })
   }
@@ -202,9 +203,10 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           const catIcon = getCatIcon(t.category)
           const summary = txSummary(t)
           const preview = t.is_scheduled || t.is_planned
+          const clickable = !t.is_scheduled
           return (
-            <div key={t.id} onClick={() => openTx(t)} className={preview ? undefined : 'pressable'} style={{
-              cursor: preview ? 'default' : 'pointer',
+            <div key={t.id} onClick={() => openTx(t)} className={clickable ? 'pressable' : undefined} style={{
+              cursor: clickable ? 'pointer' : 'default',
               borderTop: index > 0 ? `1px ${preview ? 'dashed ' + accent + '66' : 'solid ' + border}` : 'none',
               padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
               background: preview ? accentLight : 'transparent',

@@ -165,8 +165,11 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       <SubPageHeader title="今後の支払い予定" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '13px', color: muted, margin: '0 2px 14px', lineHeight: 1.6 }}>
-          まだ明細には記録していない、今後払う予定のものをメモしておけます。実際に払ったら「記録」画面で明細を入れて、ここは「済み」にしてください。
+        <div style={{ fontSize: '13px', color: muted, margin: '0 2px 14px', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
+          {'まだ払っていない、これから払う予定の支払いをメモしておけます。\n'
+            + '・日付が決まっていれば日付を、決まっていなければ月だけ選んで登録します\n'
+            + '・カレンダーや明細にも薄く表示されます（勝手には記録されません）\n'
+            + '・実際に払ったら「記録する」を押すと、内容を入れた記録画面が開き、保存すると自動で「済み」になります'}
         </div>
 
         {activePayments.length > 0 && (
