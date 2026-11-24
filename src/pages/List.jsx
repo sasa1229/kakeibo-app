@@ -154,6 +154,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     return new Date()
   })
   const [transactions, setTransactions] = useState([])
+  const [plannedPayments, setPlannedPayments] = useState([])
   const cacheShownRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -282,16 +283,18 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       if (shown) setLoading(false)
     }
     if (!quiet && !shown) setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }, { data: plannedData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('goals').select('id,label,asset_id').eq('user_id', session.user.id),
+      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false).not('due_date', 'is', null),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
     if (goalData) setGoals(goalData)
+    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey)))
     setLoading(false)
   }
 
@@ -590,7 +593,19 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     return acc
   }, {})
   if (sortOrder === 'asc') Object.values(grouped).forEach(items => items.reverse())
-  const sortedDates = Object.keys(grouped).sort((a, b) => (sortOrder === 'asc' ? a.localeCompare(b) : b.localeCompare(a)))
+
+  // 「今後の支払い予定」で日付を決めているものも、絞り込みをしていない時だけその日に薄く表示する
+  const noFilterActive = search.trim() === '' && filterType === 'all' && !dateFrom && !dateTo
+  const plannedByDate = {}
+  if (noFilterActive) {
+    plannedPayments.forEach(p => {
+      if (!plannedByDate[p.due_date]) plannedByDate[p.due_date] = []
+      plannedByDate[p.due_date].push(p)
+    })
+  }
+
+  const sortedDates = [...new Set([...Object.keys(grouped), ...Object.keys(plannedByDate)])]
+    .sort((a, b) => (sortOrder === 'asc' ? a.localeCompare(b) : b.localeCompare(a)))
 
   // 今月の収入・支出・貯金（ホームと同じ数え方）
   const monthIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -947,8 +962,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </span>
               </span>
               {(() => {
-                const dayExp = grouped[date].filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
-                const dayInc = grouped[date].filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0)
+                const dayExp = (grouped[date] || []).filter(t => ['expense','credit','deferred'].includes(t.type)).reduce((s, t) => s + spendAmount(t), 0)
+                const dayInc = (grouped[date] || []).filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0)
                 return (
                   <>
                     {dayInc > 0 && <span style={{ fontSize: '13px', fontWeight: '400', color: dm ? '#4ade80' : '#15803d' }}>+¥{dayInc.toLocaleString()}</span>}
@@ -958,7 +973,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               })()}
             </div>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
-            {grouped[date].map((t, index) => {
+            {(grouped[date] || []).map((t, index) => {
               const isIncome = t.type === 'income'
               const isSaving = t.type === 'saving'
               const isTransferTx = isTransfer(t.type)
@@ -995,6 +1010,22 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </LongPressRow>
               )
             })}
+            {(plannedByDate[date] || []).map((p, index) => (
+              <div key={p.id} onClick={() => navigate('/planned-payments')} className="pressable" style={{
+                cursor: 'pointer', opacity: 0.75,
+                borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px solid ${border}` : 'none',
+                padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
+              }}>
+                <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: getCatColor(p.category), flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[p.category, '支払い予定'].filter(Boolean).join(' · ')}</div>
+                </div>
+                <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
+                  -¥{Math.abs(p.amount).toLocaleString()}
+                </div>
+              </div>
+            ))}
             </div>
           </div>
         ))}

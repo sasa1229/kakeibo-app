@@ -210,7 +210,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               const dueLabel = payment.due_date ? formatDate(payment.due_date) : payment.due_month ? formatMonth(payment.due_month) : ''
               return (
                 <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
-                  <button onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
+                  <button className="compact" onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
                     width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', border: `2px solid ${border}`,
                     background: 'none', cursor: 'pointer', padding: 0,
                   }} />
@@ -240,7 +240,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginTop: '8px', opacity: 0.6 }}>
                 {donePayments.map((payment, index) => (
                   <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
-                    <button onClick={() => toggleDone(payment)} aria-label="未完了に戻す" style={{
+                    <button className="compact" onClick={() => toggleDone(payment)} aria-label="未完了に戻す" style={{
                       width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', border: 'none',
                       background: accent, color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}><ListIcn type="check" size={13} color="#fff" /></button>

@@ -26,6 +26,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   })
   const [transactions, setTransactions] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
+  const [plannedPayments, setPlannedPayments] = useState([])
   const [categories, setCategories] = useState([])
   const [goals, setGoals] = useState([])
   const [assets, setAssets] = useState([])
@@ -49,18 +50,20 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   }, [])
   async function fetchData() {
     setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: rsData }, { data: goalData }, { data: assetData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: rsData }, { data: goalData }, { data: assetData }, { data: plannedData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).eq('is_active', true),
       supabase.from('goals').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
+      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false).not('due_date', 'is', null),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (rsData) setRecurringSchedules(rsData)
     if (goalData) setGoals(goalData)
     if (assetData) setAssets(assetData)
+    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey)))
     setLoading(false)
   }
 
@@ -106,6 +109,18 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     })
   }
 
+  // 「今後の支払い予定」で日付を決めているものも、その日の予定として薄く表示する
+  plannedPayments.forEach(p => {
+    const dateStr = p.due_date
+    if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
+    dayMap[dateStr].expense += p.amount
+    dayMap[dateStr].items.push({
+      id: `planned-${p.id}`, type: 'expense', amount: p.amount,
+      category: p.category, memo: p.memo, date: dateStr,
+      is_planned: true,
+    })
+  })
+
   const firstDay = startOfMonth(currentDate)
   const lastDay = endOfMonth(currentDate)
   const days = eachDayOfInterval({ start: firstDay, end: lastDay })
@@ -134,12 +149,13 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       method,
       t.advance_amount > 0 ? `立替 ¥${t.advance_amount.toLocaleString()}` : '',
       t.is_scheduled ? '予定' : '',
+      t.is_planned ? '支払い予定' : '',
     ].filter(Boolean).join(' · ')
   }
 
-  // 押したら明細画面のその明細を開く（予定はまだ記録がないので開かない）
+  // 押したら明細画面のその明細を開く（予定・支払い予定はまだ記録がないので開かない）
   function openTx(t) {
-    if (t.is_scheduled) return
+    if (t.is_scheduled || t.is_planned) return
     sessionStorage.setItem('listMonth', t.date.slice(0, 7))
     navigate('/list', { state: { listSub: 'tx', listTxId: t.id } })
   }
@@ -174,12 +190,13 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           const catColor = getCatColor(t.category)
           const catIcon = getCatIcon(t.category)
           const summary = txSummary(t)
+          const preview = t.is_scheduled || t.is_planned
           return (
-            <div key={t.id} onClick={() => openTx(t)} className={t.is_scheduled ? undefined : 'pressable'} style={{
-              cursor: t.is_scheduled ? 'default' : 'pointer',
+            <div key={t.id} onClick={() => openTx(t)} className={preview ? undefined : 'pressable'} style={{
+              cursor: preview ? 'default' : 'pointer',
               borderTop: index > 0 ? `1px solid ${border}` : 'none',
               padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
-              opacity: t.is_scheduled ? 0.75 : 1,
+              opacity: preview ? 0.75 : 1,
             }}>
               <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
               {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
