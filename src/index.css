@@ -200,6 +200,15 @@ button:not(:disabled):active, .pressable:active {
   50% { box-shadow: 0 0 0 6px var(--glow, rgba(0, 0, 0, 0.12)); }
 }
 
+/* 支払い予定：済みにした直後、チェックが入ってすっと消える */
+.payment-complete {
+  animation: paymentComplete 0.32s ease-in forwards;
+}
+@keyframes paymentComplete {
+  0% { opacity: 1; transform: scale(1) translateX(0); }
+  100% { opacity: 0; transform: scale(0.96) translateX(8px); }
+}
+
 /* 画像の位置合わせのお手本：指が動いて「ずらす」「2本指で広げる」を見せる */
 .hint-finger {
   position: absolute;

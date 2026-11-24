@@ -7,6 +7,7 @@ import { getUserErrorMessage } from '../lib/userError'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ListIcn from '../components/ListIcn'
+import { useCountUp } from '../hooks/useCountUp'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -46,6 +47,8 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  // 「済みにする」を押した直後、チェックのアニメーションを見せている間だけ入れておくid
+  const [completingIds, setCompletingIds] = useState(new Set())
 
   const today = todayStr()
 
@@ -127,10 +130,18 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     fetchAll()
   }
 
-  async function toggleDone(payment) {
+  async function applyToggle(payment) {
     const { error } = await supabase.from('planned_payments').update({ is_done: !payment.is_done }).eq('id', payment.id).eq('user_id', session.user.id)
+    setCompletingIds(current => { const next = new Set(current); next.delete(payment.id); return next })
     if (error) setNotice({ type: 'error', title: '変更できませんでした', message: getUserErrorMessage(error) })
     else fetchAll()
+  }
+
+  // 済みにする時は、チェックが入って消えるアニメーションを見せてから実際に済みにする
+  function toggleDone(payment) {
+    if (payment.is_done) { applyToggle(payment); return }
+    setCompletingIds(current => new Set(current).add(payment.id))
+    setTimeout(() => applyToggle(payment), 320)
   }
 
   function deletePayment(payment) {
@@ -157,6 +168,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const activePayments = payments.filter(payment => !payment.is_done)
   const donePayments = payments.filter(payment => payment.is_done)
   const totalActive = activePayments.reduce((sum, payment) => sum + Number(payment.amount), 0)
+  const shownTotal = useCountUp(totalActive)
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '80px' }}>
@@ -176,7 +188,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
           <div style={{ ...cardStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
             <div>
               <div style={{ fontSize: '13px', color: muted }}>今後の支払い予定（{activePayments.length}件）</div>
-              <div style={{ fontSize: '28px', fontWeight: '800', color: accent, lineHeight: 1.2 }}>{yen(totalActive)}</div>
+              <div style={{ fontSize: '28px', fontWeight: '800', color: accent, lineHeight: 1.2 }}>{yen(shownTotal)}</div>
             </div>
           </div>
         )}
@@ -222,12 +234,20 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
             {activePayments.map((payment, index) => {
               const overdue = payment.due_date && payment.due_date < today
               const dueLabel = payment.due_date ? formatDate(payment.due_date) : payment.due_month ? formatMonth(payment.due_month) : ''
+              const completing = completingIds.has(payment.id)
               return (
-                <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
+                <div key={payment.id} className={completing ? 'payment-complete' : (overdue ? 'glow-hint' : undefined)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px',
+                    borderTop: index > 0 ? `1px solid ${border}` : 'none',
+                    ...(overdue && !completing ? { '--glow': dm ? 'rgba(248,113,113,0.3)' : 'rgba(180,35,24,0.18)' } : {}),
+                  }}>
                   <button className="compact" onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
-                    width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%', border: `2px solid ${border}`,
-                    background: 'none', cursor: 'pointer', padding: 0,
-                  }} />
+                    width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%',
+                    border: completing ? 'none' : `2px solid ${border}`, background: completing ? accent : 'none',
+                    color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    transition: 'background 0.15s ease',
+                  }}>{completing && <ListIcn type="check" size={13} color="#fff" />}</button>
                   <div className="pressable" onClick={() => startEdit(payment)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                       <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{payment.memo}</span>
