@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabaseOffline'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { CatIcon } from '../lib/catIcons'
+import ListIcn from '../components/ListIcn'
 import { getReadableColors, getTheme } from '../lib/theme'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { currentMonthKey, isScheduleDueInMonth } from '../lib/recurring'
@@ -204,15 +205,19 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           return (
             <div key={t.id} onClick={() => openTx(t)} className={preview ? undefined : 'pressable'} style={{
               cursor: preview ? 'default' : 'pointer',
-              borderTop: index > 0 ? `1px solid ${border}` : 'none',
+              borderTop: index > 0 ? `1px ${preview ? 'dashed ' + accent + '66' : 'solid ' + border}` : 'none',
               padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
-              opacity: preview ? 0.75 : 1,
+              background: preview ? accentLight : 'transparent',
             }}>
-              <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
-              {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
+              {preview ? <ListIcn type="clock" size={16} color={accent} /> : (
+                <>
+                  <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
+                  {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
+                </>
+              )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.memo || t.category}</div>
-                {summary && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</div>}
+                {summary && <div style={{ fontSize: '13px', color: preview ? accent : muted, fontWeight: preview ? '700' : '400', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</div>}
               </div>
               <div style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
               {t.is_planned && (

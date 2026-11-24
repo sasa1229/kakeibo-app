@@ -222,7 +222,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               return (
                 <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
                   <button className="compact" onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
-                    width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', border: `2px solid ${border}`,
+                    width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%', border: `2px solid ${border}`,
                     background: 'none', cursor: 'pointer', padding: 0,
                   }} />
                   <div className="pressable" onClick={() => startEdit(payment)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
@@ -253,7 +253,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                 {donePayments.map((payment, index) => (
                   <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
                     <button className="compact" onClick={() => toggleDone(payment)} aria-label="未完了に戻す" style={{
-                      width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', border: 'none',
+                      width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%', border: 'none',
                       background: accent, color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}><ListIcn type="check" size={13} color="#fff" /></button>
                     <div style={{ flex: 1, minWidth: 0, textDecoration: 'line-through' }} onClick={() => startEdit(payment)}>

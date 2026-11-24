@@ -964,13 +964,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         {plannedMonthOnly.length > 0 && (
           <div style={{ marginBottom: '16px' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '6px 4px' }}>今月中の支払い予定（日付未定）</div>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+            <div style={{ borderRadius: '16px', overflow: 'hidden', border: `1px dashed ${accent}66` }}>
               {plannedMonthOnly.map((p, index) => (
-                <div key={p.id} style={{ opacity: 0.75, borderTop: index > 0 ? `1px solid ${border}` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: getCatColor(p.category), flexShrink: 0 }} />
+                <div key={p.id} style={{ background: accentLight, borderTop: index > 0 ? `1px dashed ${accent}66` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <ListIcn type="clock" size={18} color={accent} />
                   <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                     <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
-                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[p.category, '支払い予定'].filter(Boolean).join(' · ')}</div>
+                    <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定', p.category].filter(Boolean).join(' · ')}</div>
                   </div>
                   <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
                     -¥{Math.abs(p.amount).toLocaleString()}
@@ -1051,14 +1051,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             })}
             {(plannedByDate[date] || []).map((p, index) => (
               <div key={p.id} style={{
-                opacity: 0.75,
-                borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px solid ${border}` : 'none',
+                background: accentLight,
+                borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px dashed ${accent}66` : 'none',
                 padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
               }}>
-                <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: getCatColor(p.category), flexShrink: 0 }} />
+                <ListIcn type="clock" size={18} color={accent} />
                 <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                   <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
-                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[p.category, '支払い予定'].filter(Boolean).join(' · ')}</div>
+                  <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定', p.category].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
                   -¥{Math.abs(p.amount).toLocaleString()}
