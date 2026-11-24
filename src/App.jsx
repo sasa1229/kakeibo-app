@@ -93,6 +93,14 @@ function SideNav({ darkMode, accentColor }) {
 // BottomNavのnavItemsからスワイプ順を自動生成（タブ順を変えたらnavItemsだけ編集でOK）
 
 // 画面でエラーが起きても白い画面にしない（別の画面へ移ったら、もう一度表示してみる）
+// 別の画面へ移ったら、いつも一番上から開く（前の画面のスクロール位置を持ち越さない）。
+// 各画面の中の「戻ったら元の位置へ」などは、このあとに動くので、そちらが優先される
+function ScrollToTopOnPageChange() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  return null
+}
+
 function RouteErrorBoundary({ children }) {
   const location = useLocation()
   return <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>
@@ -257,6 +265,7 @@ export default function App() {
               デモ中・自由に触ってOK（毎朝4時にリセット）
             </div>
           )}
+          <ScrollToTopOnPageChange />
           <RouteErrorBoundary>
           <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
             <Routes>

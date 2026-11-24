@@ -336,6 +336,59 @@ button:not(:disabled):active, .pressable:active {
   from { stroke-dashoffset: var(--ring); }
 }
 
+/* 明細の削除のお手本：赤いバーが左から伸びて戻る */
+.delete-demo { animation: deleteDemo 2.4s ease-in-out 0.8s 2; }
+@keyframes deleteDemo {
+  0% { width: 0%; }
+  55%, 70% { width: 75%; }
+  100% { width: 0%; }
+}
+
+/* 明細の削除のお手本：指のマークが押して、離れる */
+.press-finger {
+  position: absolute;
+  left: 34%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: rgba(28, 24, 22, 0.32);
+  box-shadow: 0 0 0 6px rgba(28, 24, 22, 0.1);
+  z-index: 3;
+  pointer-events: none;
+  animation: pressFinger 2.4s ease-in-out 0.8s 2 both;
+}
+@keyframes pressFinger {
+  0% { opacity: 0; transform: scale(1.4); }
+  10% { opacity: 1; transform: scale(1); }
+  18%, 62% { opacity: 1; transform: scale(0.82); }
+  75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+/* 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消す（最後まで動かしたら消さない） */
+.chip-scroll[data-more="true"] {
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+  mask-image: linear-gradient(to right, #000 88%, transparent);
+}
+
+/* パソコン（マウス操作）では、横にスクロールするチップの行にスクロールバーを出す */
+@media (hover: hover) and (pointer: fine) {
+  .chip-scroll {
+    scrollbar-width: thin !important;
+    padding-bottom: 6px !important;
+  }
+  .chip-scroll::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+  .chip-scroll::-webkit-scrollbar-thumb {
+    background: #cfc7be;
+    border-radius: 3px;
+  }
+}
+
 /* スマホで「視差効果を減らす」がオンの人には動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

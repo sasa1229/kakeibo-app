@@ -33,6 +33,12 @@ function SelectedBadge({ active, children }) {
   return <span style={{ display: 'inline-flex', background: '#fff', borderRadius: '6px', flexShrink: 0 }}>{children}</span>
 }
 
+// 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消して「続きがある」と見せる
+function markChipScrollEnd(element) {
+  if (!element) return
+  element.dataset.more = element.scrollLeft + element.clientWidth < element.scrollWidth - 4 ? 'true' : 'false'
+}
+
 export default function Add({ session, darkMode, accentColor = 'rose', initialDate }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -136,6 +142,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
 
   useEffect(() => {
     document.querySelectorAll('.chip-scroll [data-selected="true"]').forEach(el => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+    // チップが読み込まれたあとも、右に続きがあるかを付け直す
+    document.querySelectorAll('.chip-scroll').forEach(markChipScrollEnd)
   })
   useEffect(() => {
     window.scrollTo(0, subPage ? 0 : formScrollRef.current)
@@ -915,10 +923,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   })()
   const dateRelative = date === todayKey ? '今日' : date === yesterdayKey ? '昨日' : ''
   const stepButton = { width: '40px', height: '40px', minHeight: '40px', flexShrink: 0, borderRadius: '50%', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '18px', cursor: 'pointer' }
-  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }
+  const memoRowStyle = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', boxSizing: 'border-box', borderTop: `1px solid ${border}` }
   const memoInputStyle = { flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: ink, fontSize: '15px', textAlign: 'right', padding: '8px 0' }
   const dateRow = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', marginBottom: '8px', boxSizing: 'border-box', background: surface, border: `1px solid ${border}`, borderRadius: '16px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '52px', padding: '5px 6px 5px 14px', boxSizing: 'border-box' }}>
       <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{tab === 'deferred' ? '使った日' : '日付'}</span>
       {dateRelative && <span style={{ fontSize: '13px', color: accent, background: accentLight, padding: '2px 8px', borderRadius: '999px', fontWeight: '700', flexShrink: 0 }}>{dateRelative}</span>}
       <button type="button" className="compact" aria-label="前の日" onClick={() => shiftDate(-1)} style={{ ...stepButton, marginLeft: 'auto' }}>‹</button>
@@ -947,9 +955,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     <div style={{ marginBottom: '10px' }}>
       <div style={{ fontSize: '13px', color: muted, marginBottom: '5px' }}>{label}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <div className="chip-scroll" style={{
+        <div className="chip-scroll" ref={markChipScrollEnd} onScroll={event => markChipScrollEnd(event.currentTarget)} style={{
           flex: 1, minWidth: 0, display: 'flex', gap: '6px', overflowX: 'auto', padding: '1px 0 2px', scrollbarWidth: 'none',
-          WebkitMaskImage: 'linear-gradient(to right, #000 88%, transparent)', maskImage: 'linear-gradient(to right, #000 88%, transparent)',
         }}>{chips}</div>
         <button className="compact" onClick={onMore} style={{ flexShrink: 0, padding: '6px 8px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: 'none', background: 'none', color: accent, fontWeight: '700' }}>一覧 ›</button>
       </div>
@@ -1000,6 +1007,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const submitLabel = tab === 'transfer' ? '振替する'
     : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する')
     : isPointDiscount ? 'ポイントを適用する' : '追加する'
+  const amountNumber = parseInt(amountValue) || 0
   const submitDoneLabel = tab === 'transfer' ? '振替しました！' : isPointDiscount ? '適用しました！' : '追加しました！'
 
   return (
@@ -1029,13 +1037,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>収支を追加</div>
           </div>
-          <button onClick={() => setShowCatManager(true)} style={{
-            background: surface, border: `1px solid ${accent}`, color: accent,
-            padding: '8px 14px', borderRadius: '16px', fontSize: '15px',
-            cursor: 'pointer', fontWeight: '700', flexShrink: 0,
-            display: 'flex', alignItems: 'center', gap: '5px',
+          <button className="compact" aria-label="カテゴリ管理" title="カテゴリ管理" onClick={() => setShowCatManager(true)} style={{
+            width: '40px', height: '40px', minHeight: '40px', borderRadius: '50%', padding: 0, flexShrink: 0,
+            background: surface, border: `1px solid ${border}`, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <AddIcn type="gear" size={13} color={accent} /> カテゴリ管理
+            <AddIcn type="gear" size={18} color={muted} />
           </button>
         </div>
       </div>
@@ -1128,10 +1135,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           </>
         )}
 
-        {dateRow}
-
-        {/* メモ（打つと過去のメモが候補に出る） */}
-        <div style={{ ...sectionGap, position: 'relative' }}>
+        {/* 日付・メモ・その他を1枚のカードに */}
+        <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '8px' }}>
+          {dateRow}
           <div style={memoRowStyle}>
             <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>メモ</span>
             <input ref={memoInputRef} type="text" aria-label="メモ" enterKeyHint="done" value={memoValue}
@@ -1140,6 +1146,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
               placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isPointDiscount ? '例：誕生日ポイント' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
           </div>
+          {mode === 'expense' && !isPointDiscount && (
+            <button type="button" onClick={() => openSubPage('other')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ fontSize: '15px', color: muted }}>その他</span>
+              <span style={{ marginLeft: 'auto', fontSize: '15px', color: otherSummary ? ink : muted, fontWeight: otherSummary ? '700' : '400' }}>{otherSummary || 'なし'}</span>
+              <span aria-hidden="true" style={{ fontSize: '18px', color: muted }}>›</span>
+            </button>
+          )}
+        </div>
+        {/* メモの候補（打つと過去のメモが出る） */}
+        <div style={{ ...sectionGap, position: 'relative' }}>
           {memoFocused && memoSuggestions.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
               {memoSuggestions.map(item => (
@@ -1157,7 +1173,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           )}
         </div>
 
-        {mode === 'expense' && !isPointDiscount && <PickerRow label="その他" value={otherSummary} placeholder="なし" onClick={() => openSubPage('other')} colors={pickerColors} />}
 
         {!isOnline && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px', fontSize: '15px', color: dm ? '#fca5a5' : '#b42318' }}>
@@ -1170,11 +1185,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           position: 'fixed', zIndex: 90, left: '50%', transform: 'translateX(-50%)', width: 'min(calc(100% - 32px), 668px)',
           bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))',
         }}>
-          <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline} style={{
+          <button onClick={() => (tab === 'transfer' ? handleTransfer() : handleSubmit())} disabled={loading || !isOnline || (!done && amountNumber <= 0)} style={{
             width: '100%', padding: '15px', background: done ? (dm ? '#4ade80' : '#15803d') : accent,
             color: '#fff', border: 'none', borderRadius: '12px', boxShadow: isSideNav ? 'none' : '0 4px 14px rgba(0,0,0,0.18)',
-            fontSize: '15px', fontWeight: '700', cursor: (loading || !isOnline) ? 'not-allowed' : 'pointer',
-            opacity: (loading || !isOnline) ? 0.7 : 1, transition: 'background 0.3s',
+            fontSize: '15px', fontWeight: '700', cursor: (loading || !isOnline || amountNumber <= 0) ? 'not-allowed' : 'pointer',
+            opacity: (loading || !isOnline) ? 0.7 : amountNumber > 0 || done ? 1 : 0.55, transition: 'background 0.3s, opacity 0.2s',
           }}>
             {done
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}><span className="pop-in" style={{ display: 'inline-flex' }}><AddIcn type="check" size={17} color="#fff" /></span> {submitDoneLabel}</span>

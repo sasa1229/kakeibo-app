@@ -7,6 +7,7 @@ import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { loadNotificationSettings } from '../lib/push'
 import { pendingAdvances } from '../lib/advances'
+import { summarizeSubscriptions } from '../lib/recurring'
 import { normalizeExtraPaydays } from '../lib/dueDates'
 import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/paymentServices'
 import { getUserErrorMessage } from '../lib/userError'
@@ -60,11 +61,31 @@ function MoonIcon({ size = 14, color = 'currentColor' }) {
   )
 }
 
+// 設定の行の左に出す、白い線のアイコン
+function MenuIcon({ type }) {
+  const p = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  switch (type) {
+    case 'repeat': return <svg {...p}><polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" /></svg>
+    case 'users': return <svg {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+    case 'tag': return <svg {...p}><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+    case 'card': return <svg {...p}><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
+    case 'bell': return <svg {...p}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+    case 'moon': return <svg {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+    case 'sun': return <svg {...p}><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
+    case 'download': return <svg {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+    case 'calendar': return <svg {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+    default: return <svg {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+  }
+}
+
 export default function Profile({ session, darkMode, toggleDarkMode, setAppAccentColor }) {
   const navigate = useNavigate()
   const location = useLocation()
   const settingsSub = location.state?.settingsSub || null
   const [pendingAdvanceTotal, setPendingAdvanceTotal] = useState(0)
+  const [subscriptionMonthly, setSubscriptionMonthly] = useState(0)
+  const [ruleCount, setRuleCount] = useState(0)
+  const [plannedCount, setPlannedCount] = useState(0)
   const [notifyOn, setNotifyOn] = useState(false)
   const [avatar, setAvatar] = useState('🐱')
   const [displayName, setDisplayName] = useState('')
@@ -175,6 +196,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       rawSupabase.from('advance_receipts').select('transaction_id, amount').eq('user_id', user.id),
     ])
     setPendingAdvanceTotal(pendingAdvances(advanceTx || [], receipts || []).total)
+    const [{ data: schedules }, { count: rules }, { count: planned }] = await Promise.all([
+      rawSupabase.from('recurring_schedules').select('amount, payment_months, is_active').eq('user_id', user.id),
+      rawSupabase.from('categorization_rules').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+      rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('is_done', false),
+    ])
+    setSubscriptionMonthly(summarizeSubscriptions(schedules || []).monthly)
+    setRuleCount(rules || 0)
+    setPlannedCount(planned || 0)
     try {
       const settings = await loadNotificationSettings(user.id)
       setNotifyOn(settings.enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted')
@@ -381,79 +410,77 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       )}
 
       {!settingsSub && <>
-      {/* プロフィールカード */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px' }}>
-          <div style={{ position: 'relative', flexShrink: 0 }}>
-            <div
-              onClick={() => setShowAvatarPicker(true)}
-              style={{ width: '64px', height: '64px', borderRadius: '50%', background: surface, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', cursor: 'pointer', border: `2px solid ${border}`, overflow: 'hidden' }}
-            >
-              {avatarIsImage
-                ? <img src={avatar} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : avatar}
-            </div>
-            <div
-              onClick={() => setShowAvatarPicker(true)}
-              style={{ position: 'absolute', bottom: 0, right: 0, width: '22px', height: '22px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: `2px solid ${bg}`, color: '#fff' }}
-            >
-              <PencilIcon size={11} color="#fff" />
-            </div>
-          </div>
-          <div style={{ flex: 1 }}>
+      {/* プロフィール：アイコン・名前・ログイン方法を1行に */}
+      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button type="button" className="compact" aria-label="アイコンを変える" onClick={() => setShowAvatarPicker(true)} style={{ position: 'relative', width: '52px', height: '52px', minHeight: '52px', borderRadius: '50%', padding: 0, flexShrink: 0, background: surface, border: `2px solid ${border}`, fontSize: '26px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {avatarIsImage
+              ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+              : avatar}
+            <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '20px', height: '20px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `2px solid ${surface}` }}>
+              <PencilIcon size={10} color="#fff" />
+            </span>
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
             {nameEditing ? (
-              <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前を入力..." style={{ flex: 1, padding: '4px 8px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink, fontSize: '15px', outline: 'none' }} autoFocus />
-                <button onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 10px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '15px', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
-                <button onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>×</button>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="名前" style={{ flex: 1, minWidth: 0, padding: '6px 10px', background: surface, border: `1px solid ${border}`, borderRadius: '8px', color: ink }} />
+                <button className="compact" onClick={handleNameSave} disabled={nameSaving} style={{ padding: '4px 12px', background: accent, border: 'none', borderRadius: '8px', color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>{nameSaving ? '...' : '保存'}</button>
+                <button className="compact" aria-label="やめる" onClick={() => setNameEditing(false)} style={{ padding: '4px 8px', background: 'none', border: 'none', color: muted, fontSize: '18px', cursor: 'pointer' }}>×</button>
               </div>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{displayName || user.user_metadata?.user_name || user.user_metadata?.name || 'ユーザー'}</div>
-                <button onClick={() => setNameEditing(true)} style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '2px' }}>
-                  <PencilIcon size={13} color={muted} />
-                </button>
-              </div>
+              <button type="button" className="compact" onClick={() => setNameEditing(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ink, maxWidth: '100%' }}>
+                <span style={{ fontSize: '18px', fontWeight: '800', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName || user.user_metadata?.user_name || user.user_metadata?.name || 'ユーザー'}</span>
+                <PencilIcon size={13} color={muted} />
+              </button>
             )}
-            <div style={{ fontSize: '15px', color: muted, ...MONO }}>{isDemo ? 'デモ用アカウント' : user.email}</div>
-            <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{{ github: 'GitHubでログイン中', google: 'Googleでログイン中' }[user.app_metadata?.provider] || 'メールでログイン中'}</div>
+            <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{isDemo ? 'デモ用アカウント' : ({ github: 'GitHubでログイン中', google: 'Googleでログイン中' }[user.app_metadata?.provider] || 'メールでログイン中')}</div>
           </div>
         </div>
       </div>
 
-      {/* メニュー */}
+      {/* メニュー：グループごとに1枚のカード。左に色付きのアイコン、右に今の状態 */}
       <div style={{ padding: '14px 16px' }}>
         {[
           {
             title: 'お金の管理',
             rows: [
-              { label: 'サブスク・固定費', onClick: () => navigate('/recurring') },
-              { label: '今後の支払い予定', onClick: () => navigate('/planned-payments') },
-              { label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
-              { label: '自動分類ルール', onClick: () => navigate('/rules') },
+              { icon: 'repeat', color: '#8b5cf6', label: 'サブスク・固定費', value: subscriptionMonthly > 0 ? `月 ¥${subscriptionMonthly.toLocaleString()}` : '', onClick: () => navigate('/recurring') },
+              { icon: 'calendar', color: '#0ea5e9', label: '今後の支払い予定', value: plannedCount > 0 ? `${plannedCount}件` : '', onClick: () => navigate('/planned-payments') },
+              { icon: 'users', color: '#f59e0b', label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
+              { icon: 'tag', color: '#10b981', label: '自動分類ルール', value: ruleCount > 0 ? `${ruleCount}件` : '', onClick: () => navigate('/rules') },
             ],
           },
           {
             title: 'アプリの設定',
             rows: [
-              { label: '給料日・カード', value: [payday, ...extraPaydays.map(extra => extra.day)].map(day => `${day}日`).join('・'), onClick: () => openSettings('payday') },
-              { label: 'スマホ通知', value: notifyOn ? 'オン' : 'オフ', onClick: () => openSettings('push') },
-              { label: '見た目', value: darkMode ? 'ダーク' : 'ライト', onClick: () => openSettings('look') },
+              { icon: 'card', color: '#3b82f6', label: '給料日・カード', value: [payday, ...extraPaydays.map(extra => extra.day)].map(day => `${day}日`).join('・'), onClick: () => openSettings('payday') },
+              { icon: 'bell', color: '#ef4444', label: 'スマホ通知', value: notifyOn ? 'オン' : 'オフ', onClick: () => openSettings('push') },
+              { icon: darkMode ? 'moon' : 'sun', color: '#6366f1', label: '見た目', value: darkMode ? 'ダーク' : 'ライト', onClick: () => openSettings('look') },
             ],
           },
           {
             title: 'その他',
             rows: [
-              { label: 'データ（CSV）', onClick: () => openSettings('data') },
-              { label: 'アカウント・アプリ情報', onClick: () => openSettings('account') },
+              { icon: 'download', color: '#14b8a6', label: 'データ（CSV）', value: '', onClick: () => openSettings('data') },
+              { icon: 'user', color: '#64748b', label: 'アカウント・アプリ情報', value: '', onClick: () => openSettings('account') },
             ],
           },
         ].map(group => (
-          <div key={group.title} style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', color: muted, margin: '0 2px 8px' }}>{group.title}</div>
-            {group.rows.map(row => (
-              <PickerRow key={row.label} label={row.label} value={row.value} placeholder="" onClick={row.onClick} colors={subPageColors} />
-            ))}
+          <div key={group.title} style={{ marginBottom: '18px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '700', color: muted, margin: '0 4px 6px' }}>{group.title}</div>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+              {group.rows.map((row, index) => (
+                <button key={row.label} type="button" onClick={row.onClick} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '11px 14px', border: 'none', borderTop: index > 0 ? `1px solid ${border}` : 'none', background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
+                  <span aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: '9px', background: row.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <MenuIcon type={row.icon} />
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: '15px' }}>{row.label}</span>
+                  {row.value && <span style={{ fontSize: '15px', color: muted, flexShrink: 0 }}>{row.value}</span>}
+                  <span aria-hidden="true" style={{ fontSize: '18px', color: muted, flexShrink: 0 }}>›</span>
+                </button>
+              ))}
+            </div>
           </div>
         ))}
       </div>

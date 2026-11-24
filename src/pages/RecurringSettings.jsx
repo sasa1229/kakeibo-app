@@ -211,7 +211,6 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
             </div>
           </div>
         </div>
-        <div style={{ fontSize: '13px', color: muted, textAlign: 'center', margin: '-2px 0 14px' }}>毎月1日に自動で記録</div>
 
         {summary.count > 0 && (
           <div style={{ ...cardStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '10px' }}>

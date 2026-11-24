@@ -94,7 +94,7 @@ export default function ImageCropper({ src, initialScale = 1, shape = 'circle', 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 500, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
       <div style={{ color: '#fff', fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>{title}</div>
-      <div style={{ fontSize: '15px', color: 'rgba(255,255,255,0.7)', marginBottom: '20px', textAlign: 'center' }}>ずらす・2本指で拡大</div>
+      <div style={{ height: '16px' }} />
       <div
         style={{ width: `${CROP_SIZE}px`, height: `${CROP_SIZE}px`, borderRadius: radius, overflow: 'hidden', position: 'relative', cursor: 'grab', border: `3px solid ${accent}`, touchAction: 'none', flexShrink: 0 }}
         onMouseDown={event => startDrag(event)}

@@ -162,13 +162,13 @@ export default function Advances({ session, darkMode, accentColor = 'rose' }) {
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         {/* しくみ：まとめて払った金額が「自分の分」と「相手の分」に分かれる（文章ではなく動きで見せる） */}
         <div aria-hidden="true" style={{ ...cardStyle, padding: '12px 14px' }}>
-          <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>ランチ ¥3,000 をまとめて払った</div>
+          <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>2人分 ¥3,000</div>
           <div style={{ height: '16px', borderRadius: '8px', overflow: 'hidden', display: 'flex', background: '#f59e0b' }}>
             <div className="adv-split" style={{ background: accent }} />
           </div>
           <div className="adv-split-label" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginTop: '5px' }}>
-            <span style={{ color: accent, fontWeight: '700' }}>自分 ¥1,500＝支出</span>
-            <span style={{ color: dm ? '#fbbf24' : '#b45309', fontWeight: '700' }}>相手 ¥1,500＝あとでもらう</span>
+            <span style={{ color: accent, fontWeight: '700' }}>自分</span>
+            <span style={{ color: dm ? '#fbbf24' : '#b45309', fontWeight: '700' }}>相手</span>
           </div>
         </div>
 
