@@ -21,6 +21,7 @@ const Profile = lazyPage(() => import('./pages/Profile'))
 const Assets = lazyPage(() => import('./pages/Assets'))
 const Budget = lazyPage(() => import('./pages/BudgetSimple'))
 const RecurringSettings = lazyPage(() => import('./pages/RecurringSettings'))
+const PlannedPayments = lazyPage(() => import('./pages/PlannedPayments'))
 const ImportCsv = lazyPage(() => import('./pages/ImportCsv'))
 const Rules = lazyPage(() => import('./pages/Rules'))
 const Advances = lazyPage(() => import('./pages/Advances'))
@@ -270,6 +271,7 @@ export default function App() {
               <Route path="/assets" element={<Assets {...commonProps} />} />
               <Route path="/budget" element={<Budget {...commonProps} />} />
               <Route path="/recurring" element={<RecurringSettings {...commonProps} />} />
+              <Route path="/planned-payments" element={<PlannedPayments {...commonProps} />} />
               <Route path="/import" element={<ImportCsv {...commonProps} />} />
               <Route path="/rules" element={<Rules {...commonProps} />} />
               <Route path="/advances" element={<Advances {...commonProps} />} />
