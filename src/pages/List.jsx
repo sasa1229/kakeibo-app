@@ -927,7 +927,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
           <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
           <div style={{ flex: 1 }} />
-          <button className="compact" aria-label="検索" onClick={() => setShowSearch(v => !v)} style={{ ...{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }, background: showSearch ? accent : surface, color: showSearch ? '#fff' : muted }}>
+          <button className="compact" aria-label="検索" onClick={() => {
+            // もう一度押したら、検索していなかった元の状態に戻す（入力した検索語も消す）
+            setShowSearch(v => { const next = !v; if (!next) setSearch(''); return next })
+          }} style={{ ...{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }, background: showSearch ? accent : surface, color: showSearch ? '#fff' : muted }}>
             <ListIcn type="search" size={16} color={showSearch ? '#fff' : muted} />
           </button>
           <ViewSwitch value="list" colors={{ accent, surface, border, muted }} onChange={() => navigate('/calendar', { state: { month: monthKey } })} />
@@ -963,22 +966,33 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {/* 取引一覧 */}
       <div style={{ padding: '10px 16px 12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginBottom: '6px' }}>
-          <button className="compact" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={toolButton(selectMode)}>{selectMode ? '完了' : '選択'}</button>
-          <button className="compact" aria-label="並び順を切り替える" onClick={() => changeSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')} style={toolButton(false)}>
-            {sortOrder === 'asc' ? '↑ 古い順' : '↓ 新しい順'}
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+          <div>
+            {plannedMonthOnly.length > 0 && monthOnlyCollapsed && (
+              <button className="compact" onClick={() => setMonthOnlyCollapsedPersist(false)} style={{
+                display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '999px',
+                border: `1px dashed ${accent}66`, background: accentLight, color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer',
+              }}>
+                <ListIcn type="clock" size={13} color={accent} />支払い予定（{plannedMonthOnly.length}）
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button className="compact" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={toolButton(selectMode)}>{selectMode ? '完了' : '選択'}</button>
+            <button className="compact" aria-label="並び順を切り替える" onClick={() => changeSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')} style={toolButton(false)}>
+              {sortOrder === 'asc' ? '↑ 古い順' : '↓ 新しい順'}
+            </button>
+          </div>
         </div>
-        {plannedMonthOnly.length > 0 && (
+        {plannedMonthOnly.length > 0 && !monthOnlyCollapsed && (
           <div style={{ marginBottom: '16px' }}>
-            <button onClick={() => setMonthOnlyCollapsedPersist(!monthOnlyCollapsed)} style={{
+            <button onClick={() => setMonthOnlyCollapsedPersist(true)} style={{
               width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               background: 'none', border: 'none', padding: '6px 4px', marginBottom: '6px', cursor: 'pointer',
             }}>
-              <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>今月中の支払い予定（日付未定）{monthOnlyCollapsed ? `（${plannedMonthOnly.length}件）` : ''}</span>
-              <span style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>{monthOnlyCollapsed ? '表示' : '閉じる'}</span>
+              <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>今月中の支払い予定（日付未定）</span>
+              <span style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>閉じる</span>
             </button>
-            {!monthOnlyCollapsed && (
             <div style={{ borderRadius: '16px', overflow: 'hidden', border: `1px dashed ${accent}66` }}>
               {plannedMonthOnly.map((p, index) => (
                 <div key={p.id} style={{ background: accentLight, borderTop: index > 0 ? `1px dashed ${accent}66` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -994,7 +1008,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </div>
               ))}
             </div>
-            )}
           </div>
         )}
         {loading ? (
