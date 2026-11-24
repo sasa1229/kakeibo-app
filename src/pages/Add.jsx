@@ -44,6 +44,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const requestedSavingGoalId = searchParams.get('savingGoal') || ''
+  // 「今後の支払い予定」の「記録する」から来た時は、内容を埋めて、保存できたらそちらを済みにする
+  const prefillPlannedPaymentId = location.state?.plannedPaymentId || null
+  const prefillCategory = location.state?.prefillCategory || null
   const amountInputRef = useRef(null)
   const baseDate = (() => {
     if (!initialDate) return new Date()
@@ -57,10 +60,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (quickType) sessionStorage.removeItem('quickAddType')
     return quickType || 'expense'
   })
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(() => location.state?.prefillAmount ? String(location.state.prefillAmount) : '')
   const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
-  const [memo, setMemo] = useState('')
+  const [memo, setMemo] = useState(() => location.state?.prefillMemo || '')
   const [cardName, setCardName] = useState('')
   const [isPointDiscount, setIsPointDiscount] = useState(false)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
@@ -150,6 +153,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }, [subPage])
 
   useEffect(() => { fetchCategories(); fetchAssets(); fetchGoals(); fetchRules(); fetchFrequent() }, [])
+  // カテゴリの読み込みが終わったあと、支払い予定からの指定があればそれを優先する
+  useEffect(() => {
+    if (prefillCategory && categories.some(c => c.type === 'expense' && c.name === prefillCategory)) {
+      setCategory(prefillCategory)
+    }
+  }, [categories, prefillCategory])
   // 開いたらすぐ金額を打てるようにする（iPhone は画面を触るまでキーボードを出さないことがある）
   useEffect(() => {
     if (!subPageRef.current && !requestedSavingGoalId) amountInputRef.current?.focus({ preventScroll: true })
@@ -530,6 +539,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setAdvance(current => ({ ...current, on: false, amount: '', receivedNow: false }))
       setLoading(false)
       return
+    }
+    if (prefillPlannedPaymentId) {
+      await supabase.from('planned_payments').update({ is_done: true }).eq('id', prefillPlannedPaymentId).eq('user_id', session.user.id)
     }
     setDone(true)
     setTimeout(() => {

@@ -92,6 +92,17 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  // 内容を埋めた追加画面に移動する（保存できたらここを済みにする）
+  function recordPlanned(payment) {
+    navigate('/add', {
+      state: {
+        month: payment.due_date || today,
+        plannedPaymentId: payment.id, prefillMemo: payment.memo,
+        prefillAmount: payment.amount, prefillCategory: payment.category,
+      },
+    })
+  }
+
   async function savePayment() {
     if (!form.memo.trim()) return notify('何の支払いか入力してください')
     if (!form.amount || Number(form.amount) <= 0) return notify('金額を入力してください')
@@ -225,6 +236,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                       </span>
                     </div>
                   </div>
+                  <button className="compact" onClick={() => recordPlanned(payment)} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
                 </div>
               )
             })}

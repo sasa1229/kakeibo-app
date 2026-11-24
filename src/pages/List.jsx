@@ -288,13 +288,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('goals').select('id,label,asset_id').eq('user_id', session.user.id),
-      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false).not('due_date', 'is', null),
+      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
     if (goalData) setGoals(goalData)
-    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey)))
+    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey) || p.due_month === monthKey))
     setLoading(false)
   }
 
@@ -319,6 +319,20 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return
     }
     await fetchData()
+  }
+
+  // 「今後の支払い予定」の薄い予定を押して、内容を埋めた追加画面に移動する（保存できたら向こうを済みにする）
+  function recordPlanned(payment) {
+    const today = format(new Date(), 'yyyy-MM-dd')
+    // 月だけ指定で、見ている月が今月なら今日の日付、別の月ならその月の1日を初期値にする
+    const fallbackDate = today.startsWith(monthKey) ? today : `${monthKey}-01`
+    navigate('/add', {
+      state: {
+        month: payment.due_date || fallbackDate,
+        plannedPaymentId: payment.id, prefillMemo: payment.memo,
+        prefillAmount: payment.amount, prefillCategory: payment.category,
+      },
+    })
   }
 
   async function handleDelete(id) {
@@ -594,13 +608,18 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }, {})
   if (sortOrder === 'asc') Object.values(grouped).forEach(items => items.reverse())
 
-  // 「今後の支払い予定」で日付を決めているものも、絞り込みをしていない時だけその日に薄く表示する
+  // 「今後の支払い予定」も、絞り込みをしていない時だけ薄く表示する（日付指定はその日、月だけ指定は月のまとめ）
   const noFilterActive = search.trim() === '' && filterType === 'all' && !dateFrom && !dateTo
   const plannedByDate = {}
+  const plannedMonthOnly = []
   if (noFilterActive) {
     plannedPayments.forEach(p => {
-      if (!plannedByDate[p.due_date]) plannedByDate[p.due_date] = []
-      plannedByDate[p.due_date].push(p)
+      if (p.due_date) {
+        if (!plannedByDate[p.due_date]) plannedByDate[p.due_date] = []
+        plannedByDate[p.due_date].push(p)
+      } else if (p.due_month) {
+        plannedMonthOnly.push(p)
+      }
     })
   }
 
@@ -942,6 +961,26 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             {sortOrder === 'asc' ? '↑ 古い順' : '↓ 新しい順'}
           </button>
         </div>
+        {plannedMonthOnly.length > 0 && (
+          <div style={{ marginBottom: '16px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '6px 4px' }}>今月中の支払い予定（日付未定）</div>
+            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+              {plannedMonthOnly.map((p, index) => (
+                <div key={p.id} style={{ opacity: 0.75, borderTop: index > 0 ? `1px solid ${border}` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: getCatColor(p.category), flexShrink: 0 }} />
+                  <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
+                    <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
+                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[p.category, '支払い予定'].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
+                    -¥{Math.abs(p.amount).toLocaleString()}
+                  </div>
+                  <button className="compact" onClick={() => recordPlanned(p)} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {loading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {[...Array(6)].map((_, i) => (
@@ -1011,19 +1050,20 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               )
             })}
             {(plannedByDate[date] || []).map((p, index) => (
-              <div key={p.id} onClick={() => navigate('/planned-payments')} className="pressable" style={{
-                cursor: 'pointer', opacity: 0.75,
+              <div key={p.id} style={{
+                opacity: 0.75,
                 borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px solid ${border}` : 'none',
                 padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
               }}>
                 <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: getCatColor(p.category), flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                   <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
                   <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{[p.category, '支払い予定'].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#f87171' : '#b42318', flexShrink: 0 }}>
                   -¥{Math.abs(p.amount).toLocaleString()}
                 </div>
+                <button className="compact" onClick={() => recordPlanned(p)} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
               </div>
             ))}
             </div>

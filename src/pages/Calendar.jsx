@@ -117,7 +117,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     dayMap[dateStr].items.push({
       id: `planned-${p.id}`, type: 'expense', amount: p.amount,
       category: p.category, memo: p.memo, date: dateStr,
-      is_planned: true,
+      is_planned: true, plannedId: p.id,
     })
   })
 
@@ -151,6 +151,16 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       t.is_scheduled ? '予定' : '',
       t.is_planned ? '支払い予定' : '',
     ].filter(Boolean).join(' · ')
+  }
+
+  // 支払い予定の「記録する」から、内容を埋めた追加画面に移動する（保存できたら向こうを済みにする）
+  function recordPlanned(t) {
+    navigate('/add', {
+      state: {
+        month: t.date, plannedPaymentId: t.plannedId,
+        prefillMemo: t.memo, prefillAmount: t.amount, prefillCategory: t.category,
+      },
+    })
   }
 
   // 押したら明細画面のその明細を開く（予定・支払い予定はまだ記録がないので開かない）
@@ -205,6 +215,9 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
                 {summary && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</div>}
               </div>
               <div style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{sign}¥{Math.abs(t.amount).toLocaleString()}</div>
+              {t.is_planned && (
+                <button className="compact" onClick={e => { e.stopPropagation(); recordPlanned(t) }} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+              )}
             </div>
           )
         })}
