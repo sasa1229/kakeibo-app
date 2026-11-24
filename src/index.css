@@ -209,6 +209,22 @@ button:not(:disabled):active, .pressable:active {
   100% { opacity: 0; transform: scale(0.96) translateX(8px); }
 }
 
+/* カードを非表示⇄表示に切り替えたとき、ふわっと現れる */
+.card-in {
+  animation: cardIn 0.2s ease-out both;
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+}
+
+/* 定期支出が「今月 記録済み」になった時、チェックマークがふわっと出てくる */
+.check-pop {
+  animation: checkPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes checkPop {
+  from { opacity: 0; transform: scale(0.3); }
+}
+
 /* 画像の位置合わせのお手本：指が動いて「ずらす」「2本指で広げる」を見せる */
 .hint-finger {
   position: absolute;

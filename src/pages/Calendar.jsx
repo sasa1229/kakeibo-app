@@ -42,6 +42,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
 
   const monthKey = format(currentDate, 'yyyy-MM')
+  const today = format(new Date(), 'yyyy-MM-dd')
 
   useEffect(() => { fetchData() }, [currentDate])
   useEffect(() => {
@@ -204,12 +205,14 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           const summary = txSummary(t)
           const preview = t.is_scheduled || t.is_planned
           const clickable = !t.is_scheduled
+          const overdue = t.is_planned && t.date < today
           return (
-            <div key={t.id} onClick={() => openTx(t)} className={clickable ? 'pressable' : undefined} style={{
+            <div key={t.id} onClick={() => openTx(t)} className={[clickable && 'pressable', overdue && 'glow-hint'].filter(Boolean).join(' ') || undefined} style={{
               cursor: clickable ? 'pointer' : 'default',
               borderTop: index > 0 ? `1px ${preview ? 'dashed ' + accent + '66' : 'solid ' + border}` : 'none',
               padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
               background: preview ? accentLight : 'transparent',
+              ...(overdue ? { '--glow': dm ? 'rgba(248,113,113,0.3)' : 'rgba(180,35,24,0.18)' } : {}),
             }}>
               {preview ? <ListIcn type="clock" size={16} color={accent} /> : (
                 <>

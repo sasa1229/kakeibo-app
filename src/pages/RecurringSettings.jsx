@@ -296,7 +296,7 @@ export default function RecurringSettings({ session, darkMode, accentColor = 'ro
                     {[scheduleIntervalLabel(schedule), interval > 1 ? `月${yen(monthlyAmount(schedule))}` : '', schedule.credit_card || asset?.name || ''].filter(Boolean).join(' · ')}
                   </span>
                   <span style={{ flexShrink: 0, color: !schedule.is_active ? muted : skippedThisMonth ? muted : dueNow ? '#15803d' : muted }}>
-                    {!schedule.is_active ? '停止中' : skippedThisMonth ? '今月はスキップ' : dueNow ? '今月 記録済み ✓' : next ? `次は${formatMonth(next)}` : ''}
+                    {!schedule.is_active ? '停止中' : skippedThisMonth ? '今月はスキップ' : dueNow ? <>今月 記録済み <span className="check-pop" style={{ display: 'inline-block' }}>✓</span></> : next ? `次は${formatMonth(next)}` : ''}
                   </span>
                 </div>
               </div>

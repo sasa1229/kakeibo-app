@@ -513,7 +513,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
         <div>
           {/* 生活に使えるお金と、口座ごとの内わけのバー */}
           {!loading && assets.length > 0 && (livingCardHidden ? (
-            <button onClick={() => setLivingCardHiddenPersist(false)} style={{
+            <button className="card-in" onClick={() => setLivingCardHiddenPersist(false)} style={{
               display: 'flex', alignItems: 'center', gap: '6px', width: '100%',
               background: 'none', border: `1px dashed ${border}`, borderRadius: '12px',
               padding: '8px 12px', marginBottom: '14px', color: muted, fontSize: '13px', cursor: 'pointer',
@@ -524,7 +524,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             const parts = assets.filter(asset => (assetCurrencies[asset.id] || 'JPY') === 'JPY' && (Number(asset.balance) || 0) > 0)
             const sum = parts.reduce((total, asset) => total + Number(asset.balance), 0)
             return (
-              <div style={{ position: 'relative', background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '14px 16px', marginBottom: '14px' }}>
+              <div className="card-in" style={{ position: 'relative', background: card, borderRadius: '16px', border: `1px solid ${border}`, padding: '14px 16px', marginBottom: '14px' }}>
                 <button onClick={() => setLivingCardHiddenPersist(true)} aria-label="このカードを非表示にする" style={{
                   position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none',
                   padding: '4px', cursor: 'pointer', color: muted, display: 'flex',

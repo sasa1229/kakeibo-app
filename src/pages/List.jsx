@@ -233,6 +233,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }, [listSub])
 
   const monthKey = format(currentDate, 'yyyy-MM')
+  const today = format(new Date(), 'yyyy-MM-dd')
 
   useEffect(() => {
     sessionStorage.setItem('listMonth', monthKey)
@@ -323,7 +324,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   // 「今後の支払い予定」の薄い予定を押して、内容を埋めた追加画面に移動する（保存できたら向こうを済みにする）
   function recordPlanned(payment) {
-    const today = format(new Date(), 'yyyy-MM-dd')
     // 月だけ指定で、見ている月が今月なら今日の日付、別の月ならその月の1日を初期値にする
     const fallbackDate = today.startsWith(monthKey) ? today : `${monthKey}-01`
     navigate('/add', {
@@ -1050,10 +1050,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               )
             })}
             {(plannedByDate[date] || []).map((p, index) => (
-              <div key={p.id} style={{
+              <div key={p.id} className={date < today ? 'glow-hint' : undefined} style={{
                 background: accentLight,
                 borderTop: (index > 0 || (grouped[date] || []).length > 0) ? `1px dashed ${accent}66` : 'none',
                 padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px',
+                ...(date < today ? { '--glow': dm ? 'rgba(248,113,113,0.3)' : 'rgba(180,35,24,0.18)' } : {}),
               }}>
                 <ListIcn type="clock" size={18} color={accent} />
                 <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
