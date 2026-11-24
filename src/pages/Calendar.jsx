@@ -28,6 +28,14 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
   const [transactions, setTransactions] = useState([])
   const [recurringSchedules, setRecurringSchedules] = useState([])
   const [plannedPayments, setPlannedPayments] = useState([])
+  // 「今月中の支払い予定（日付未定）」を畳んでいるか。閉じた状態はこの端末に保存する
+  const [monthOnlyCollapsed, setMonthOnlyCollapsed] = useState(() => {
+    try { return localStorage.getItem('calendarPlannedMonthOnlyCollapsed') === '1' } catch { return false }
+  })
+  function setMonthOnlyCollapsedPersist(collapsed) {
+    setMonthOnlyCollapsed(collapsed)
+    try { localStorage.setItem('calendarPlannedMonthOnlyCollapsed', collapsed ? '1' : '0') } catch { /* 保存できなくても動く */ }
+  }
   const [categories, setCategories] = useState([])
   const [goals, setGoals] = useState([])
   const [assets, setAssets] = useState([])
@@ -58,14 +66,14 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
       supabase.from('recurring_schedules').select('*').eq('user_id', session.user.id).eq('is_active', true),
       supabase.from('goals').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id),
-      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false).not('due_date', 'is', null),
+      supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (rsData) setRecurringSchedules(rsData)
     if (goalData) setGoals(goalData)
     if (assetData) setAssets(assetData)
-    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey)))
+    if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey) || p.due_month === monthKey))
     setLoading(false)
   }
 
@@ -111,8 +119,10 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     })
   }
 
-  // 「今後の支払い予定」で日付を決めているものも、その日の予定として薄く表示する
+  // 「今後の支払い予定」で日付を決めているものも、その日の予定として薄く表示する（月だけ指定は別枠）
+  const plannedMonthOnly = plannedPayments.filter(p => !p.due_date && p.due_month === monthKey)
   plannedPayments.forEach(p => {
+    if (!p.due_date) return
     const dateStr = p.due_date
     if (!dayMap[dateStr]) dayMap[dateStr] = { income: 0, expense: 0, items: [] }
     // まだ記録されていない予定なので、日の支出合計（実際の金額）には含めない
@@ -374,6 +384,38 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
           </>
         ) : (
           <>
+            {plannedMonthOnly.length > 0 && (
+              <div style={{ marginBottom: '16px' }}>
+                <button onClick={() => setMonthOnlyCollapsedPersist(!monthOnlyCollapsed)} style={{
+                  width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  background: 'none', border: 'none', padding: '6px 2px', marginBottom: '6px', cursor: 'pointer',
+                }}>
+                  <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>支払い予定（日付未定）{monthOnlyCollapsed ? `（${plannedMonthOnly.length}件）` : ''}</span>
+                  <span style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>{monthOnlyCollapsed ? '表示' : '閉じる'}</span>
+                </button>
+                {!monthOnlyCollapsed && (
+                  <div style={{ borderRadius: '16px', overflow: 'hidden', border: `1px dashed ${accent}66` }}>
+                    {plannedMonthOnly.map((p, index) => (
+                      <div key={p.id} style={{ background: accentLight, borderTop: index > 0 ? `1px dashed ${accent}66` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <ListIcn type="clock" size={16} color={accent} />
+                        <div className="pressable" onClick={() => navigate('/planned-payments')} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
+                          <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.memo}</div>
+                          <div style={{ fontSize: '13px', color: accent, fontWeight: '700', marginTop: '2px' }}>{['支払い予定・要記録', p.category].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <div style={{ fontSize: '15px', fontWeight: '700', color: danger, flexShrink: 0 }}>-¥{Math.abs(p.amount).toLocaleString()}</div>
+                        <button className="compact" onClick={e => {
+                          e.stopPropagation()
+                          const fallbackDate = today.startsWith(monthKey) ? today : `${monthKey}-01`
+                          navigate('/add', {
+                            state: { month: fallbackDate, plannedPaymentId: p.id, prefillMemo: p.memo, prefillAmount: p.amount, prefillCategory: p.category },
+                          })
+                        }} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>
                 {format(firstDay, 'M月の全取引', { locale: ja })}

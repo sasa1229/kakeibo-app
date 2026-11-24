@@ -155,6 +155,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   })
   const [transactions, setTransactions] = useState([])
   const [plannedPayments, setPlannedPayments] = useState([])
+  // 「今月中の支払い予定（日付未定）」を畳んでいるか。閉じた状態はこの端末に保存する
+  const [monthOnlyCollapsed, setMonthOnlyCollapsed] = useState(() => {
+    try { return localStorage.getItem('listPlannedMonthOnlyCollapsed') === '1' } catch { return false }
+  })
+  function setMonthOnlyCollapsedPersist(collapsed) {
+    setMonthOnlyCollapsed(collapsed)
+    try { localStorage.setItem('listPlannedMonthOnlyCollapsed', collapsed ? '1' : '0') } catch { /* 保存できなくても動く */ }
+  }
   const cacheShownRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -963,7 +971,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
         {plannedMonthOnly.length > 0 && (
           <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '6px', padding: '6px 4px' }}>今月中の支払い予定（日付未定）</div>
+            <button onClick={() => setMonthOnlyCollapsedPersist(!monthOnlyCollapsed)} style={{
+              width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              background: 'none', border: 'none', padding: '6px 4px', marginBottom: '6px', cursor: 'pointer',
+            }}>
+              <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>今月中の支払い予定（日付未定）{monthOnlyCollapsed ? `（${plannedMonthOnly.length}件）` : ''}</span>
+              <span style={{ fontSize: '13px', color: accent, fontWeight: '700' }}>{monthOnlyCollapsed ? '表示' : '閉じる'}</span>
+            </button>
+            {!monthOnlyCollapsed && (
             <div style={{ borderRadius: '16px', overflow: 'hidden', border: `1px dashed ${accent}66` }}>
               {plannedMonthOnly.map((p, index) => (
                 <div key={p.id} style={{ background: accentLight, borderTop: index > 0 ? `1px dashed ${accent}66` : 'none', padding: '11px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -979,6 +994,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 </div>
               ))}
             </div>
+            )}
           </div>
         )}
         {loading ? (
