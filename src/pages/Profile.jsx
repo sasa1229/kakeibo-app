@@ -102,6 +102,15 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [nameSaving, setNameSaving] = useState(false)
   const [payday, setPayday] = useState(25)
   const [extraPaydays, setExtraPaydays] = useState([])
+  // 削除する給料日の行番号。フェードアウトさせてから実際に消す
+  const [removingPaydayIndex, setRemovingPaydayIndex] = useState(null)
+  function removeExtraPayday(index) {
+    setRemovingPaydayIndex(index)
+    setTimeout(() => {
+      setExtraPaydays(list => list.filter((_, i) => i !== index))
+      setRemovingPaydayIndex(null)
+    }, 220)
+  }
   const [paymentServices, setPaymentServices] = useState([])
   const [assets, setAssets] = useState([])
   const [cardDayInput, setCardDayInput] = useState('')
@@ -488,9 +497,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {settingsSub === 'payday' && (
         <SubPage title="給料日・カード" onBack={closeSettings} colors={subPageColors}>
-          <div style={sectionStyle}>
+          <div className="card-in" style={sectionStyle}>
             <div style={sectionHeaderStyle}><SectionIcon type="coin" />給料日</div>
-            <div style={{ padding: '14px 16px' }}>
+            <div className="rise-stagger" style={{ padding: '14px 16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: '15px', color: ink }}>メインの給料日</div>
@@ -502,13 +511,13 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </div>
               </div>
               {extraPaydays.map((extra, index) => (
-                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <div key={index} className={removingPaydayIndex === index ? 'payment-complete' : undefined} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                   <input aria-label="給料日の名前" value={extra.name} onChange={e => updateExtra(index, { name: e.target.value })} maxLength={20} placeholder="名前（例：バイト）" style={{ ...inputStyle, flex: 1, minWidth: 0, boxSizing: 'border-box', fontSize: '15px' }} />
                   <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
                     <input type="text" inputMode="numeric" aria-label="給料日" value={extra.day} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); if (val === '') { updateExtra(index, { day: '' }); return } const num = parseInt(val); if (num >= 1 && num <= 31) updateExtra(index, { day: num }) }} style={numInputStyle} />
                     <span style={unitStyle}>日</span>
                   </div>
-                  <button aria-label="この給料日を削除" onClick={() => setExtraPaydays(list => list.filter((_, i) => i !== index))} style={{ flexShrink: 0, width: '36px', height: '44px', border: 'none', background: 'none', color: danger, fontSize: '18px', cursor: 'pointer' }}>×</button>
+                  <button aria-label="この給料日を削除" onClick={() => removeExtraPayday(index)} style={{ flexShrink: 0, width: '36px', height: '44px', border: 'none', background: 'none', color: danger, fontSize: '18px', cursor: 'pointer' }}>×</button>
                 </div>
               ))}
               <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>＋ 給料日を追加</button>
@@ -527,11 +536,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div style={{ fontSize: '15px', fontWeight: '700', color: muted, margin: '16px 2px 8px' }}>カードの引き落とし日</div>
           {paymentServices.length === 0 ? (
             <div style={{ fontSize: '15px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません（カテゴリ管理から追加）</div>
-          ) : paymentServices.map(service => (
+          ) : <div className="rise-stagger">{paymentServices.map(service => (
             <PickerRow key={service.id} label={service.name}
               value={[service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
               placeholder="未設定" onClick={() => openCard(service)} colors={subPageColors} />
-          ))}
+          ))}</div>}
         </SubPage>
       )}
       {settingsSub === 'card' && editingCard && (
