@@ -782,7 +782,23 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (initialDefaultAppliedRef.current === type) return
     initialDefaultAppliedRef.current = type
     if (orderedCategories[0]) setCategory(orderedCategories[0].name)
-    if (paymentItems[0]?.key?.startsWith('a:')) setSelectedAssetId(paymentItems[0].key.slice(2))
+    const leftmostPayment = paymentItems[0]
+    if (leftmostPayment?.key?.startsWith('a:')) {
+      setTab('normal')
+      setCardName('')
+      setDeferredBillingAssetId('')
+      setIsPointDiscount(false)
+      setSelectedAssetId(leftmostPayment.key.slice(2))
+    } else if (leftmostPayment?.key?.startsWith('c:')) {
+      const name = leftmostPayment.key.slice(2)
+      const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
+      if (service) {
+        setTab('deferred')
+        setIsPointDiscount(false)
+        setDeferredBillingAssetId('')
+        chooseCard(service)
+      }
+    }
   }, [type, categories, orderedCategories, paymentItems])
   function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
     setTab('normal')
