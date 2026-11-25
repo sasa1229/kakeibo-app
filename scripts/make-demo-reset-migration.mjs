@@ -121,6 +121,7 @@ begin
   delete from public.advance_receipts where user_id = v_user;
   delete from public.transactions where user_id = v_user;
   delete from public.recurring_schedules where user_id = v_user;
+  delete from public.planned_payments where user_id = v_user;
   delete from public.payment_histories where user_id = v_user;
   delete from public.payment_services where user_id = v_user;
   delete from public.credit_cards where user_id = v_user;
