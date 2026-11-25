@@ -107,6 +107,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   // 「よく使う」の履歴（historyRows）を読み終えたか。開いた時・種類を切り替えた時の初期選択を
   // 一番左（よく使う順の先頭）に合わせるため、読み終わるまで待つのに使う
   const historyLoadedRef = useRef(false)
+  // 資産・カードを読み終えたか（支払い方法の初期選択は、これも読み終わるまで待つ）
+  const assetsLoadedRef = useRef(false)
   // 直近にこの自動選択を適用したtype。同じtypeのままなら手動選択を尊重して何もしない
   const initialDefaultAppliedRef = useRef(null)
   // 立替：まとめて払って、相手の分をあとでもらう（またはその場でもらう）
@@ -232,6 +234,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         setCreditCards(psData.filter(p => p.kind === 'credit_card'))
       }
     }
+    assetsLoadedRef.current = true
   }
 
   async function fetchGoals() {
@@ -778,7 +781,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   // （＝一番よく使うもの）に合わせる（前回使ったものを覚えて出す、というのはやめる）。
   // 履歴を読み終わるまで待ち、同じtypeに対しては1回だけ（手動で選んだ後に上書きしないため）行う
   useEffect(() => {
-    if (!historyLoadedRef.current || categories.length === 0) return
+    if (!historyLoadedRef.current || !assetsLoadedRef.current || categories.length === 0) return
     if (initialDefaultAppliedRef.current === type) return
     initialDefaultAppliedRef.current = type
     if (orderedCategories[0]) setCategory(orderedCategories[0].name)
