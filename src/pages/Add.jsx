@@ -104,6 +104,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [appliedRule, setAppliedRule] = useState(null)
   // カテゴリを自分で選んだあとは、メモからの自動選択で上書きしない
   const categoryLockedRef = useRef(false)
+  // 「よく使う」の履歴（historyRows）を読み終えたか。初めて開いた時の初期選択を
+  // 一番左（よく使う順の先頭）に合わせるため、読み終わるまで待つのに使う
+  const historyLoadedRef = useRef(false)
+  const initialDefaultAppliedRef = useRef(false)
   // 立替：まとめて払って、相手の分をあとでもらう（またはその場でもらう）
   const [advance, setAdvance] = useState(() => ({
     on: false, mode: 'equal', people: 2, amount: '',
@@ -194,15 +198,13 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       const { data: data2 } = await supabase.from('categories').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at')
       if (data2) {
         setCategories(data2)
-        const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
-        const first = data2.find(c => c.type === type && c.name === savedCategory) || data2.find(c => c.type === type)
+        const first = data2.find(c => c.type === type)
         if (first) setCategory(first.name)
       }
       return
     }
     setCategories(data)
-    const savedCategory = localStorage.getItem(`addLastCategory:${type}`)
-    const first = data.find(c => c.type === type && c.name === savedCategory) || data.find(c => c.type === type)
+    const first = data.find(c => c.type === type)
     if (first) setCategory(first.name)
   }
 
@@ -214,8 +216,6 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     ])
     if (aData) {
       setAssets(aData)
-      const savedAssetId = localStorage.getItem('addLastAssetId')
-      if (savedAssetId && aData.some(a => a.id === savedAssetId)) setSelectedAssetId(savedAssetId)
       const savedSourceId = localStorage.getItem('addLastSavingSourceAssetId')
       const savedDestinationId = localStorage.getItem('addLastSavingDestinationAssetId')
       if (savedSourceId && aData.some(a => a.id === savedSourceId)) setSavingSourceAssetId(savedSourceId)
@@ -262,6 +262,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         income: findFrequentEntries(data, { todayKey, types: ['income'] }),
       })
     }
+    historyLoadedRef.current = true
   }
 
   function clearForm() {
@@ -774,6 +775,16 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     })) : []),
   ], item => item.n)
   const selectedPaymentKey = tab === 'deferred' ? `c:${cardName}` : selectedAssetId ? `a:${selectedAssetId}` : ''
+
+  // 初めて開いた時だけ、カテゴリ・支払い方法を「よく使う順」の一番左（＝一番よく使うもの）に合わせる
+  // （前回使ったものを覚えて出す、というのはやめる）。履歴を読み終わるまで待ってから1回だけ行う
+  useEffect(() => {
+    if (initialDefaultAppliedRef.current) return
+    if (!historyLoadedRef.current || categories.length === 0) return
+    initialDefaultAppliedRef.current = true
+    if (orderedCategories[0]) setCategory(orderedCategories[0].name)
+    if (paymentItems[0]?.key?.startsWith('a:')) setSelectedAssetId(paymentItems[0].key.slice(2))
+  }, [categories, orderedCategories, paymentItems])
   function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
     setTab('normal')
     setCardName('')
