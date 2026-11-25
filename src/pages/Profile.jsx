@@ -338,6 +338,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       case 'display': return <svg {...p}><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
       case 'lock': return <svg {...p}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       case 'database': return <svg {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      case 'card': return <svg {...p}><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
       case 'info': return <svg {...p}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8" strokeWidth="2.2"/></svg>
       default: return null
     }
@@ -547,18 +548,32 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       )}
       {settingsSub === 'card' && editingCard && (
         <SubPage title={editingCard.name} onBack={closeSettings} colors={subPageColors}>
-          <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし日</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-            <span style={{ fontSize: '15px', color: ink }}>毎月</span>
-            <input type="text" inputMode="numeric" aria-label="引き落とし日" value={cardDayInput} onChange={e => setCardDayInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={{ ...numInputStyle, width: '96px', boxSizing: 'border-box' }} />
-            <span style={{ fontSize: '15px', color: ink }}>日</span>
+          <div className="card-in" style={sectionStyle}>
+            <div style={sectionHeaderStyle}><SectionIcon type="card" />引き落とし日</div>
+            <div style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '15px', color: ink }}>毎月の引き落とし日</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>空欄なら通知なし・31日は月末</div>
+                </div>
+                <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
+                  <input type="text" inputMode="numeric" aria-label="引き落とし日" value={cardDayInput} onChange={e => setCardDayInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={numInputStyle} />
+                  <span style={unitStyle}>日</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div style={{ fontSize: '13px', color: muted, marginBottom: '18px', lineHeight: 1.6 }}>空欄なら通知なし・31日は月末</div>
-          <div style={{ fontSize: '15px', color: muted, margin: '0 2px 8px' }}>引き落とし口座</div>
-          <OptionList value={cardAssetId} onSelect={setCardAssetId} colors={subPageColors}
-            options={[{ key: '', label: '未設定' }, ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: asset.id, label: asset.name, sub: `¥${(Number(asset.balance) || 0).toLocaleString()}` }))]} />
-          {cardError && <div style={{ fontSize: '15px', color: danger, marginTop: '10px' }}>{cardError}</div>}
-          <button onClick={() => saveCard(editingCard)} disabled={cardSaving} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: cardSaving ? 'default' : 'pointer', opacity: cardSaving ? 0.6 : 1 }}>{cardSaving ? '保存中...' : '保存する'}</button>
+
+          <div className="card-in" style={sectionStyle}>
+            <div style={sectionHeaderStyle}><SectionIcon type="coin" />引き落とし口座</div>
+            <div className="rise-stagger" style={{ padding: '14px 16px' }}>
+              <OptionList value={cardAssetId} onSelect={setCardAssetId} colors={subPageColors}
+                options={[{ key: '', label: '未設定' }, ...assets.filter(asset => asset.type !== 'credit').map(asset => ({ key: asset.id, label: asset.name, sub: `¥${(Number(asset.balance) || 0).toLocaleString()}` }))]} />
+            </div>
+          </div>
+
+          {cardError && <div className="card-in" style={{ fontSize: '15px', color: danger, margin: '0 2px 10px' }}>{cardError}</div>}
+          <button onClick={() => saveCard(editingCard)} disabled={cardSaving} style={{ width: '100%', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: cardSaving ? 'default' : 'pointer', opacity: cardSaving ? 0.6 : 1 }}>{cardSaving ? '保存中...' : '保存する'}</button>
         </SubPage>
       )}
       {settingsSub === 'push' && (
