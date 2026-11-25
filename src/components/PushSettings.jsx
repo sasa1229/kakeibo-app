@@ -104,7 +104,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
   }
 
   const bubble = message && (
-    <div style={{ fontSize: '15px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#b42318' }}>
+    <div className="card-in" style={{ fontSize: '15px', lineHeight: 1.6, padding: '8px 10px', borderRadius: '8px', marginTop: '12px', background: message.type === 'ok' ? accentLight : '#fdf5f3', color: message.type === 'ok' ? accent : '#b42318' }}>
       {message.text}
     </div>
   )
@@ -127,7 +127,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
   )
 
   return (
-    <div style={sectionStyle}>
+    <div className="card-in" style={sectionStyle}>
       <div style={sectionHeaderStyle}>
         <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" style={{ display: 'block', flexShrink: 0 }}>
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
@@ -148,7 +148,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
             </div>
 
             {deviceOn && (
-              <>
+              <div className="rise-stagger">
                 {row('カード引き落とし', '引き落とし前に金額と残高（朝9時）', settings.enabled, () => update({ enabled: !settings.enabled }),
                   <select aria-label="お知らせのタイミング" value={settings.daysBefore} onChange={e => update({ daysBefore: Number(e.target.value) })} style={selectStyle}>
                     {REMINDER_DAY_OPTIONS.map(days => <option key={days} value={days}>引き落とし日の{days === 0 ? '当日' : reminderDaysLabel(days)}</option>)}
@@ -163,7 +163,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
                   style={{ width: '100%', marginTop: '4px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
                   この端末にテスト通知を送る
                 </button>
-              </>
+              </div>
             )}
             {bubble}
           </>

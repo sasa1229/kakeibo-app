@@ -510,6 +510,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <span style={unitStyle}>日</span>
                 </div>
               </div>
+              {extraPaydays.length > 0 && <div style={{ fontSize: '13px', fontWeight: '700', color: muted, margin: '2px 0 8px' }}>追加の給料日</div>}
               {extraPaydays.map((extra, index) => (
                 <div key={index} className={removingPaydayIndex === index ? 'payment-complete' : undefined} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                   <input aria-label="給料日の名前" value={extra.name} onChange={e => updateExtra(index, { name: e.target.value })} maxLength={20} placeholder="名前（例：バイト）" style={{ ...inputStyle, flex: 1, minWidth: 0, boxSizing: 'border-box', fontSize: '15px' }} />
@@ -522,7 +523,8 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               ))}
               <button onClick={() => setExtraPaydays(list => [...list, { name: '', day: 25 }])} style={{ width: '100%', padding: '11px', background: 'none', border: `1px dashed ${accent}`, borderRadius: '12px', color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>＋ 給料日を追加</button>
               <div style={{ fontSize: '13px', color: muted, marginTop: '8px', lineHeight: 1.6 }}>「給料日まで」は一番近い日で数えます</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '14px', marginTop: '14px', borderTop: `1px solid ${border}` }}>
+              <div style={{ fontSize: '13px', fontWeight: '700', color: muted, margin: '18px 0 8px', paddingTop: '14px', borderTop: `1px solid ${border}` }}>クレジットカード</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '15px', color: ink }}>クレジットカードを使う</div>
                   <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>OFFでホームに出さない</div>
@@ -574,9 +576,9 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       )}
       {settingsSub === 'look' && (
         <SubPage title="見た目" onBack={closeSettings} colors={subPageColors}>
-            <div style={sectionStyle}>
+            <div className="card-in" style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="palette" />アクセントカラー</div>
-              <div style={{ padding: '18px 16px' }}>
+              <div className="rise-stagger" style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                   {[
                     { key: 'rose',   color: '#c47880', label: "Mary's Rose" },
@@ -586,14 +588,14 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                     { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
                     { key: 'violet', color: '#987878', label: 'Hushed Violet' },
                   ].map(c => (
-                    <button key={c.key} className="swatch" aria-pressed={accentColor === c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
+                    <button key={c.key} className={accentColor === c.key ? 'swatch swatch-select' : 'swatch'} aria-pressed={accentColor === c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
                   ))}
                 </div>
               </div>
               <SaveBtn onSave={saveAccent} saving={accentSaving} message={accentMessage} />
             </div>
 
-            <div style={sectionStyle}>
+            <div className="card-in" style={sectionStyle}>
               <div style={sectionHeaderStyle}><SectionIcon type="display" />表示設定</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: `1px solid ${border}` }}>
                 <div>
