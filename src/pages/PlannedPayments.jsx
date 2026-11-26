@@ -62,6 +62,8 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     setPayments((paymentData || []).sort((a, b) => dueKey(a).localeCompare(dueKey(b))))
     setCategories(categoryData || [])
     if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
+    // アプリのアイコンバッジ（期限切れ件数）を最新にする
+    window.dispatchEvent(new Event('plannedPaymentsChanged'))
   }
 
   function notify(message) {

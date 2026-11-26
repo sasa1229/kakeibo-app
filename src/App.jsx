@@ -164,6 +164,29 @@ export default function App() {
     document.body.style.color = darkMode ? '#e8eaf0' : '#1c1816'
   }, [darkMode])
 
+  // アプリのアイコンに、期限切れの支払い予定の件数をバッジで出す（対応ブラウザのみ）
+  useEffect(() => {
+    if (!('setAppBadge' in navigator)) return
+    if (!session) { navigator.clearAppBadge().catch(() => {}); return }
+    async function updateBadge() {
+      const now = new Date()
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const { count } = await supabase.from('planned_payments').select('id', { count: 'exact', head: true })
+        .eq('user_id', session.user.id).eq('is_done', false).lt('due_date', todayStr)
+      if (count > 0) navigator.setAppBadge(count).catch(() => {})
+      else navigator.clearAppBadge().catch(() => {})
+    }
+    updateBadge()
+    const visibilityHandler = () => { if (document.visibilityState === 'visible') updateBadge() }
+    document.addEventListener('visibilitychange', visibilityHandler)
+    // 「今後の支払い予定」画面で追加・編集・削除・済みにした直後にも反映する
+    window.addEventListener('plannedPaymentsChanged', updateBadge)
+    return () => {
+      document.removeEventListener('visibilitychange', visibilityHandler)
+      window.removeEventListener('plannedPaymentsChanged', updateBadge)
+    }
+  }, [session])
+
   useEffect(() => {
     function syncNavStyle() {
       const s = window.innerWidth >= 768 ? 'side' : 'bottom'

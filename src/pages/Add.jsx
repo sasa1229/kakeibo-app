@@ -553,6 +553,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         setLoading(false)
         return
       }
+      window.dispatchEvent(new Event('plannedPaymentsChanged'))
     }
     setDone(true)
     setTimeout(() => {
