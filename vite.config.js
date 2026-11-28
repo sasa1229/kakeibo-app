@@ -17,6 +17,10 @@ function appMetadata() {
 }
 
 export default defineConfig({
+  // 設定画面に「最終アップデート」として出す、この版を組み立てた日時
+  define: {
+    'import.meta.env.VITE_BUILD_TIME': JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     appMetadata(),
     react(),
