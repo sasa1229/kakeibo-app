@@ -150,7 +150,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [updateState, setUpdateState] = useState('idle')
   async function checkUpdate() {
     setUpdateState('checking')
-    try { setUpdateState(await updateToLatest()) } catch { setUpdateState('error') }
+    let result = 'error'
+    try { result = await updateToLatest() } catch { /* 下で「確かめられませんでした」を出す */ }
+    setUpdateState(result)
+    // 結果を3秒見せたら、また押せる「最新にする」に戻す
+    if (result !== 'updating') setTimeout(() => setUpdateState('idle'), 3000)
   }
   // 立替を使うかどうか（オフだと追加画面に「その他」が出ない）
   const [advanceFeatureOn, setAdvanceFeatureOn] = useState(() => {
@@ -743,7 +747,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   <div style={{ fontSize: '15px', color: muted }}>{formatBuildTime(import.meta.env.VITE_BUILD_TIME) || '—'}</div>
                 </div>
                 <button onClick={checkUpdate} disabled={updateState === 'checking' || updateState === 'updating'} style={{ width: '100%', marginTop: '10px', padding: '11px', borderRadius: '12px', border: `1px solid ${accent}`, background: surface, color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
-                  {{ checking: '確かめています...', updating: '最新の版に切り替えています...', latest: '最新の状態です ✓', offline: 'オフラインのため確かめられません', error: '確かめられませんでした。もう一度お試しください' }[updateState] || '最新にする'}
+                  {{ checking: '確かめています...', updating: '最新の版に切り替えています...', latest: '最新の状態です ✓', offline: '現在オフラインなのでできません', error: '確かめられませんでした。もう一度お試しください' }[updateState] || '最新にする'}
                 </button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px' }}>
