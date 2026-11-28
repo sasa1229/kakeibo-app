@@ -13,6 +13,7 @@ import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/payme
 import { getUserErrorMessage } from '../lib/userError'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
+import Switch from '../components/Switch'
 import LoginMethods from '../components/LoginMethods'
 import { isDemoUser } from '../lib/demo'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
@@ -144,6 +145,15 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   })() : 0
   const isGitHub = user.app_metadata?.provider === 'github'
   const isDemo = isDemoUser(user)
+  // 立替を使うかどうか（オフだと追加画面に「その他」が出ない）
+  const [advanceFeatureOn, setAdvanceFeatureOn] = useState(() => {
+    if (isDemo) return true
+    try { return localStorage.getItem('advanceFeatureOn') === '1' } catch { return false }
+  })
+  function changeAdvanceFeature(on) {
+    setAdvanceFeatureOn(on)
+    try { localStorage.setItem('advanceFeatureOn', on ? '1' : '0') } catch { /* 保存できなくても表示は切り替える */ }
+  }
 
   const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
@@ -457,6 +467,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             rows: [
               { icon: 'repeat', color: '#8b5cf6', label: 'サブスク・固定費', value: subscriptionMonthly > 0 ? `月 ¥${subscriptionMonthly.toLocaleString()}` : '', onClick: () => navigate('/recurring') },
               { icon: 'calendar', color: '#0ea5e9', label: '今後の支払い予定', value: plannedCount > 0 ? `${plannedCount}件` : '', onClick: () => navigate('/planned-payments') },
+              { icon: 'users', color: '#f59e0b', label: '立替を使う', toggle: { on: advanceFeatureOn, onChange: changeAdvanceFeature } },
               { icon: 'users', color: '#f59e0b', label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
               { icon: 'tag', color: '#10b981', label: '自動分類ルール', value: ruleCount > 0 ? `${ruleCount}件` : '', onClick: () => navigate('/rules') },
             ],
@@ -480,7 +491,15 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <div key={group.title} style={{ marginBottom: '18px' }}>
             <div style={{ fontSize: '13px', fontWeight: '700', color: muted, margin: '0 4px 6px' }}>{group.title}</div>
             <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
-              {group.rows.map((row, index) => (
+              {group.rows.map((row, index) => row.toggle ? (
+                <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '11px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
+                  <span aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: '9px', background: row.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <MenuIcon type={row.icon} />
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: '15px', color: ink }}>{row.label}</span>
+                  <Switch on={row.toggle.on} onChange={row.toggle.onChange} label={row.label} accent={accent} border={border} disabled={isDemo} />
+                </div>
+              ) : (
                 <button key={row.label} type="button" onClick={row.onClick} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '11px 14px', border: 'none', borderTop: index > 0 ? `1px solid ${border}` : 'none', background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
                   <span aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: '9px', background: row.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <MenuIcon type={row.icon} />

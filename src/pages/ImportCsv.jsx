@@ -244,7 +244,7 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
                 <div style={{ background: bg, borderRadius: '8px', padding: '8px 10px' }}><div style={{ color: muted }}>支出の合計</div><div style={{ fontWeight: '700', marginTop: '2px' }}>¥{summary.expenseTotal.toLocaleString()}</div></div>
               </div>
               {skippedByReason.length > 0 && (
-                <div style={{ fontSize: '12px', color: muted, marginTop: '10px', lineHeight: 1.7 }}>
+                <div style={{ fontSize: '13px', color: muted, marginTop: '10px', lineHeight: 1.7 }}>
                   取り込まない行：{skippedByReason.map(([reason, count]) => `${reason} ${count}件`).join('、')}
                 </div>
               )}
@@ -260,7 +260,7 @@ export default function ImportCsv({ session, darkMode, accentColor = 'rose' }) {
                   <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 0', borderTop: `1px solid ${border}` }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: '13px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</div>
-                      <div style={{ fontSize: '12px', color: muted }}>{TYPE_LABEL[entry.type]} · {entry.count}件</div>
+                      <div style={{ fontSize: '13px', color: muted }}>{TYPE_LABEL[entry.type]} · {entry.count}件</div>
                     </div>
                     <select value={mapping[key] || NEW_CATEGORY} onChange={e => setMapping(current => ({ ...current, [key]: e.target.value }))}
                       style={{ maxWidth: '52%', padding: '8px', border: `1px solid ${border}`, borderRadius: '8px', background: inputBg, color: ink, fontSize: '13px' }}>

@@ -2,7 +2,7 @@ export default function ConfirmDialog({ dialog, darkMode, accent, onClose }) {
   if (!dialog) return null
   const dm = darkMode
   const ink = dm ? '#e8eaf0' : '#1c1816'
-  const muted = dm ? '#8892a4' : '#9a918a'
+  const muted = dm ? '#a8b0c0' : '#6b635c'
   const border = dm ? '#252a3a' : '#e8e2da'
   const danger = dm ? '#f87171' : '#b42318'
 

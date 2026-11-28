@@ -144,10 +144,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const card = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px' }
   const monthButton = { width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }
   const diffChip = (diff, { withWord = false } = {}) => {
-    if (diff === 0) return <span style={{ fontSize: '12px', color: muted }}>{withWord ? `${compareLabel.replace('より', '')}と同じ` : '±0'}</span>
+    if (diff === 0) return <span style={{ fontSize: '13px', color: muted }}>{withWord ? `${compareLabel.replace('より', '')}と同じ` : '±0'}</span>
     const up = diff > 0
     return (
-      <span style={{ fontSize: '12px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap', color: up ? danger : muted, background: up ? (dm ? '#3a1a1a' : '#fdecea') : (dm ? '#252a3a' : '#efebe6') }}>
+      <span style={{ fontSize: '13px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap', color: up ? danger : muted, background: up ? (dm ? '#3a1a1a' : '#fdecea') : (dm ? '#252a3a' : '#efebe6') }}>
         {up ? '▲' : '▼'} {withWord ? `${compareLabel} ¥${Math.abs(diff).toLocaleString()} ${up ? '多い' : '少ない'}` : Math.abs(diff).toLocaleString()}
       </span>
     )
@@ -288,7 +288,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '15px', marginBottom: '6px' }}>
                       <span>{label}</span><b>¥{now.toLocaleString()}</b>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '3em 1fr', alignItems: 'center', gap: '4px 8px', fontSize: '12px', color: muted }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '3em 1fr', alignItems: 'center', gap: '4px 8px', fontSize: '13px', color: muted }}>
                       <span>今月</span><div style={{ height: '8px', borderRadius: '4px', background: border, overflow: 'hidden' }}><div className="bar-grow" style={{ height: '100%', width: `${now / max * 100}%`, background: color, borderRadius: '4px' }} /></div>
                       <span>先月</span><div style={{ height: '8px', borderRadius: '4px', background: border, overflow: 'hidden' }}><div className="bar-grow" style={{ height: '100%', width: `${before / max * 100}%`, background: `${color}66`, borderRadius: '4px' }} /></div>
                     </div>

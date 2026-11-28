@@ -21,7 +21,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import HmIcn from '../components/HmIcn'
 import { useCountUp } from '../hooks/useCountUp'
-import { monthSavings } from '../lib/goalSavings'
+import { goalAmount, monthSavings } from '../lib/goalSavings'
 
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
@@ -537,7 +537,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <HmIcn type="card" size={18} color={accent} />
                     <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '800', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.name}</span>
-                    {isNext && <span style={{ fontSize: '12px', color: muted, background: bg, borderRadius: '999px', padding: '3px 10px', flexShrink: 0 }}>まだ増えます</span>}
+                    {isNext && <span style={{ fontSize: '13px', color: muted, background: bg, borderRadius: '999px', padding: '3px 10px', flexShrink: 0 }}>まだ増えます</span>}
                   </div>
                   <div style={{ fontSize: '32px', fontWeight: '800', color: allPaid ? muted : ink, margin: '6px 0 10px', lineHeight: 1.2 }}>{yen(amount)}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: '14px', rowGap: '6px', fontSize: '13px', alignItems: 'center' }}>
@@ -554,8 +554,8 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <b style={{ color: ink }}>{yen(balance)}</b>
                           {!allPaid && (short > 0
-                            ? <span style={{ fontSize: '12px', fontWeight: '700', color: danger, background: dm ? '#3a1a1a' : '#fdecea', borderRadius: '999px', padding: '2px 8px' }}>¥{short.toLocaleString()} 足りない</span>
-                            : <span style={{ fontSize: '12px', fontWeight: '700', color: muted, background: bg, borderRadius: '999px', padding: '2px 8px' }}>✓ 足りる</span>)}
+                            ? <span style={{ fontSize: '13px', fontWeight: '700', color: danger, background: dm ? '#3a1a1a' : '#fdecea', borderRadius: '999px', padding: '2px 8px' }}>¥{short.toLocaleString()} 足りない</span>
+                            : <span style={{ fontSize: '13px', fontWeight: '700', color: muted, background: bg, borderRadius: '999px', padding: '2px 8px' }}>✓ 足りる</span>)}
                         </span>
                       </>
                     )}
@@ -616,7 +616,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <div style={{ fontSize: '15px', fontWeight: '700', color: dm ? '#e8eaf0' : '#1c1816', marginBottom: '12px' }}>
               引き落とし先が設定されていません
             </div>
-            <div style={{ fontSize: '15px', color: dm ? '#8892a4' : '#9a918a', lineHeight: '1.7', marginBottom: '20px' }}>
+            <div style={{ fontSize: '15px', color: dm ? '#a8b0c0' : '#6b635c', lineHeight: '1.7', marginBottom: '20px' }}>
               クレカ・後払いを使った月の明細で編集して引き落とし先を設定してください。
               <br /><br />
               口座・財布などが未登録の場合は先に資産管理ページで登録してください。
@@ -625,18 +625,18 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               <button onClick={() => {
                 setPaymentAlertModal(null)
                 navigate('/assets')
-              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '12px', fontSize: '15px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
-                <AssetIcon type="bank" size={13} color={dm ? '#8892a4' : '#9a918a'} /> 資産管理ページへ →
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '12px', fontSize: '15px', color: dm ? '#a8b0c0' : '#6b635c', cursor: 'pointer', textAlign: 'left' }}>
+                <AssetIcon type="bank" size={13} color={dm ? '#a8b0c0' : '#6b635c'} /> 資産管理ページへ →
               </button>
               <button onClick={() => {
                 const month = paymentAlertModal.date?.slice(0, 7) || format(currentDate, 'yyyy-MM')
                 sessionStorage.setItem('listMonth', month)
                 setPaymentAlertModal(null)
                 navigate('/list')
-              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '12px', fontSize: '15px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer', textAlign: 'left' }}>
+              }} style={{ padding: '11px', background: 'transparent', border: `1px solid ${dm ? '#252a3a' : '#e8e2da'}`, borderRadius: '12px', fontSize: '15px', color: dm ? '#a8b0c0' : '#6b635c', cursor: 'pointer', textAlign: 'left' }}>
                 この取引の明細画面へ（{paymentAlertModal.date?.slice(0, 7).replace('-', '年')}月）→
               </button>
-              <button onClick={() => setPaymentAlertModal(null)} style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '15px', color: dm ? '#8892a4' : '#9a918a', cursor: 'pointer' }}>
+              <button onClick={() => setPaymentAlertModal(null)} style={{ padding: '11px', background: 'transparent', border: 'none', fontSize: '15px', color: dm ? '#a8b0c0' : '#6b635c', cursor: 'pointer' }}>
                 閉じる
               </button>
             </div>
@@ -727,7 +727,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0' }}>
           {[['収入', income, dm ? '#4ade80' : '#15803d'], ['支出', expense, danger], ['貯金', saving, accent]].map(([label, value, color], index) => (
             <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
-              <div style={{ fontSize: '12px', color: muted }}>{label}</div>
+              <div style={{ fontSize: '13px', color: muted }}>{label}</div>
               <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
             </div>
           ))}
@@ -795,6 +795,24 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           </button>
         )}
         <PickerRow label="支出の分析" value={topCategory ? `${topCategory}が一番多い` : ''} placeholder="今月の記録はまだありません" onClick={() => navigate('/analysis')} colors={pageColors} />
+        {/* 貯金目標の進み具合（小さく） */}
+        {goals.length > 0 && (
+          <button type="button" onClick={() => navigate('/assets')} style={{ width: '100%', display: 'block', textAlign: 'left', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px 14px', marginBottom: '8px', cursor: 'pointer', color: ink }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '15px', color: muted, marginBottom: '4px' }}><span>貯金目標</span><span aria-hidden="true" style={{ fontSize: '18px' }}>›</span></div>
+            {goals.slice(0, 3).map(goal => {
+              const pct = goal.target_amount > 0 ? Math.min(100, Math.max(0, Math.round(goalAmount(goal, assets) / goal.target_amount * 100))) : 0
+              return (
+                <div key={goal.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+                  <span style={{ width: '6.5em', flexShrink: 0, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</span>
+                  <span style={{ flex: 1, height: '6px', borderRadius: '3px', background: border, overflow: 'hidden' }}>
+                    <span className="bar-grow" style={{ display: 'block', height: '100%', width: `${pct}%`, background: goal.color || accent, borderRadius: '3px' }} />
+                  </span>
+                  <b style={{ width: '3em', textAlign: 'right', fontSize: '13px', color: goal.color || accent }}>{pct}%</b>
+                </div>
+              )
+            })}
+          </button>
+        )}
       </div>
       </>}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />

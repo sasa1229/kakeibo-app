@@ -19,6 +19,7 @@ import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved, goalAmount } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
 import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
+import { isDemoUser } from '../lib/demo'
 
 // 上の切り替え。クレカは支出の「支払い方法」、貯金は振替の中で選ぶ
 const MODES = [
@@ -48,6 +49,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const prefillPlannedPaymentId = location.state?.plannedPaymentId || null
   const prefillCategory = location.state?.prefillCategory || null
   const amountInputRef = useRef(null)
+  // 立替を使う人だけ、追加画面に「その他（立替・割り勘）」を出す（設定でオン／オフ。デモはいつもオン）
+  const advanceFeatureOn = (() => {
+    if (isDemoUser(session.user)) return true
+    try { return localStorage.getItem('advanceFeatureOn') === '1' } catch { return false }
+  })()
   const baseDate = (() => {
     if (!initialDate) return new Date()
     if (initialDate.length === 10) return new Date(initialDate)
@@ -1068,7 +1074,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       boxSizing: 'border-box',
     }}>
     <div style={{
-      paddingBottom: isSideNav ? '20px' : 'calc(180px + env(safe-area-inset-bottom, 0px))',
+      paddingBottom: isSideNav ? '20px' : 'calc(210px + env(safe-area-inset-bottom, 0px))',
       maxWidth: '700px', margin: '0 auto',
       color: ink, minHeight: '100vh',
       boxSizing: 'border-box', overflowX: 'hidden',
@@ -1197,7 +1203,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
               placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isPointDiscount ? '例：誕生日ポイント' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
           </div>
-          {mode === 'expense' && !isPointDiscount && (
+          {mode === 'expense' && !isPointDiscount && advanceFeatureOn && (
             <button type="button" onClick={() => openSubPage('other')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
               <span style={{ fontSize: '15px', color: muted }}>その他</span>
               <span style={{ marginLeft: 'auto', fontSize: '15px', color: otherSummary ? ink : muted, fontWeight: otherSummary ? '700' : '400' }}>{otherSummary || 'なし'}</span>

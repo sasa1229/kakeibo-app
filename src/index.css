@@ -34,6 +34,17 @@ input, select, textarea {
   line-height: 1.4;
 }
 
+/* 数字の入力欄の ▲▼ は押しにくいので出さない（テンキー・キーボードで入れる） */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 /* スマホでは指で押しやすいよう、ボタンの高さを最低44pxにする（スイッチは見た目どおり） */
 @media (pointer: coarse) {
   button:not(.switch):not(.compact):not(.swatch) {

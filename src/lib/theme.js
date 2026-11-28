@@ -17,7 +17,7 @@ export function getTheme(darkMode, accentColor = 'rose') {
     bg: darkMode ? '#0d0f14' : '#faf8f5',
     surface: darkMode ? '#141720' : '#ffffff',
     ink: darkMode ? '#e8eaf0' : '#1c1816',
-    muted: darkMode ? '#8892a4' : '#9a918a',
+    muted: darkMode ? '#a8b0c0' : '#6b635c',
     border: darkMode ? '#252a3a' : '#e8e2da',
     inputBg: darkMode ? '#1c2030' : '#faf8f5',
   }

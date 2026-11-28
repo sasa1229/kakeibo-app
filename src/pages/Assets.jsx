@@ -326,7 +326,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div style={{ fontSize: '32px', fontWeight: '800', color: balance < 0 ? danger : ink, lineHeight: 1.3 }}>{balance < 0 ? '−' : ''}{currencyInfo.symbol}{Math.abs(balance).toLocaleString()}</div>
             {monthDiff !== 0 && (
-              <span style={{ display: 'inline-block', marginTop: '4px', fontSize: '12px', fontWeight: '700', padding: '2px 10px', borderRadius: '999px', color: monthDiff > 0 ? plusColor : danger, background: monthDiff > 0 ? (dm ? '#13301f' : '#e7f6ec') : (dm ? '#3a1a1a' : '#fdecea') }}>
+              <span style={{ display: 'inline-block', marginTop: '4px', fontSize: '13px', fontWeight: '700', padding: '2px 10px', borderRadius: '999px', color: monthDiff > 0 ? plusColor : danger, background: monthDiff > 0 ? (dm ? '#13301f' : '#e7f6ec') : (dm ? '#3a1a1a' : '#fdecea') }}>
                 先月より {monthDiff > 0 ? '+' : '−'}{currencyInfo.symbol}{Math.abs(monthDiff).toLocaleString()}
               </span>
             )}
@@ -539,7 +539,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
                     <div style={{ display: 'flex', height: '12px', borderRadius: '6px', overflow: 'hidden', margin: '12px 0 8px', gap: '2px' }}>
                       {parts.map(asset => <div key={asset.id} className="bar-grow" style={{ width: `${Number(asset.balance) / sum * 100}%`, background: asset.color || accent }} />)}
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: '12px', color: muted }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: '13px', color: muted }}>
                       {parts.map(asset => (
                         <span key={asset.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: asset.color || accent }} />{asset.name} {Math.round(Number(asset.balance) / sum * 100)}%

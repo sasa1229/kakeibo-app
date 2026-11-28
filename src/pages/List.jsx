@@ -938,7 +938,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0', marginTop: '10px' }}>
           {[['収入', monthIncome, dm ? '#4ade80' : '#15803d'], ['支出', monthExpense, danger], ['貯金', monthSaving, accent]].map(([label, value, color], index) => (
             <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
-              <div style={{ fontSize: '12px', color: muted }}>{label}</div>
+              <div style={{ fontSize: '13px', color: muted }}>{label}</div>
               <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
             </div>
           ))}

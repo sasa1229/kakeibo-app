@@ -376,7 +376,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
                       <div key={color} className="bar-grow" style={{ width: `${value / scale * 100}%`, background: color }} />
                     ))}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '12px', color: muted }}>
+                  <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '13px', color: muted }}>
                     {legend('#ea580c', 'クレカ支払い')}{legend('#3b82f6', '貯金')}{legend('#16a34a', '使える')}
                   </div>
                   {short > 0 && <div style={{ fontSize: '13px', color: danger, fontWeight: '700', marginTop: '8px' }}>引くお金が ¥{short.toLocaleString()} 多いです</div>}
@@ -450,6 +450,9 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
 
   const categoryLine = row => {
     const over = row.limit > 0 && row.spent > row.limit
+    // 残りわずか（予算の1割未満）はオレンジ。ホームと同じ決まり
+    const low = !over && row.limit > 0 && row.limit - row.spent < row.limit * 0.1
+    const warn = dm ? '#fb923c' : '#c2410c'
     const color = row.color || accent
     return (
       <button key={row.id || row.name} type="button" onClick={() => openSheet(row)}
@@ -463,12 +466,12 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
           <span style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '15px' }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
             {row.limit > 0
-              ? <span style={{ flexShrink: 0, fontWeight: '700', color: over ? danger : ink }}>{over ? `¥${(row.spent - row.limit).toLocaleString()} 超過` : `あと ¥${(row.limit - row.spent).toLocaleString()}`}</span>
+              ? <span style={{ flexShrink: 0, fontWeight: '700', color: over ? danger : low ? warn : ink }}>{over ? `¥${(row.spent - row.limit).toLocaleString()} 超過` : `あと ¥${(row.limit - row.spent).toLocaleString()}`}</span>
               : <span style={{ flexShrink: 0, color: muted }}>¥{row.spent.toLocaleString()}</span>}
           </span>
           {row.limit > 0 && (
             <>
-              <span style={{ display: 'block', marginTop: '6px' }}><Progress value={row.spent} max={row.limit} color={over ? danger : color} track={border} /></span>
+              <span style={{ display: 'block', marginTop: '6px' }}><Progress value={row.spent} max={row.limit} color={over ? danger : low ? warn : color} track={border} /></span>
               <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: muted, marginTop: '4px' }}>
                 <span>使った ¥{row.spent.toLocaleString()}</span>
                 <span>予算 ¥{row.limit.toLocaleString()}</span>

@@ -201,7 +201,7 @@ export default function App() {
   }, [])
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf8f5', fontSize: '13px', color: '#9a918a', fontFamily: 'monospace' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf8f5', fontSize: '13px', color: '#6b635c', fontFamily: 'monospace' }}>
       読み込み中...
     </div>
   )
@@ -290,7 +290,7 @@ export default function App() {
           )}
           <ScrollToTopOnPageChange />
           <RouteErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#9a918a' }}>読み込み中...</div>}>
+          <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#6b635c' }}>読み込み中...</div>}>
             <Routes>
               <Route path="/" element={<Navigate to="/add" replace />} />
               <Route path="/home" element={<Home {...commonProps} setAccentColor={setAccentColor} />} />
