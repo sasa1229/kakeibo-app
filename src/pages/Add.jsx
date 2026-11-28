@@ -48,6 +48,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   // 「今後の支払い予定」の「記録する」から来た時は、内容を埋めて、保存できたらそちらを済みにする
   const prefillPlannedPaymentId = location.state?.plannedPaymentId || null
   const prefillCategory = location.state?.prefillCategory || null
+  // 支払い予定で選んだ支払い方法（'a:口座id' / 'c:カード名'）。最初の1回だけ一番左より優先する
+  const prefillPayMethodRef = useRef(location.state?.prefillPayMethod || null)
+  const prefillCategoryRef = useRef(prefillCategory)
   const amountInputRef = useRef(null)
   // 立替を使う人だけ、追加画面に「その他（立替・割り勘）」を出す（設定でオン／オフ。デモはいつもオン）
   const advanceFeatureOn = (() => {
@@ -791,8 +794,13 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (!historyLoadedRef.current || !assetsLoadedRef.current || categories.length === 0) return
     if (initialDefaultAppliedRef.current === type) return
     initialDefaultAppliedRef.current = type
-    if (orderedCategories[0]) setCategory(orderedCategories[0].name)
-    const leftmostPayment = paymentItems[0]
+    const prefillCategoryItem = prefillCategoryRef.current && orderedCategories.find(item => item.name === prefillCategoryRef.current)
+    prefillCategoryRef.current = null
+    const firstCategory = prefillCategoryItem || orderedCategories[0]
+    if (firstCategory) setCategory(firstCategory.name)
+    const prefillPayment = prefillPayMethodRef.current && paymentItems.find(item => item.key === prefillPayMethodRef.current)
+    prefillPayMethodRef.current = null
+    const leftmostPayment = prefillPayment || paymentItems[0]
     if (leftmostPayment?.key?.startsWith('a:')) {
       setTab('normal')
       setCardName('')

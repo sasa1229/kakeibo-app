@@ -189,6 +189,14 @@ ${txLines}
     (v_user, '東京移住費', 300000, '#3b82f6', '東京移住費', to_char(v_cur + interval '4 months', 'YYYY') || '年' || to_char(v_cur + interval '4 months', 'FMMM') || '月', false, 1, v_saving, null),
     (v_user, '生活防衛費', 500000, '#10b981', '生活防衛費', '', false, 2, null, 20000);
 
+  -- 今後の支払い予定（口座払いとカード払い、日付と月だけ、をまぜる）
+  insert into public.planned_payments (user_id, memo, amount, category, due_date, due_month, pay_method, is_done) values
+    (v_user, '美容院', 6600, '美容・コスメ', v_today + 5, null, 'a:' || v_wallet, false),
+    (v_user, '冬のコート', 18900, 'ファッション', v_today + 9, null, 'c:楽天カード', false),
+    (v_user, '友だちの結婚祝い', 30000, '交際費', null, to_char(v_cur + interval '1 month', 'YYYY-MM'), 'a:' || v_mizuho, false),
+    (v_user, 'ワイヤレスイヤホン', 12800, '娯楽・趣味', null, to_char(v_cur + interval '1 month', 'YYYY-MM'), 'c:イオンカード', false),
+    (v_user, '健康診断', 5500, '医療・薬', (v_cur + interval '2 months')::date + 14, null, 'a:' || v_mizuho, false);
+
 ${budgetLines}
 end;
 $$;

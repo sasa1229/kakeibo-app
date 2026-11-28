@@ -7,31 +7,37 @@ import { getUserErrorMessage } from '../lib/userError'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ListIcn from '../components/ListIcn'
+import AddIcn from '../components/AddIcn'
+import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
+import { orderServices } from '../lib/paymentServices'
+import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
 
-const EMPTY_FORM = { memo: '', amount: '', category: '', dueType: 'date', due_date: '', due_month: '' }
+const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
 function todayStr() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 function currentMonthKey() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  return todayStr().slice(0, 7)
 }
-function formatMonth(key) {
-  const [year, month] = key.split('-')
-  return `${year}年${Number(month)}月中`
+// '2026-12' → '12月'（今年でなければ '2027年1月'）
+function monthTitle(key) {
+  if (key === '9999-99') return '日付なし'
+  const [year, month] = key.split('-').map(Number)
+  return year === new Date().getFullYear() ? `${month}月` : `${year}年${month}月`
 }
-function formatDate(dateStr) {
-  const [year, month, day] = dateStr.split('-')
-  return `${year}年${Number(month)}月${Number(day)}日`
+// '2026-12-05' → '12/5'
+function shortDate(dateStr) {
+  const [, month, day] = dateStr.split('-').map(Number)
+  return `${month}/${day}`
 }
-// 並び順・期限切れ判定用：日付指定は日付そのもの、月だけ指定はその月の最終日扱い
-function dueKey(payment) {
-  if (payment.due_date) return payment.due_date
-  if (payment.due_month) return `${payment.due_month}-31`
-  return '9999-99-99'
+// '2026-12-05' → '12月5日'、'2026-12' → '12月中'
+function longDate(dateStr, monthKey) {
+  if (dateStr) { const [, month, day] = dateStr.split('-').map(Number); return `${month}月${day}日` }
+  if (monthKey) return `${Number(monthKey.split('-')[1])}月中`
+  return '未定'
 }
 
 export default function PlannedPayments({ session, darkMode, accentColor = 'rose' }) {
@@ -40,9 +46,13 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const [payments, setPayments] = useState([])
   const [categories, setCategories] = useState([])
+  const [assets, setAssets] = useState([])
+  const [services, setServices] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
+  // 行を押した時に出す小窓（くわしい内容と「記録する」）
+  const [detail, setDetail] = useState(null)
   const [showDone, setShowDone] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -53,15 +63,28 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const today = todayStr()
 
   useEffect(() => { fetchAll() }, [])
+  // 編集で開いた時、選ばれているカテゴリ・支払い方法が横スクロールの外に隠れないようにする
+  useEffect(() => {
+    if (!showForm) return
+    document.querySelectorAll('.modal-in .chip-scroll [data-selected="true"]').forEach(element => element.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+  }, [showForm, editId])
 
   async function fetchAll() {
-    const [{ data: paymentData }, { data: categoryData }] = await Promise.all([
-      supabase.from('planned_payments').select('*').eq('user_id', session.user.id),
-      supabase.from('categories').select('*').eq('user_id', session.user.id).eq('type', 'expense').order('sort_order').order('created_at'),
+    const userId = session.user.id
+    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }] = await Promise.all([
+      supabase.from('planned_payments').select('*').eq('user_id', userId),
+      supabase.from('categories').select('*').eq('user_id', userId).eq('type', 'expense').order('sort_order').order('created_at'),
+      supabase.from('assets').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
+      supabase.from('payment_services').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
+      supabase.from('credit_cards').select('*').eq('user_id', userId).order('sort_order'),
     ])
-    setPayments((paymentData || []).sort((a, b) => dueKey(a).localeCompare(dueKey(b))))
+    setPayments(paymentData || [])
     setCategories(categoryData || [])
-    if (!form.category && categoryData?.[0]) setForm(current => ({ ...current, category: categoryData[0].name }))
+    setAssets((assetData || []).filter(asset => asset.type !== 'credit'))
+    // カード・後払いは payment_services が中心。古い credit_cards にしかないものも足しておく
+    const serviceList = orderServices(serviceData || [])
+    const extraCards = (cardData || []).filter(card => !serviceList.some(service => service.name === card.name)).map(card => ({ ...card, kind: 'credit_card' }))
+    setServices([...serviceList, ...extraCards])
     // アプリのアイコンバッジ（期限切れ件数）を最新にする
     window.dispatchEvent(new Event('plannedPaymentsChanged'))
   }
@@ -74,27 +97,35 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     setForm(current => ({ ...current, [field]: value }))
   }
 
-  function resetForm() {
-    setForm({ ...EMPTY_FORM, category: categories[0]?.name || '', due_date: today, due_month: currentMonthKey() })
-    setEditId(null)
+  // 支払い方法の選択肢（口座・財布 → カード・後払い の順。追加画面と同じ書き方のキー）
+  const methodItems = [
+    ...assets.map(asset => ({ key: `a:${asset.id}`, label: asset.name, icon: <AssetBadge asset={asset} size={18} /> })),
+    ...services.map(service => ({ key: `c:${service.name}`, label: service.name, card: service })),
+  ]
+  const methodLabel = key => methodItems.find(item => item.key === key)?.label || (key?.startsWith('c:') ? key.slice(2) : '')
+
+  function closeForm() {
     setShowForm(false)
+    setEditId(null)
   }
 
+  // 追加：カテゴリ・支払い方法は一番左を選んだ状態で開く
   function startAdd() {
-    setForm({ ...EMPTY_FORM, category: categories[0]?.name || '', due_date: today, due_month: currentMonthKey() })
+    setForm({ ...EMPTY_FORM, category: categories[0]?.name || '', payMethod: methodItems[0]?.key || '', due_date: today, due_month: currentMonthKey() })
     setEditId(null)
     setShowForm(true)
   }
 
   function startEdit(payment) {
+    setDetail(null)
     setEditId(payment.id)
     setForm({
       memo: payment.memo, amount: String(payment.amount), category: payment.category || categories[0]?.name || '',
+      payMethod: payment.pay_method || '',
       dueType: payment.due_date ? 'date' : 'month',
       due_date: payment.due_date || today, due_month: payment.due_month || currentMonthKey(),
     })
     setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   // 内容を埋めた追加画面に移動する（保存できたらここを済みにする）
@@ -104,6 +135,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
         month: payment.due_date || today,
         plannedPaymentId: payment.id, prefillMemo: payment.memo,
         prefillAmount: payment.amount, prefillCategory: payment.category,
+        prefillPayMethod: payment.pay_method || null,
       },
     })
   }
@@ -116,6 +148,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     const payload = {
       user_id: session.user.id,
       memo: form.memo.trim(), amount: Number(form.amount), category: form.category,
+      pay_method: form.payMethod || null,
       due_date: form.dueType === 'date' ? form.due_date : null,
       due_month: form.dueType === 'month' ? form.due_month : null,
     }
@@ -128,7 +161,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       setNotice({ type: 'error', title: '保存できませんでした', message: getUserErrorMessage(error, '支払い予定の保存に失敗しました'), onRetry: savePayment })
       return
     }
-    resetForm()
+    closeForm()
     fetchAll()
   }
 
@@ -147,6 +180,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   }
 
   function deletePayment(payment) {
+    setDetail(null)
     setDialog({
       title: `「${payment.memo}」を削除しますか？`,
       message: 'この操作は取り消せません。',
@@ -158,19 +192,40 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   async function doDeletePayment(payment) {
     const { error } = await supabase.from('planned_payments').delete().eq('id', payment.id).eq('user_id', session.user.id)
     if (error) setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error) })
-    else { resetForm(); fetchAll() }
+    else { closeForm(); fetchAll() }
   }
 
   const inputStyle = { width: '100%', padding: '11px 12px', border: `1px solid ${border}`, borderRadius: '12px', background: inputBg, color: ink, fontSize: '15px', boxSizing: 'border-box' }
   const labelStyle = { display: 'block', fontSize: '13px', color: muted, marginBottom: '6px' }
-  const cardStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '10px' }
+  const listStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }
   const yen = value => `¥${Math.round(value).toLocaleString()}`
-  const chip = active => ({ padding: '7px 14px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${active ? accent : border}`, background: active ? accent : surface, color: active ? '#fff' : ink, fontWeight: active ? '700' : '400' })
+  const chip = active => ({ padding: '7px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${active ? accent : border}`, background: active ? accent : surface, color: active ? '#fff' : ink, fontWeight: active ? '700' : '400', display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 })
 
   const activePayments = payments.filter(payment => !payment.is_done)
   const donePayments = payments.filter(payment => payment.is_done)
+  const monthGroups = groupByPayMonth(activePayments, services)
   const totalActive = activePayments.reduce((sum, payment) => sum + Number(payment.amount), 0)
   const shownTotal = useCountUp(totalActive)
+  // 入力中の内容から出す支払日（カードを選んだ時だけ見せる）
+  const formPay = payInfo({ pay_method: form.payMethod, due_date: form.dueType === 'date' ? form.due_date : null, due_month: form.dueType === 'month' ? form.due_month : null }, services)
+
+  // 画面の真ん中に出す小窓の外枠
+  const modal = (onClose, children) => (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)' }} />
+      <div className="modal-in" style={{ position: 'relative', width: '100%', maxWidth: '420px', maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))', overflowY: 'auto', overscrollBehavior: 'contain', background: surface, color: ink, borderRadius: '20px', padding: '18px', boxShadow: '0 12px 32px rgba(0,0,0,0.22)', boxSizing: 'border-box' }}>
+        {children}
+      </div>
+    </div>
+  )
+
+  const detailInfo = detail ? payInfo(detail, services) : null
+  const detailRow = (label, value, color) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '10px 0', borderTop: `1px solid ${border}`, fontSize: '15px' }}>
+      <span style={{ color: muted }}>{label}</span>
+      <span style={{ fontWeight: '700', textAlign: 'right', color: color || ink }}>{value}</span>
+    </div>
+  )
 
   return (
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '80px' }}>
@@ -179,91 +234,63 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       <SubPageHeader title="今後の支払い予定" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
-        <div style={{ fontSize: '13px', color: muted, margin: '0 2px 14px', lineHeight: 1.6 }}>
-          まだ払っていない支払いのメモです（勝手には記録されません）。払ったら「記録する」を押せば記録できます。
+        {/* 合計と追加ボタンを1行に */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '0 2px 16px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '13px', color: muted }}>これからの合計</div>
+            <div style={{ fontSize: '26px', fontWeight: '800', color: accent, lineHeight: 1.2 }}>{yen(shownTotal)}</div>
+          </div>
+          <button className="pressable" onClick={startAdd} style={{ flexShrink: 0, padding: '11px 18px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>＋ 追加</button>
         </div>
 
-        {activePayments.length > 0 && (
-          <div style={{ ...cardStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <div>
-              <div style={{ fontSize: '13px', color: muted }}>今後の支払い予定（{activePayments.length}件）</div>
-              <div style={{ fontSize: '28px', fontWeight: '800', color: accent, lineHeight: 1.2 }}>{yen(shownTotal)}</div>
-            </div>
-          </div>
+        {activePayments.length === 0 && (
+          <div style={{ ...listStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '28px 14px' }}>まだ登録がありません</div>
         )}
 
-        {!showForm && (
-          <button onClick={startAdd} style={{ width: '100%', padding: '13px', marginBottom: '14px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
-            ＋ 追加
-          </button>
-        )}
-
-        {showForm && (
-          <div style={{ ...cardStyle, borderColor: accent }}>
-            <div style={{ marginBottom: '12px' }}><label style={labelStyle}>何の支払い</label><input value={form.memo} onChange={e => updateForm('memo', e.target.value)} placeholder="例：薬、美容院" style={inputStyle} /></div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-              <div><label style={labelStyle}>金額</label><input type="number" inputMode="numeric" value={form.amount} onChange={e => updateForm('amount', e.target.value)} placeholder="0" style={inputStyle} /></div>
-              <div><label style={labelStyle}>カテゴリ</label><select value={form.category} onChange={e => updateForm('category', e.target.value)} style={inputStyle}>{categories.map(category => <option key={category.id || category.name} value={category.name}>{category.name}</option>)}</select></div>
+        {/* 支払日の月ごと：見出しに月と合計 */}
+        {monthGroups.map(group => (
+          <div key={group.month} style={{ marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '0 4px 6px' }}>
+              <span style={{ fontSize: '15px', fontWeight: '800' }}>{monthTitle(group.month)}</span>
+              <span style={{ fontSize: '15px', fontWeight: '800' }}>{yen(group.total)}</span>
             </div>
-            <div style={{ marginBottom: '12px' }}>
-              <label style={labelStyle}>いつ払う</label>
-              <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
-                {[['date', '日付を決める'], ['month', '月だけ決める']].map(([type, label]) => (
-                  <button key={type} type="button" className="compact" data-selected={form.dueType === type} onClick={() => updateForm('dueType', type)} style={chip(form.dueType === type)}>{label}</button>
-                ))}
-              </div>
-              {form.dueType === 'date'
-                ? <input type="date" value={form.due_date} onChange={e => updateForm('due_date', e.target.value)} style={inputStyle} />
-                : <input type="month" value={form.due_month} onChange={e => updateForm('due_month', e.target.value)} style={inputStyle} />}
-            </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-              <button onClick={resetForm} style={{ flex: 1, padding: '12px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, cursor: 'pointer' }}>キャンセル</button>
-              <button onClick={savePayment} disabled={saving} style={{ flex: 2, padding: '12px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', cursor: 'pointer', fontWeight: '700' }}>{saving ? '保存中...' : '保存する'}</button>
-            </div>
-            {editId && (
-              <button onClick={() => { const target = payments.find(item => item.id === editId); if (target) deletePayment(target) }} style={{ width: '100%', marginTop: '10px', padding: '10px', border: 'none', background: 'none', color: danger, cursor: 'pointer', fontSize: '15px' }}>削除する</button>
-            )}
-          </div>
-        )}
-
-        {activePayments.length === 0 ? (
-          <div style={{ ...cardStyle, textAlign: 'center', color: muted, fontSize: '15px', padding: '28px 14px' }}>まだ登録がありません</div>
-        ) : (
-          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }}>
-            {activePayments.map((payment, index) => {
-              const overdue = payment.due_date && payment.due_date < today
-              const dueLabel = payment.due_date ? formatDate(payment.due_date) : payment.due_month ? formatMonth(payment.due_month) : ''
-              const completing = completingIds.has(payment.id)
-              return (
-                <div key={payment.id} className={completing ? 'payment-complete' : (overdue ? 'glow-hint-inset' : undefined)}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px',
-                    borderTop: index > 0 ? `1px solid ${border}` : 'none',
-                    ...(overdue && !completing ? { '--glow': dm ? 'rgba(248,113,113,0.3)' : 'rgba(180,35,24,0.18)' } : {}),
-                  }}>
-                  <button className="compact" onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
-                    width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%',
-                    border: completing ? 'none' : `2px solid ${border}`, background: completing ? accent : 'none',
-                    color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    transition: 'background 0.15s ease',
-                  }}>{completing && <ListIcn type="check" size={13} color="#fff" />}</button>
-                  <div className="pressable" onClick={() => startEdit(payment)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                      <span style={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{payment.memo}</span>
-                      <span style={{ fontSize: '15px', fontWeight: '800', flexShrink: 0 }}>{yen(payment.amount)}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', fontSize: '13px', color: overdue ? danger : muted, marginTop: '3px' }}>
-                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {[payment.category, dueLabel].filter(Boolean).join(' · ')}{overdue ? '（期限切れ）' : ''}
+            <div style={listStyle}>
+              {group.items.map(({ payment, info }, index) => {
+                const overdue = isOverdue(payment, today)
+                const completing = completingIds.has(payment.id)
+                return (
+                  <div key={payment.id} className={completing ? 'payment-complete' : undefined}
+                    style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
+                    <button className="compact" onClick={() => toggleDone(payment)} aria-label="済みにする" style={{
+                      width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%',
+                      border: completing ? 'none' : `2px solid ${border}`, background: completing ? accent : 'none',
+                      color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      transition: 'background 0.15s ease',
+                    }}>{completing && <ListIcn type="check" size={13} color="#fff" />}</button>
+                    <div className="pressable" onClick={() => setDetail(payment)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{payment.memo}</span>
+                          {info.card && <span aria-label="カード払い" style={{ display: 'inline-flex', flexShrink: 0 }}><AddIcn type={info.card.kind === 'deferred' ? 'box' : 'card'} size={15} color={info.card.color || muted} /></span>}
+                        </span>
+                        {/* カード払いは、右の日付が支払日なので、買う日を下に小さく出す */}
+                        {info.card && (
+                          <span style={{ display: 'block', fontSize: '13px', marginTop: '2px', color: overdue ? danger : muted, fontWeight: overdue ? '700' : '400' }}>
+                            {payment.due_date ? shortDate(payment.due_date) : longDate(null, payment.due_month)}に買う
+                          </span>
+                        )}
                       </span>
+                      <span style={{ fontSize: '13px', color: overdue && !info.card ? danger : muted, fontWeight: overdue && !info.card ? '700' : '400', flexShrink: 0 }}>
+                        {info.date ? shortDate(info.date) : '月中'}
+                      </span>
+                      <span style={{ fontSize: '15px', fontWeight: '800', flexShrink: 0, minWidth: '72px', textAlign: 'right' }}>{yen(payment.amount)}</span>
                     </div>
                   </div>
-                  <button className="compact" onClick={() => recordPlanned(payment)} style={{ flexShrink: 0, padding: '6px 10px', borderRadius: '8px', border: `1px solid ${accent}`, background: 'none', color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
-        )}
+        ))}
 
         {donePayments.length > 0 && (
           <>
@@ -271,14 +298,14 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               <ListIcn type="check" size={13} color={muted} />済み（{donePayments.length}件）を{showDone ? '隠す' : '表示'}
             </button>
             {showDone && (
-              <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginTop: '8px', opacity: 0.6 }}>
+              <div style={{ ...listStyle, marginTop: '8px', opacity: 0.6 }}>
                 {donePayments.map((payment, index) => (
                   <div key={payment.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
                     <button className="compact" onClick={() => toggleDone(payment)} aria-label="未完了に戻す" style={{
                       width: '24px', height: '24px', minWidth: '24px', minHeight: '24px', flexShrink: 0, borderRadius: '50%', border: 'none',
                       background: accent, color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}><ListIcn type="check" size={13} color="#fff" /></button>
-                    <div style={{ flex: 1, minWidth: 0, textDecoration: 'line-through' }} onClick={() => startEdit(payment)}>
+                    <div style={{ flex: 1, minWidth: 0, textDecoration: 'line-through', cursor: 'pointer' }} onClick={() => startEdit(payment)}>
                       <span style={{ fontSize: '15px' }}>{payment.memo}</span> <span style={{ fontSize: '13px', color: muted }}>{yen(payment.amount)}</span>
                     </div>
                   </div>
@@ -288,6 +315,82 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
           </>
         )}
       </div>
+
+      {/* 行を押した時：くわしい内容と「記録する」 */}
+      {detail && modal(() => setDetail(null), (
+        <>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '12px' }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: '17px', fontWeight: '800', overflowWrap: 'anywhere' }}>{detail.memo}</span>
+            <span style={{ fontSize: '20px', fontWeight: '800', flexShrink: 0 }}>{yen(detail.amount)}</span>
+          </div>
+          {detailRow('買う日', longDate(detail.due_date, detail.due_month) + (isOverdue(detail, today) ? '（過ぎています）' : ''), isOverdue(detail, today) ? danger : null)}
+          {detailRow('支払日', longDate(detailInfo.date, detailInfo.month) + (detailInfo.card ? `（${detailInfo.card.name}）` : ''))}
+          {!detailInfo.card && detail.pay_method && detailRow('支払い方法', methodLabel(detail.pay_method))}
+          {detail.category && detailRow('カテゴリ', detail.category)}
+          <button className="pressable" onClick={() => recordPlanned(detail)} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button className="pressable" onClick={() => startEdit(detail)} style={{ flex: 1, padding: '12px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: ink, fontSize: '15px', cursor: 'pointer' }}>編集</button>
+            <button className="pressable" onClick={() => deletePayment(detail)} style={{ flex: 1, padding: '12px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: danger, fontSize: '15px', cursor: 'pointer' }}>削除</button>
+          </div>
+        </>
+      ))}
+
+      {/* 追加・編集 */}
+      {showForm && modal(closeForm, (
+        <>
+          <div style={{ fontSize: '17px', fontWeight: '800', marginBottom: '14px' }}>{editId ? '支払い予定を編集' : '支払い予定を追加'}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: '10px', marginBottom: '12px' }}>
+            <div><label style={labelStyle}>何の支払い</label><input value={form.memo} onChange={e => updateForm('memo', e.target.value)} placeholder="例：美容院" style={inputStyle} /></div>
+            <div><label style={labelStyle}>金額</label><input type="number" inputMode="numeric" value={form.amount} onChange={e => updateForm('amount', e.target.value)} placeholder="0" style={inputStyle} /></div>
+          </div>
+          <div style={{ marginBottom: '12px' }}>
+            <label style={labelStyle}>カテゴリ</label>
+            <div className="chip-scroll" style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+              {categories.map(category => (
+                <button key={category.id || category.name} type="button" className="compact" data-selected={form.category === category.name} onClick={() => updateForm('category', category.name)} style={chip(form.category === category.name)}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: form.category === category.name ? '#fff' : category.color, flexShrink: 0 }} />{category.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ marginBottom: '12px' }}>
+            <label style={labelStyle}>支払い方法</label>
+            <div className="chip-scroll" style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+              {methodItems.map(item => {
+                const active = form.payMethod === item.key
+                return (
+                  <button key={item.key} type="button" className="compact" data-selected={active} onClick={() => updateForm('payMethod', active ? '' : item.key)} style={chip(active)}>
+                    {item.card ? <AddIcn type={item.card.kind === 'deferred' ? 'box' : 'card'} size={14} color={active ? '#fff' : (item.card.color || accent)} /> : item.icon}
+                    {item.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div style={{ marginBottom: '12px' }}>
+            <label style={labelStyle}>買う日</label>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+              {[['date', '日付を決める'], ['month', '月だけ決める']].map(([type, label]) => (
+                <button key={type} type="button" className="compact" data-selected={form.dueType === type} onClick={() => updateForm('dueType', type)} style={chip(form.dueType === type)}>{label}</button>
+              ))}
+            </div>
+            {form.dueType === 'date'
+              ? <input type="date" value={form.due_date} onChange={e => updateForm('due_date', e.target.value)} style={inputStyle} />
+              : <input type="month" value={form.due_month} onChange={e => updateForm('due_month', e.target.value)} style={inputStyle} />}
+          </div>
+          {formPay.card && (
+            <div key={formPay.date || formPay.month} className="pop-in" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderRadius: '12px', background: accentLight, fontSize: '15px', marginBottom: '12px' }}>
+              <AddIcn type="calendar" size={16} color={accent} />
+              <span style={{ color: muted }}>支払日</span>
+              <b style={{ marginLeft: 'auto' }}>{longDate(formPay.date, formPay.month)}</b>
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+            <button onClick={closeForm} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
+            <button className="pressable" onClick={savePayment} disabled={saving} style={{ flex: 2, padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', cursor: 'pointer', fontWeight: '700' }}>{saving ? '保存中...' : '保存する'}</button>
+          </div>
+        </>
+      ))}
     </div>
   )
 }
