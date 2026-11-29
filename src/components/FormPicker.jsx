@@ -40,7 +40,7 @@ export function SubPageHeader({ title, onBack, colors }) {
   const { accent, accentLight, border, ink } = colors
   return (
     <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-      <button type="button" className="compact" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'flex', flexShrink: 0 }}>
+      <button type="button" className="compact" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', marginTop: '2px', display: 'flex', flexShrink: 0 }}>
         <BackIcon color={mixColor(accent, ink, 0.35)} />
       </button>
       <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
@@ -53,7 +53,7 @@ export function SubPage({ title, onBack, colors, children }) {
   return (
     <div className="subpage-in">
       <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <button type="button" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'flex', flexShrink: 0 }}>
+        <button type="button" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', marginTop: '2px', display: 'flex', flexShrink: 0 }}>
           <BackIcon color={mixColor(accent, ink, 0.35)} />
         </button>
         <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
