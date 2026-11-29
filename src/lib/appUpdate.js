@@ -13,7 +13,7 @@ export function mainScriptName(html) {
   return html.match(/assets\/index-[\w-]+\.js/)?.[0] || ''
 }
 
-// 最新か確かめて、古ければ読み込み直す。戻り値：'offline' | 'latest' | 'updating'
+// 最新か確かめて、古ければ切り替える（読み込み直しは呼び出し側にお願いする）。戻り値：'offline' | 'latest' | 'updated'
 export async function updateToLatest() {
   if (!navigator.onLine) return 'offline'
   const response = await fetch(`/?check=${Date.now()}`, { cache: 'no-store' })
@@ -28,8 +28,7 @@ export async function updateToLatest() {
     await registration.update().catch(() => {})
     await new Promise(resolve => setTimeout(resolve, 3000))
   }
-  // まだ切り替わっていなければ、保存している画面を消して読み込み直す
+  // まだ切り替わっていなければ、保存している画面を消しておく（読み込み直しは呼び出し側で行う）
   if (window.caches) for (const key of await caches.keys()) await caches.delete(key)
-  window.location.reload()
-  return 'updating'
+  return 'updated'
 }
