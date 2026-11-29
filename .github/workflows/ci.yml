@@ -44,4 +44,8 @@ jobs:
 
       - run: npm run test:due-dates
 
+      - run: npm run test:app-update
+
+      - run: npm run test:planned-payments
+
       - run: npm run build
