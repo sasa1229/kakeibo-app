@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Ping Supabase Data API
         run: |
-          status=$(curl -s -o /tmp/resp.txt -w "%{http_code}" "${{ secrets.SUPABASE_URL }}/rest/v1/profiles?select=id&limit=1" \
+          status=$(curl -s -o /tmp/resp.txt -w "%{http_code}" "${{ secrets.SUPABASE_URL }}/profiles?select=id&limit=1" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}")
           echo "HTTP status: $status"
           cat /tmp/resp.txt
