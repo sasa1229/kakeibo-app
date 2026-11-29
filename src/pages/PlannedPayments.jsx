@@ -275,7 +275,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                         </span>
                         {/* カード払いは、右の日付が支払日なので、買う日を下に小さく出す */}
                         {info.card && (
-                          <span style={{ display: 'block', fontSize: '13px', marginTop: '2px', color: overdue ? danger : muted, fontWeight: overdue ? '700' : '400' }}>
+                          <span style={{ display: 'block', fontSize: '13px', marginTop: '2px', color: danger, fontWeight: overdue ? '700' : '400' }}>
                             {payment.due_date ? shortDate(payment.due_date) : longDate(null, payment.due_month)}に買う
                           </span>
                         )}
@@ -323,7 +323,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
             <span style={{ flex: 1, minWidth: 0, fontSize: '17px', fontWeight: '800', overflowWrap: 'anywhere' }}>{detail.memo}</span>
             <span style={{ fontSize: '20px', fontWeight: '800', flexShrink: 0 }}>{yen(detail.amount)}</span>
           </div>
-          {detailRow('買う日', longDate(detail.due_date, detail.due_month) + (isOverdue(detail, today) ? '（過ぎています）' : ''), isOverdue(detail, today) ? danger : null)}
+          {detailRow('買う日', longDate(detail.due_date, detail.due_month) + (isOverdue(detail, today) ? '（過ぎています）' : ''), danger)}
           {detailRow('支払日', longDate(detailInfo.date, detailInfo.month) + (detailInfo.card ? `（${detailInfo.card.name}）` : ''))}
           {!detailInfo.card && detail.pay_method && detailRow('支払い方法', methodLabel(detail.pay_method))}
           {detail.category && detailRow('カテゴリ', detail.category)}
