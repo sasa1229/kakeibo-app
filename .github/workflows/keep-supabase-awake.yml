@@ -1,0 +1,18 @@
+name: Keep Supabase Awake
+
+# 無料プランのSupabaseプロジェクトは、1週間ほどAPIアクセスがないと自動的に一時停止される。
+# 数日おきに軽いヘルスチェックを叩くだけで、停止されないようにする。
+
+on:
+  schedule:
+    - cron: '0 3 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase health endpoint
+        run: |
+          curl -sf "${{ secrets.SUPABASE_URL }}/auth/v1/health" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
