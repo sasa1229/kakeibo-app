@@ -718,27 +718,15 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                 </span>
               )}
             </button>
-            {(() => {
-              const av = profile.avatar_emoji
-              const isImg = av?.startsWith('data:')
-              const isEmoji = av && !isImg
-              return (
-                <button onClick={() => navigate('/profile')} aria-label="設定" style={{
-                  background: isImg ? 'transparent' : accentLight,
-                  border: `1.5px solid ${accent}55`,
-                  borderRadius: '50%', width: '44px', height: '44px',
-                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0, overflow: 'hidden', padding: 0,
-                }}>
-                  {isImg
-                    ? <img src={av} alt="avatar" style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '50%' }} />
-                    : isEmoji
-                      ? <span style={{ fontSize: '18px', lineHeight: 1 }}>{av}</span>
-                      : <HmIcn type="gear" size={18} color={accent} />
-                  }
-                </button>
-              )
-            })()}
+            <button onClick={() => navigate('/profile')} aria-label="設定" style={{
+              background: accentLight,
+              border: `1.5px solid ${accent}55`,
+              borderRadius: '50%', width: '44px', height: '44px',
+              cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0, overflow: 'hidden', padding: 0,
+            }}>
+              <HmIcn type="gear" size={18} color={accent} />
+            </button>
           </div>
         </div>
 
