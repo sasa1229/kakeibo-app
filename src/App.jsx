@@ -110,9 +110,11 @@ export default function App() {
   const [accentColor, setAccentColor] = useState('rose')
   const [showOnboarding, setShowOnboarding] = useState(false)
 
-  // 初めて開いた人には、かんたんな初期設定の案内を出す（端末ごと・1回だけ）
+  // 初めて開いた人には、かんたんな初期設定の案内を出す（端末ごと・1回だけ）。
+  // デモ用アカウントは案内そのものを見てもらうためのものなので、毎回出す
   useEffect(() => {
-    if (!session || isDemoUser(session.user)) { setShowOnboarding(false); return }
+    if (!session) { setShowOnboarding(false); return }
+    if (isDemoUser(session.user)) { setShowOnboarding(true); return }
     try {
       setShowOnboarding(!localStorage.getItem(`onboardingDone_${session.user.id}`))
     } catch { setShowOnboarding(false) }
