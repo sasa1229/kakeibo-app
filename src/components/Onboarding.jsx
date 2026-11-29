@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { ACCENT_SWATCHES, getReadableColors, getTheme } from '../lib/theme'
 import PushSettings from './PushSettings'
+import HmIcn from './HmIcn'
 
 const STEP_COUNT = 5
 
@@ -10,6 +11,7 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [localAccent, setLocalAccent] = useState(accentColor)
+  const [pendingGoTo, setPendingGoTo] = useState(null)
   const { bg, surface, ink, border, inputBg } = getTheme(darkMode, localAccent)
   const { accent, muted } = getReadableColors(darkMode, localAccent)
 
@@ -21,10 +23,10 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
     setStep(s => s + 1)
   }
 
-  function finish(goTo) {
+  function finish() {
     try { localStorage.setItem(`onboardingDone_${session.user.id}`, '1') } catch { /* 保存できなくても閉じる */ }
     onFinish()
-    if (goTo) navigate(goTo)
+    if (pendingGoTo) navigate(pendingGoTo)
   }
 
   const sectionStyle = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden', marginBottom: '12px' }
@@ -41,7 +43,9 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
       <div className="card-in" key={step} style={{ flex: 1, overflowY: 'auto', padding: '24px 20px' }}>
         {step === 0 && (
           <div style={{ textAlign: 'center', paddingTop: '40px' }}>
-            <div style={{ fontSize: '56px', marginBottom: '16px' }}>🐱</div>
+            <div style={{ width: '88px', height: '88px', borderRadius: '50%', background: accent + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <HmIcn type="card" size={40} color={accent} />
+            </div>
             <div style={{ fontSize: '22px', fontWeight: '800', color: ink, marginBottom: '10px' }}>ようこそ！</div>
             <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7 }}>
               家計簿へようこそ。使い始める前に、かんたんな設定をいくつか済ませておきましょう。
@@ -76,8 +80,8 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
             <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, marginBottom: '16px' }}>
               カテゴリーごとに「今月いくらまで使うか」を決めておくと、ホーム画面で残りが一目でわかります。あとで「予算」タブからいつでも設定できます。
             </div>
-            <button onClick={() => finish('/budget')} style={{ width: '100%', padding: '13px', background: 'transparent', border: `1px solid ${accent}`, color: accent, borderRadius: '12px', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
-              今すぐ予算を決める
+            <button onClick={() => { setPendingGoTo('/budget'); setStep(s => s + 1) }} style={{ width: '100%', padding: '13px', background: pendingGoTo === '/budget' ? accent : 'transparent', border: `1px solid ${accent}`, color: pendingGoTo === '/budget' ? '#fff' : accent, borderRadius: '12px', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
+              {pendingGoTo === '/budget' ? '✓ 案内が終わったら予算画面を開きます' : '今すぐ予算を決める'}
             </button>
           </div>
         )}
@@ -102,7 +106,7 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
 
       <div style={{ padding: '14px 20px', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)', display: 'flex', gap: '10px', borderTop: `1px solid ${border}` }}>
         {step > 0 && step < STEP_COUNT - 1 && (
-          <button onClick={() => finish()} style={{ flexShrink: 0, padding: '13px 16px', background: 'transparent', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>
+          <button onClick={finish} style={{ flexShrink: 0, padding: '13px 16px', background: 'transparent', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>
             あとで
           </button>
         )}
