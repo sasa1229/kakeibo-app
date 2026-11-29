@@ -680,7 +680,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       )}
       {settingsSub === 'account' && (
         <SubPage title="アカウント・アプリ情報" onBack={closeSettings} colors={subPageColors}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
           <div style={{ background: surface, borderRadius: '16px', padding: '10px 14px', border: `1px solid ${border}` }}>
             <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>登録日</div>
             <div style={{ fontSize: '15px', color: ink, fontWeight: '500' }}>{createdAt ? format(createdAt, 'yyyy年M月d日', { locale: ja }) : '-'}</div>
