@@ -17,6 +17,7 @@ import Switch from '../components/Switch'
 import LoginMethods from '../components/LoginMethods'
 import { isDemoUser } from '../lib/demo'
 import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
+import HmIcn from '../components/HmIcn'
 import app from '../../package.json'
 import { formatBuildTime, updateToLatest } from '../lib/appUpdate'
 
@@ -89,7 +90,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [ruleCount, setRuleCount] = useState(0)
   const [plannedCount, setPlannedCount] = useState(0)
   const [notifyOn, setNotifyOn] = useState(false)
-  const [avatar, setAvatar] = useState('🐱')
+  const [avatar, setAvatar] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [newPassword, setNewPassword] = useState('')
@@ -452,7 +453,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           <button type="button" className="compact" aria-label="アイコンを変える" onClick={() => setShowAvatarPicker(true)} style={{ position: 'relative', width: '52px', height: '52px', minHeight: '52px', borderRadius: '50%', padding: 0, flexShrink: 0, background: surface, border: `2px solid ${border}`, fontSize: '26px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {avatarIsImage
               ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-              : avatar}
+              : avatar || <HmIcn type="person" size={24} color={accent} />}
             <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '20px', height: '20px', borderRadius: '50%', background: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `2px solid ${surface}` }}>
               <PencilIcon size={10} color="#fff" />
             </span>
