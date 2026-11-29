@@ -14,10 +14,8 @@ jobs:
     steps:
       - name: Ping Supabase Data API
         run: |
-          echo "SUPABASE_URL length (no content shown):"
-          echo -n "${{ secrets.SUPABASE_URL }}" | wc -c
-          status=$(curl -s -o /tmp/resp.txt -w "%{http_code}" "${{ secrets.SUPABASE_URL }}" \
+          status=$(curl -s -o /tmp/resp.txt -w "%{http_code}" "${{ secrets.SUPABASE_URL }}/rest/v1/profiles?select=id&limit=1" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}")
-          echo "HTTP status (bare URL): $status"
+          echo "HTTP status: $status"
           cat /tmp/resp.txt
           if [ "$status" -ge 400 ]; then exit 1; fi
