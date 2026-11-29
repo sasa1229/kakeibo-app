@@ -1,28 +1,29 @@
 export const PALETTE = {
-  rose:   { a: '#d98a97', al: '#fdf0f2' },
-  coral:  { a: '#e2916a', al: '#fdf1ea' },
-  yellow: { a: '#d4b24a', al: '#faf6e4' },
-  green:  { a: '#6fab8f', al: '#eef7f1' },
-  teal:   { a: '#4fa8ac', al: '#eaf7f7' },
-  sky:    { a: '#6f93ba', al: '#eef4fa' },
-  indigo: { a: '#7f86d2', al: '#eff0fb' },
-  orchid: { a: '#a88cc2', al: '#f5f0fa' },
-  plum:   { a: '#b974a0', al: '#faf0f6' },
-  slate:  { a: '#8d94a8', al: '#f2f3f6' },
+  rose:   { a: '#cb6071', al: '#fdf0f2' },
+  coral:  { a: '#d26029', al: '#fdf1ea' },
+  yellow: { a: '#9d7f25', al: '#faf6e4' },
+  green:  { a: '#518b70', al: '#eef7f1' },
+  teal:   { a: '#428d90', al: '#eaf7f7' },
+  sky:    { a: '#5a83b0', al: '#eef4fa' },
+  indigo: { a: '#747bce', al: '#eff0fb' },
+  orchid: { a: '#9675b6', al: '#f5f0fa' },
+  plum:   { a: '#b46a99', al: '#faf0f6' },
+  slate:  { a: '#798199', al: '#f2f3f6' },
 }
 
 // 見た目設定・初回案内で出すアクセントカラーの選択肢（なるべく似た色が並ばないように、それぞれ離れた色にしてある）
+// ボタンの白文字が読める濃さ（白との差 3.8 以上）を保ったまま、できるだけ明るく・鮮やかにしてある
 export const ACCENT_SWATCHES = [
-  { key: 'rose',   color: '#d98a97', label: "Mary's Rose" },
-  { key: 'coral',  color: '#e2916a', label: 'Sunset Coral' },
-  { key: 'yellow', color: '#d4b24a', label: 'Pastel Yellow' },
-  { key: 'green',  color: '#6fab8f', label: 'Gossamer Green' },
-  { key: 'teal',   color: '#4fa8ac', label: 'Lagoon Teal' },
-  { key: 'sky',    color: '#6f93ba', label: 'Endless Sky' },
-  { key: 'indigo', color: '#7f86d2', label: 'Indigo Night' },
-  { key: 'orchid', color: '#a88cc2', label: 'Orchid Petal' },
-  { key: 'plum',   color: '#b974a0', label: 'Plum Blossom' },
-  { key: 'slate',  color: '#8d94a8', label: 'Quiet Slate' },
+  { key: 'rose',   color: '#cb6071', label: "Mary's Rose" },
+  { key: 'coral',  color: '#d26029', label: 'Sunset Coral' },
+  { key: 'yellow', color: '#9d7f25', label: 'Pastel Yellow' },
+  { key: 'green',  color: '#518b70', label: 'Gossamer Green' },
+  { key: 'teal',   color: '#428d90', label: 'Lagoon Teal' },
+  { key: 'sky',    color: '#5a83b0', label: 'Endless Sky' },
+  { key: 'indigo', color: '#747bce', label: 'Indigo Night' },
+  { key: 'orchid', color: '#9675b6', label: 'Orchid Petal' },
+  { key: 'plum',   color: '#b46a99', label: 'Plum Blossom' },
+  { key: 'slate',  color: '#798199', label: 'Quiet Slate' },
 ]
 
 export function getTheme(darkMode, accentColor = 'rose') {
@@ -42,9 +43,9 @@ export function getTheme(darkMode, accentColor = 'rose') {
 
 // 読みやすさの改善を適用した画面で使う文字色（背景との差 4.5 以上）
 const READABLE_ACCENT = {
-  rose: '#b35d6e', sky: '#4f6f91', green: '#4a7d64', yellow: '#937f1c',
-  orchid: '#7d6098', coral: '#b86a40',
-  teal: '#347e82', indigo: '#5a5fa0', plum: '#8c4d72', slate: '#636b80',
+  rose: '#c24559', sky: '#4c749f', green: '#487b63', yellow: '#886e20',
+  orchid: '#845eaa', coral: '#b45223',
+  teal: '#38787b', indigo: '#5d66c6', plum: '#a65488', slate: '#676f87',
 }
 
 export function getReadableColors(darkMode, accentColor = 'rose') {
