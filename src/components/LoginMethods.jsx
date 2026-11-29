@@ -25,7 +25,7 @@ export default function LoginMethods({ colors, rowStyle }) {
   async function linkGoogle() {
     setBusy(true)
     setMessage(null)
-    const { error } = await supabase.auth.linkIdentity({ provider: 'google', options: { redirectTo: `${window.location.origin}/profile` } })
+    const { error } = await supabase.auth.linkIdentity({ provider: 'google', options: { redirectTo: `${window.location.origin}/profile`, queryParams: { prompt: 'select_account' } } })
     // 成功すると Google の画面へ移動する。戻ってこなかった（失敗した）ときだけここに来る
     if (error) {
       setMessage({ type: 'error', text: error.message?.includes('Manual linking is disabled') ? 'Googleとの連携がまだ有効になっていません（管理者の設定が必要です）' : getUserErrorMessage(error, 'Googleと連携できませんでした') })

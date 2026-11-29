@@ -6,7 +6,24 @@ export const PALETTE = {
   orchid: { a: '#8878a8', al: '#f4f0f8' },
   blue:   { a: '#6888a8', al: '#eef4fa' },
   violet: { a: '#987878', al: '#f8f0f0' },
+  coral:  { a: '#c97a56', al: '#fdf1ea' },
+  mint:   { a: '#4a9a84', al: '#eaf7f2' },
+  indigo: { a: '#5a6bb0', al: '#eef0fa' },
 }
+
+// 見た目設定・初回案内で出すアクセントカラーの選択肢
+export const ACCENT_SWATCHES = [
+  { key: 'rose',   color: '#c47880', label: "Mary's Rose" },
+  { key: 'sky',    color: '#5a7898', label: 'Endless Sky' },
+  { key: 'green',  color: '#5a8a78', label: 'Gossamer Green' },
+  { key: 'yellow', color: '#a89a30', label: 'Pastel Yellow' },
+  { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
+  { key: 'violet', color: '#987878', label: 'Hushed Violet' },
+  { key: 'blue',   color: '#6888a8', label: 'Deep Harbor' },
+  { key: 'coral',  color: '#c97a56', label: 'Sunset Coral' },
+  { key: 'mint',   color: '#4a9a84', label: 'Fresh Mint' },
+  { key: 'indigo', color: '#5a6bb0', label: 'Indigo Night' },
+]
 
 export function getTheme(darkMode, accentColor = 'rose') {
   const P = PALETTE[accentColor] || PALETTE.rose
@@ -27,6 +44,7 @@ export function getTheme(darkMode, accentColor = 'rose') {
 const READABLE_ACCENT = {
   rose: '#a8545e', sky: '#4f6d8c', green: '#44705f', yellow: '#756a18',
   orchid: '#6f5f92', blue: '#4f6d8c', violet: '#7f6060',
+  coral: '#a35e3d', mint: '#2f7a66', indigo: '#42528f',
 }
 
 export function getReadableColors(darkMode, accentColor = 'rose') {

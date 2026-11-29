@@ -59,6 +59,11 @@ useEffect(() => {
   return () => subscription.unsubscribe()
 }, [])
   const handleAuth = async () => {
+    if (isSignUp && password.length < 8) {
+      setMessage('パスワードは8文字以上にしてください')
+      setMessageType('error')
+      return
+    }
     setLoading(true)
     setMessage('')
     if (isSignUp) {
@@ -82,7 +87,7 @@ useEffect(() => {
   const handleGoogle = async () => {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin }
+      options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } }
     })
   }
 
@@ -107,7 +112,7 @@ useEffect(() => {
   const handleResetPassword = async () => {
     if (!newPassword) { setMessage('新しいパスワードを入力してください'); setMessageType('error'); return }
     if (newPassword !== confirmPassword) { setMessage('パスワードが一致しません'); setMessageType('error'); return }
-    if (newPassword.length < 6) { setMessage('パスワードは6文字以上にしてください'); setMessageType('error'); return }
+    if (newPassword.length < 8) { setMessage('パスワードは8文字以上にしてください'); setMessageType('error'); return }
     setLoading(true)
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     if (error) { setMessage('エラーが発生しました: ' + error.message); setMessageType('error') }
@@ -151,7 +156,7 @@ useEffect(() => {
               MY KAKEIBO · 新しいパスワードを設定
             </p>
             <div style={{ marginBottom: '10px' }}>
-              <div style={{ fontSize: '13px', color: '#6b635c', marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
+              <div style={{ fontSize: '13px', color: '#6b635c', marginBottom: '4px' }}>新しいパスワード（8文字以上）</div>
               <PasswordInput value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
             </div>
             <div style={{ marginBottom: '16px' }}>
@@ -241,7 +246,7 @@ useEffect(() => {
             <div style={{ marginBottom: '8px' }}>
               <div style={{ fontSize: '13px', color: '#6b635c', marginBottom: '4px' }}>パスワード</div>
               <PasswordInput value={password} onChange={e => setPassword(e.target.value)}
-                placeholder="6文字以上"
+                placeholder="8文字以上"
                 onKeyDown={e => e.key === 'Enter' && handleAuth()}
                 style={inputStyle} />
             </div>

@@ -9,7 +9,8 @@ import OfflineBanner from './components/OfflineBanner'
 import PullToRefresh from './components/PullToRefresh'
 import { isDemoUser } from './lib/demo'
 import { clearOtherAccountStorage } from './lib/accountStorage'
-import { getReadableColors } from './lib/theme'
+import { getReadableColors, PALETTE } from './lib/theme'
+import Onboarding from './components/Onboarding'
 
 const Home = lazyPage(() => import('./pages/Home'))
 const Add = lazyPage(() => import('./pages/Add'))
@@ -25,16 +26,6 @@ const PlannedPayments = lazyPage(() => import('./pages/PlannedPayments'))
 const ImportCsv = lazyPage(() => import('./pages/ImportCsv'))
 const Rules = lazyPage(() => import('./pages/Rules'))
 const Advances = lazyPage(() => import('./pages/Advances'))
-
-const PALETTE = {
-  rose:   { a: '#c47880', al: '#fdf0f2' },
-  sky:    { a: '#5a7898', al: '#eef4fa' },
-  green:  { a: '#5a8a78', al: '#eef6f2' },
-  yellow: { a: '#a89a30', al: '#faf8e8' },
-  orchid: { a: '#8878a8', al: '#f4f0f8' },
-  blue:   { a: '#6888a8', al: '#eef4fa' },
-  violet: { a: '#987878', al: '#f8f0f0' },
-}
 
 const navItems = [
   { path: '/home',    label: 'ホーム',   icon: 'ti-home' },
@@ -117,6 +108,15 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
   const [accentColor, setAccentColor] = useState('rose')
+  const [showOnboarding, setShowOnboarding] = useState(false)
+
+  // 初めて開いた人には、かんたんな初期設定の案内を出す（端末ごと・1回だけ）
+  useEffect(() => {
+    if (!session || isDemoUser(session.user)) { setShowOnboarding(false); return }
+    try {
+      setShowOnboarding(!localStorage.getItem(`onboardingDone_${session.user.id}`))
+    } catch { setShowOnboarding(false) }
+  }, [session])
 
   useEffect(() => {
     const initAuth = async () => {
@@ -282,6 +282,9 @@ export default function App() {
       </div>
 
       {/* メインコンテンツ */}
+      {showOnboarding && (
+        <Onboarding session={session} darkMode={darkMode} accentColor={accentColor} setAccentColor={setAccentColor} onFinish={() => setShowOnboarding(false)} />
+      )}
       <div className="main-content">
           {isDemoUser(session.user) && (
             <div style={{ background: darkMode ? '#3a3000' : '#fff7d6', color: darkMode ? '#fde68a' : '#7a5b00', fontSize: '13px', textAlign: 'center', padding: '6px 12px' }}>

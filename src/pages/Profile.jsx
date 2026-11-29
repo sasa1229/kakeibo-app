@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
-import { getReadableColors, getTheme, mixColor } from '../lib/theme'
+import { ACCENT_SWATCHES, getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { loadNotificationSettings } from '../lib/push'
 import { pendingAdvances } from '../lib/advances'
@@ -295,7 +295,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
   async function handlePasswordChange() {
     if (!newPassword) { setPwMessage('新しいパスワードを入力してください'); setPwMessageType('error'); return }
-    if (newPassword.length < 6) { setPwMessage('6文字以上で入力してください'); setPwMessageType('error'); return }
+    if (newPassword.length < 8) { setPwMessage('8文字以上で入力してください'); setPwMessageType('error'); return }
     if (newPassword !== confirmPassword) { setPwMessage('パスワードが一致しません'); setPwMessageType('error'); return }
     setPwLoading(true)
     try {
@@ -630,14 +630,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               <div style={sectionHeaderStyle}><SectionIcon type="palette" />アクセントカラー</div>
               <div className="rise-stagger" style={{ padding: '18px 16px' }}>
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                  {[
-                    { key: 'rose',   color: '#c47880', label: "Mary's Rose" },
-                    { key: 'sky',    color: '#5a7898', label: 'Endless Sky' },
-                    { key: 'green',  color: '#5a8a78', label: 'Gossamer Green' },
-                    { key: 'yellow', color: '#a89a30', label: 'Pastel Yellow' },
-                    { key: 'orchid', color: '#8878a8', label: 'Orchid Petal' },
-                    { key: 'violet', color: '#987878', label: 'Hushed Violet' },
-                  ].map(c => (
+                  {ACCENT_SWATCHES.map(c => (
                     <button key={c.key} className={accentColor === c.key ? 'swatch swatch-select' : 'swatch'} aria-pressed={accentColor === c.key} onClick={() => setAccentColor(c.key)} title={c.label} style={{ width: '44px', height: '44px', borderRadius: '50%', background: c.color, border: accentColor === c.key ? `3px solid ${ink}` : '3px solid transparent', cursor: 'pointer', boxShadow: accentColor === c.key ? `0 0 0 2px ${c.color}55` : 'none', transition: 'all 0.15s' }} />
                   ))}
                 </div>
@@ -719,7 +712,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                   {showPwForm && (
                     <div style={{ padding: '14px 16px' }}>
                       <div style={{ marginBottom: '8px' }}>
-                        <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>新しいパスワード（6文字以上）</div>
+                        <div style={{ fontSize: '13px', color: muted, marginBottom: '4px' }}>新しいパスワード（8文字以上）</div>
                         <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="新しいパスワード" style={inputStyle} />
                       </div>
                       <div style={{ marginBottom: '10px' }}>
