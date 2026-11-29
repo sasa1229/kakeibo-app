@@ -43,7 +43,7 @@ function longDate(dateStr, monthKey) {
 export default function PlannedPayments({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const backTo = location.state?.from === 'home' ? '/' : '/profile'
+  const backTo = location.state?.from === 'home' ? '/home' : '/profile'
   const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const [payments, setPayments] = useState([])
