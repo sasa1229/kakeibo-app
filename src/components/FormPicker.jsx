@@ -26,12 +26,23 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
   )
 }
 
-// 画面の中で開くページの上の帯（「← 戻る」と画面名）。設定の中の画面でも同じ形を使う
+// 戻るボタンの矢印アイコン（文字なし、アイコンだけ）
+function BackIcon({ color }) {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  )
+}
+
+// 画面の中で開くページの上の帯（戻るアイコンと画面名）。設定の中の画面でも同じ形を使う
 export function SubPageHeader({ title, onBack, colors }) {
   const { accent, accentLight, border, ink } = colors
   return (
     <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-      <button type="button" className="compact" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
+      <button type="button" className="compact" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'flex', flexShrink: 0 }}>
+        <BackIcon color={mixColor(accent, ink, 0.35)} />
+      </button>
       <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
     </div>
   )
@@ -42,7 +53,9 @@ export function SubPage({ title, onBack, colors, children }) {
   return (
     <div className="subpage-in">
       <div style={{ position: 'sticky', top: 'env(safe-area-inset-top, 0px)', zIndex: 5, background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <button type="button" onClick={onBack} style={{ border: 'none', background: 'transparent', color: mixColor(accent, ink, 0.35), cursor: 'pointer', fontSize: '15px', padding: '2px 0', flexShrink: 0 }}>← 戻る</button>
+        <button type="button" aria-label="戻る" onClick={onBack} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'flex', flexShrink: 0 }}>
+          <BackIcon color={mixColor(accent, ink, 0.35)} />
+        </button>
         <div style={{ fontSize: '17px', fontWeight: '700', color: ink, minWidth: 0 }}>{title}</div>
       </div>
       <div style={{ padding: '12px 16px', boxSizing: 'border-box' }}>{children}</div>

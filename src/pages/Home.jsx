@@ -723,7 +723,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
               const isImg = av?.startsWith('data:')
               const isEmoji = av && !isImg
               return (
-                <button onClick={() => navigate('/profile')} style={{
+                <button onClick={() => navigate('/profile')} aria-label="設定" style={{
                   background: isImg ? 'transparent' : accentLight,
                   border: `1.5px solid ${accent}55`,
                   borderRadius: '50%', width: '44px', height: '44px',
@@ -734,7 +734,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                     ? <img src={av} alt="avatar" style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '50%' }} />
                     : isEmoji
                       ? <span style={{ fontSize: '18px', lineHeight: 1 }}>{av}</span>
-                      : <HmIcn type="person" size={16} color={accent} />
+                      : <HmIcn type="gear" size={18} color={accent} />
                   }
                 </button>
               )
