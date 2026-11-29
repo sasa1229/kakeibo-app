@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { SubPageHeader } from '../components/FormPicker'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
 import { getReadableColors, getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
@@ -42,6 +42,8 @@ function longDate(dateStr, monthKey) {
 
 export default function PlannedPayments({ session, darkMode, accentColor = 'rose' }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const backTo = location.state?.from === 'home' ? '/' : '/profile'
   const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const [payments, setPayments] = useState([])
@@ -231,7 +233,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '80px' }}>
       {notice && <ActionNotice notice={notice} darkMode={dm} accent={accent} onClose={() => setNotice(null)} />}
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
-      <SubPageHeader title="今後の支払い予定" onBack={() => navigate('/profile')} colors={{ accent, accentLight, border, ink }} />
+      <SubPageHeader title="今後の支払い予定" onBack={() => navigate(backTo)} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
         {/* 合計と追加ボタンを1行に */}

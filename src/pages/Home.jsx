@@ -705,7 +705,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button className="compact" aria-label="今後の支払い予定" onClick={() => navigate('/planned-payments')} style={{
+            <button className="compact" aria-label="今後の支払い予定" onClick={() => navigate('/planned-payments', { state: { from: 'home' } })} style={{
               position: 'relative', height: '32px', padding: '0 12px', borderRadius: '16px',
               background: accentLight, border: `1.5px solid ${accent}55`, color: accent,
               cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px',
