@@ -56,6 +56,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   const [billTab, setBillTab] = useState('this')
   const [stampCard, setStampCard] = useState(null)
   const [openBillCards, setOpenBillCards] = useState({})
+  const [plannedCount, setPlannedCount] = useState(0)
 
   const { dm, accentLight, bg, surface, ink, border } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
@@ -92,6 +93,18 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     window.addEventListener('homeBudgetModeChange', handler)
     return () => window.removeEventListener('homeBudgetModeChange', handler)
   }, [])
+
+  useEffect(() => {
+    if (!session) return
+    async function fetchPlannedCount() {
+      const { count } = await rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true })
+        .eq('user_id', session.user.id).eq('is_done', false)
+      setPlannedCount(count || 0)
+    }
+    fetchPlannedCount()
+    window.addEventListener('plannedPaymentsChanged', fetchPlannedCount)
+    return () => window.removeEventListener('plannedPaymentsChanged', fetchPlannedCount)
+  }, [session])
 
   function applyTransactions(txData) {
     setAllTransactions(txData)
@@ -692,6 +705,21 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button className="compact" aria-label="今後の支払い予定" onClick={() => navigate('/planned-payments')} style={{
+              position: 'relative', width: '44px', height: '44px', borderRadius: '50%',
+              background: accentLight, border: `1.5px solid ${accent}55`,
+              cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0, padding: 0,
+            }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              {plannedCount > 0 && (
+                <span style={{ position: 'absolute', top: '-2px', right: '-2px', minWidth: '17px', height: '17px', padding: '0 3px', borderRadius: '9px', background: danger, color: '#fff', fontSize: '11px', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {plannedCount > 99 ? '99+' : plannedCount}
+                </span>
+              )}
+            </button>
             {(() => {
               const av = profile.avatar_emoji
               const isImg = av?.startsWith('data:')
