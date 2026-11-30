@@ -338,7 +338,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       const currencyInfo = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
       const chartData = buildSixMonthHistory(asset, transactions)
       const monthDiff = chartData.length >= 2 ? chartData[chartData.length - 1].balance - chartData[chartData.length - 2].balance : 0
-      const movements = transactions.filter(t => t.asset_id === asset.id && getAssetBalanceDelta(t) !== 0).slice(0, 10)
+      const movements = transactions.filter(t => t.asset_id === asset.id && getAssetBalanceDelta(t) !== 0).slice(0, 5)
       const plusColor = dm ? '#4ade80' : '#15803d'
       const balance = Number(asset.balance) || 0
       return (
