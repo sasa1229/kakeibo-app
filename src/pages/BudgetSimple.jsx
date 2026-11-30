@@ -72,11 +72,13 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   const expenseCategories = categories.filter(category => category.type === 'expense')
   const categoryKey = name => mode === 'cycle' ? `__cyc:${name}` : name
   const handKey = mode === 'cycle' ? '__cyc_hand_amount' : '__hand_amount'
+  const handManualKey = mode === 'cycle' ? '__cyc_hand_manual' : '__hand_manual'
   const incomeKey = mode === 'cycle' ? '__cyc_income' : '__income'
   const cardPaymentKey = mode === 'cycle' ? '__cyc_card_payment_due' : '__card_payment_due'
   const savingKey = mode === 'cycle' ? '__cyc_saving_target' : '__saving_target'
   const creditKey = mode === 'cycle' ? '__cyc_deferredtotal' : '__deferredtotal'
   const handAmount = budgets[handKey] || 0
+  const handManual = budgets[handManualKey] === 1
   const income = budgets[incomeKey] || 0
   const cardPaymentDue = budgets[cardPaymentKey] || 0
   const savingTarget = budgets[savingKey] || 0
@@ -130,15 +132,30 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   const configuredCount = expenseCategories.filter(category => (budgets[categoryKey(category.name)] || 0) > 0).length
 
-  // 「月初の手元」「クレカの支払い」は、今の口座残高・今月の請求額から自動で取ってきて、変わるたびに更新する
+  // 「月初の手元」は、今の口座残高から自動で取ってくる。手で変えたら、その期間はもう自動で上書きしない
   useEffect(() => {
-    if (loading) return
+    if (loading || handManual) return
     if (handAmount !== livingAccountBalance) saveBudget(handKey, livingAccountBalance, { silent: true })
-  }, [loading, handKey, handAmount, livingAccountBalance])
+  }, [loading, handManual, handKey, handAmount, livingAccountBalance])
+  // 「クレカの支払い」は今月の請求額そのものなので、常に自動（手で変える項目ではない）
   useEffect(() => {
     if (loading) return
     if (cardPaymentDue !== thisMonthBill) saveBudget(cardPaymentKey, thisMonthBill, { silent: true })
   }, [loading, cardPaymentKey, cardPaymentDue, thisMonthBill])
+
+  // 「月初の手元」を手で保存した時：以後その期間は自動更新しない。
+  // 先に「手動」フラグを立ててから金額を保存する（逆だと、間に自動更新が割り込んで上書きしてしまう）
+  async function saveHandAmountManually(value) {
+    const flagged = await saveBudget(handManualKey, 1, { silent: true })
+    if (!flagged) return false
+    return saveBudget(handKey, value)
+  }
+  // 「自動」ボタン：今の口座残高に戻し、また自動追従に戻す
+  async function useAutomaticHandAmount() {
+    await saveBudget(handManualKey, 0, { silent: true })
+    await saveBudget(handKey, livingAccountBalance, { silent: true })
+    setAmountDialog(null)
+  }
 
   useEffect(() => { window.scrollTo(0, 0) }, [budgetSub])
 
@@ -347,7 +364,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   }
 
   const dialogColors = { surface, surface2, border, ink, muted, accent, inputBg, danger }
-  const openMoney = (key, title, value, chips) => setAmountDialog({ key, title, initial: value, chips })
+  const openMoney = (key, title, value, chips) => setAmountDialog({ key, title, initial: value, chips, isHand: key === handKey })
 
   if (budgetSub === 'money') {
     const inflow = handAmount + income
@@ -355,10 +372,16 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     const scale = Math.max(inflow, outflow, 1)
     const short = outflow - inflow
     const allocationOver = categoryBudgetTotal - usableMoney
-    const moneyRow = (key, label, value, sign, chips) => (
+    const moneyRow = (key, label, value, sign, chips, { readOnly = false, manual = false } = {}) => readOnly ? (
+      <div key={key} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 0', borderTop: `1px solid ${border}`, color: ink, fontSize: '15px' }}>
+        <span style={{ flex: 1 }}>{label}</span>
+        <b style={{ color: value > 0 ? ink : muted }}>{value > 0 ? `${sign}¥${value.toLocaleString()}` : '未設定'}</b>
+        <span style={{ fontSize: '13px', color: muted }}>自動</span>
+      </div>
+    ) : (
       <button key={key} type="button" onClick={() => openMoney(key, label, value, chips)}
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 0', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left', fontSize: '15px' }}>
-        <span style={{ flex: 1 }}>{label}</span>
+        <span style={{ flex: 1 }}>{label}{manual && <span style={{ marginLeft: '6px', fontSize: '12px', color: muted }}>（手動）</span>}</span>
         <b style={{ color: value > 0 ? ink : muted }}>{value > 0 ? `${sign}¥${value.toLocaleString()}` : '未設定'}</b>
         <span aria-hidden="true" style={{ color: muted, fontSize: '18px' }}>›</span>
       </button>
@@ -398,14 +421,14 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
             </div>
 
             {group('入るお金', greenText, [
-              moneyRow(handKey, '月初の手元', handAmount, '', livingAccountBalance > 0 ? [{ label: `今の口座の合計 ¥${livingAccountBalance.toLocaleString()}`, value: livingAccountBalance }] : []),
+              moneyRow(handKey, '月初の手元', handAmount, '', livingAccountBalance > 0 ? [{ label: `今の口座の合計 ¥${livingAccountBalance.toLocaleString()}`, value: livingAccountBalance }] : [], { manual: handManual }),
               moneyRow(incomeKey, '収入（予定）', income, '', [
                 ...(lastIncome > 0 ? [{ label: `先月の収入 ¥${lastIncome.toLocaleString()}`, value: lastIncome }] : []),
                 ...((previousBudgets[incomeKey] || 0) > 0 ? [{ label: `前回と同じ ¥${previousBudgets[incomeKey].toLocaleString()}`, value: previousBudgets[incomeKey] }] : []),
               ]),
             ])}
             {group('先に引くお金', '#ea580c', [
-              moneyRow(cardPaymentKey, 'クレカの支払い', cardPaymentDue, '−', thisMonthBill > 0 ? [{ label: `今月の請求 ¥${thisMonthBill.toLocaleString()}`, value: thisMonthBill }] : []),
+              moneyRow(cardPaymentKey, 'クレカの支払い', cardPaymentDue, '−', [], { readOnly: true }),
               moneyRow(savingKey, '先取り貯金', savingTarget, '−', (previousBudgets[savingKey] || 0) > 0 ? [{ label: `前回と同じ ¥${previousBudgets[savingKey].toLocaleString()}`, value: previousBudgets[savingKey] }] : []),
             ])}
             {group('クレカで使っていい額', accent, [
@@ -429,7 +452,9 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
         </SubPage>
         {amountDialog && (
           <AmountDialog title={amountDialog.title} initial={amountDialog.initial} chips={amountDialog.chips} allowClear={amountDialog.initial > 0}
-            colors={dialogColors} onClose={() => setAmountDialog(null)} onSave={value => saveBudget(amountDialog.key, value)} />
+            colors={dialogColors} onClose={() => setAmountDialog(null)}
+            onSave={value => amountDialog.isHand ? saveHandAmountManually(value) : saveBudget(amountDialog.key, value)}
+            onAuto={amountDialog.isHand ? useAutomaticHandAmount : undefined} />
         )}
         <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
       </div>

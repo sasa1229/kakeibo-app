@@ -2,10 +2,11 @@ import { useState } from 'react'
 
 // 金額を1つ入れる小窓（画面の真ん中）。候補のボタンを押すとワンタップで入る。
 // chips: [{ label, value }]（その金額にする）または [{ label, add }]（今の金額に足す）
-export default function AmountDialog({ title, dotColor, note, initial = 0, chips = [], allowClear = false, onSave, onClose, colors }) {
+export default function AmountDialog({ title, dotColor, note, initial = 0, chips = [], allowClear = false, onSave, onAuto, onClose, colors }) {
   const { surface, surface2, border, ink, muted, accent, inputBg, danger } = colors
   const [input, setInput] = useState(initial > 0 ? String(initial) : '')
   const [saving, setSaving] = useState(false)
+  const [autoSaving, setAutoSaving] = useState(false)
   const chipStyle = { padding: '7px 12px', borderRadius: '999px', border: `1px solid ${border}`, background: surface2, color: ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }
 
   async function save() {
@@ -14,6 +15,13 @@ export default function AmountDialog({ title, dotColor, note, initial = 0, chips
     const ok = await onSave(Math.max(0, parseInt(input) || 0))
     setSaving(false)
     if (ok) onClose()
+  }
+
+  async function useAuto() {
+    if (autoSaving) return
+    setAutoSaving(true)
+    await onAuto()
+    setAutoSaving(false)
   }
 
   return (
@@ -39,6 +47,11 @@ export default function AmountDialog({ title, dotColor, note, initial = 0, chips
             ))}
             {allowClear && <button className="compact" onClick={() => setInput('0')} style={{ ...chipStyle, color: danger }}>なしにする</button>}
           </div>
+        )}
+        {onAuto && (
+          <button onClick={useAuto} disabled={autoSaving} style={{ width: '100%', padding: '11px', marginBottom: '8px', border: `1px solid ${accent}`, borderRadius: '12px', background: 'none', color: accent, fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>
+            {autoSaving ? '…' : '自動にする（今の口座残高を使う）'}
+          </button>
         )}
         <div style={{ display: 'flex', gap: '8px' }}>
           <button onClick={onClose} style={{ flex: 1, padding: '13px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>やめる</button>
