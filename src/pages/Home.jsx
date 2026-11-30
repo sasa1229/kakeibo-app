@@ -707,7 +707,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button className="compact" aria-label="今後の支払い予定" onClick={() => navigate('/planned-payments', { state: { from: 'home' } })} style={{
               position: 'relative', height: '32px', padding: '0 12px', borderRadius: '16px',
-              background: accentLight, border: `1.5px solid ${accent}55`, color: accent,
+              background: accentLight, border: `1px solid ${border}`, color: accent,
               cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px',
               fontSize: '13px', fontWeight: '700', flexShrink: 0, whiteSpace: 'nowrap',
             }}>
@@ -720,7 +720,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             </button>
             <button onClick={() => navigate('/profile')} aria-label="設定" style={{
               background: accentLight,
-              border: `1.5px solid ${accent}55`,
+              border: `1px solid ${border}`,
               borderRadius: '50%', width: '44px', height: '44px',
               cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               flexShrink: 0, overflow: 'hidden', padding: 0,
