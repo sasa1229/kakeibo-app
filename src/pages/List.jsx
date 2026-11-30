@@ -8,7 +8,7 @@ import { supabase as rawSupabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { getReadableColors, getTheme } from '../lib/theme'
-import { OptionList, SubPage } from '../components/FormPicker'
+import { BackIcon, OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import ViewSwitch from '../components/ViewSwitch'
@@ -209,10 +209,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [goals, setGoals] = useState([])
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
+  // 編集画面の「カテゴリ」「資産」「カード」は、選ぶ時だけ一覧を出す（普段は今の選択を1行で見せる）
+  const [editPicker, setEditPicker] = useState(null)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
-  const [receiptPreview, setReceiptPreview] = useState(null)
-  const [receiptFile, setReceiptFile] = useState(null)
-  const [receiptDeleted, setReceiptDeleted] = useState(false)
   const [showHighlight, setShowHighlight] = useState(!!highlightId)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -499,18 +498,32 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       credit_card: t.credit_card || '',
       billing_month: t.billing_month || format(addMonths(new Date(t.date), 1), 'yyyy-MM'),
     })
-    setReceiptPreview(t.receipt_url || null)
-    setReceiptFile(null)
-    setReceiptDeleted(false)
+    setEditPicker(null)
   }
 
-  function handleReceiptCapture(e) {
-    const file = e.target.files[0]
-    if (!file) return
-    setReceiptFile(file)
-    const reader = new FileReader()
-    reader.onload = (ev) => setReceiptPreview(ev.target.result)
-    reader.readAsDataURL(file)
+  // 編集画面の「カテゴリ」「資産」「カード・後払いサービス」の一覧をその場で切り替える
+  function editPickerOptions(kind) {
+    if (kind === 'category') {
+      return getEditCats().map(c => ({ key: c.name, label: c.name, icon: <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: c.color, display: 'inline-block' }} /> }))
+    }
+    if (kind === 'asset') {
+      const isCard = ['credit', 'deferred'].includes(editForm.type)
+      const list = isCard ? assets.filter(a => a.type !== 'credit') : assets
+      return [{ key: '', label: '未設定' }, ...list.map(a => ({ key: a.id, label: a.name, icon: <AssetIcon type={a.type} size={16} color={ink} /> }))]
+    }
+    if (kind === 'card') {
+      return paymentServices.map(s => ({ key: s.name, label: s.name, sub: s.kind === 'credit_card' ? 'クレカ' : '後払い' }))
+    }
+    return []
+  }
+  function editPickerSelect(kind, key) {
+    if (kind === 'category') setEditForm(f => ({ ...f, category: key }))
+    else if (kind === 'asset') setEditForm(f => ({ ...f, asset_id: key }))
+    else if (kind === 'card') {
+      const service = paymentServices.find(s => s.name === key)
+      setEditForm(f => ({ ...f, credit_card: key, type: service?.kind === 'credit_card' ? 'credit' : 'deferred' }))
+    }
+    setEditPicker(null)
   }
 
   function exportCSV() {
@@ -549,26 +562,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     setEditSaving(true)
     const newAmount = parseInt(editForm.amount)
 
-    let receiptUrl = editTx.receipt_url || null
-    if (receiptFile) {
-      const ext = receiptFile.name.split('.').pop() || 'jpg'
-      const path = `${session.user.id}/${editTx.id}.${ext}`
-      const { error } = await supabase.storage.from('receipts').upload(path, receiptFile, { upsert: true })
-      if (!error) {
-        const { data } = supabase.storage.from('receipts').getPublicUrl(path)
-        receiptUrl = data.publicUrl
-      }
-    } else if (receiptDeleted && editTx.receipt_url) {
-      const path = editTx.receipt_url.split('/object/public/receipts/')[1]
-      if (path) await supabase.storage.from('receipts').remove([path])
-      receiptUrl = null
-    }
-
     const isCardType = ['credit', 'deferred'].includes(editForm.type)
     const { error } = await supabase.rpc('update_transaction_with_balance', {
       p_transaction_id: editTx.id, p_type: editForm.type, p_amount: newAmount,
       p_date: editForm.date, p_memo: editForm.memo, p_category: editForm.category,
-      p_asset_id: editForm.asset_id || null, p_receipt_url: receiptUrl,
+      p_asset_id: editForm.asset_id || null, p_receipt_url: editTx.receipt_url || null,
       p_credit_card: isCardType ? editForm.credit_card : null,
       p_billing_month: isCardType ? editForm.billing_month : null,
     })
@@ -659,6 +657,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     borderRadius: '12px', fontSize: '15px', background: inputBg, color: ink,
     outline: 'none', boxSizing: 'border-box',
   }
+  const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
 
   function getCatIcon(name) {
     return findCategory(categories, name)?.icon || null
@@ -763,7 +762,6 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         ['残高への影響', getBalanceImpact(t)],
         ['立替', t.advance_amount > 0 ? `¥${t.advance_amount.toLocaleString()}${t.advance_person ? `（${t.advance_person}）` : ''}` : ''],
         ['定期', t.is_recurring ? '自動記録' : ''],
-        ['レシート', t.receipt_url ? 'あり（編集画面で確認）' : ''],
       ].filter(([, value]) => value)
       const actionStyle = { flex: 1, padding: '12px', borderRadius: '12px', fontSize: '15px', cursor: 'pointer', background: surface, border: `1px solid ${border}`, color: ink }
       return (
@@ -833,7 +831,29 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       {editTx && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setEditTx(null)} />
-          <div className="modal-in" style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div className="modal-in" style={{ position: 'relative', background: surface, borderRadius: '16px', width: '100%', maxWidth: '440px', padding: editPicker ? '0' : '20px 20px 0', zIndex: 1, maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          {editPicker ? (
+            <>
+              <div style={{ position: 'sticky', top: 0, zIndex: 1, background: surface, borderBottom: `1px solid ${border}`, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <button type="button" aria-label="戻る" onClick={() => setEditPicker(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', marginTop: '2px', display: 'flex', flexShrink: 0 }}>
+                  <BackIcon color={accent} />
+                </button>
+                <div style={{ fontSize: '17px', fontWeight: '700', color: ink }}>
+                  {editPicker === 'category' ? 'カテゴリ' : editPicker === 'card' ? 'カード・後払いサービス' : (['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産')}
+                </div>
+              </div>
+              <div style={{ padding: '14px 16px 20px' }}>
+                <OptionList
+                  options={editPickerOptions(editPicker)}
+                  value={editPicker === 'category' ? editForm.category : editPicker === 'card' ? editForm.credit_card : editForm.asset_id}
+                  onSelect={key => editPickerSelect(editPicker, key)}
+                  emptyText="選択肢がありません"
+                  colors={pickerColors}
+                />
+              </div>
+            </>
+          ) : (
+          <>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '7px' }}><ListIcn type="pencil" size={15} color={ink} /> 取引を編集</div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種別</label>
@@ -858,17 +878,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               <input type="date" value={editForm.date} onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))} style={inputStyle} />
             </div>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カテゴリ</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {getEditCats().map(c => (
-                  <button key={c.id} onClick={() => setEditForm(f => ({ ...f, category: c.name }))} style={{
-                    padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
-                    border: `1px solid ${editForm.category === c.name ? c.color : border}`,
-                    background: editForm.category === c.name ? c.color : surface,
-                    color: editForm.category === c.name ? '#fff' : ink,
-                  }}>{c.name}</button>
-                ))}
-              </div>
+              <PickerRow label="カテゴリ" value={editForm.category} placeholder="選択してください" required
+                onClick={() => setEditPicker('category')} colors={pickerColors} />
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>メモ</label>
@@ -876,20 +887,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             </div>
             {['credit', 'deferred'].includes(editForm.type) && (
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カード・後払いサービス</label>
                 {paymentServices.length === 0 ? (
-                  <div style={{ fontSize: '13px', color: muted }}>登録されていません（設定の「給料日・カード」で追加できます）</div>
+                  <>
+                    <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カード・後払いサービス</label>
+                    <div style={{ fontSize: '13px', color: muted }}>登録されていません（設定の「給料日・カード」で追加できます）</div>
+                  </>
                 ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {paymentServices.map(service => (
-                      <button key={service.id} onClick={() => setEditForm(f => ({ ...f, credit_card: service.name, type: service.kind === 'credit_card' ? 'credit' : 'deferred' }))} style={{
-                        padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
-                        border: `1px solid ${editForm.credit_card === service.name ? (service.color || accent) : border}`,
-                        background: editForm.credit_card === service.name ? (service.color || accent) : surface,
-                        color: editForm.credit_card === service.name ? '#fff' : ink,
-                      }}>{service.name}</button>
-                    ))}
-                  </div>
+                  <PickerRow label="カード・後払いサービス" value={editForm.credit_card} placeholder="選択してください" required
+                    onClick={() => setEditPicker('card')} colors={pickerColors} />
                 )}
               </div>
             )}
@@ -901,46 +906,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             )}
             {!isTransfer(editTx.type) && (
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>
-                  {['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産'}
-                </label>
                 {['credit', 'deferred'].includes(editForm.type) && (
                   <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>支払い時に残高が自動で減ります</div>
                 )}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  <button onClick={() => setEditForm(f => ({ ...f, asset_id: '' }))} style={{
-                    padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
-                    border: `1px solid ${editForm.asset_id === '' ? ink : border}`,
-                    background: editForm.asset_id === '' ? ink : surface,
-                    color: editForm.asset_id === '' ? bg : ink,
-                  }}>未設定</button>
-                  {(['credit', 'deferred'].includes(editForm.type) ? assets.filter(a => a.type !== 'credit') : assets).map(a => (
-                    <button key={a.id} onClick={() => setEditForm(f => ({ ...f, asset_id: a.id }))} style={{
-                      padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
-                      border: `1px solid ${editForm.asset_id === a.id ? a.color : border}`,
-                      background: editForm.asset_id === a.id ? a.color : surface,
-                      color: editForm.asset_id === a.id ? '#fff' : ink,
-                    }}><AssetIcon type={a.type} size={13} color={editForm.asset_id === a.id ? '#fff' : ink} /> {a.name}</button>
-                  ))}
-                </div>
+                <PickerRow label={['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産'}
+                  value={assets.find(a => a.id === editForm.asset_id)?.name || '未設定'}
+                  onClick={() => setEditPicker('asset')} colors={pickerColors} />
               </div>
             )}
-            <div style={{ marginBottom: '20px' }}>
-              <label style={{ fontSize: '15px', color: muted, marginBottom: '6px', display: 'block' }}>レシート写真</label>
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                {receiptPreview && (
-                  <img src={receiptPreview} alt="レシート" style={{ width: '64px', height: '64px', objectFit: 'cover', borderRadius: '8px', border: `1px solid ${border}`, flexShrink: 0 }} />
-                )}
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '15px', color: muted, cursor: 'pointer', background: inputBg }}>
-                  <ListIcn type="camera" size={13} color={muted} /> {receiptPreview ? '撮り直す' : '撮影 / 選択'}
-                  <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleReceiptCapture} />
-                </label>
-                {receiptPreview && (
-                  <button onClick={() => { setReceiptPreview(null); setReceiptFile(null); setReceiptDeleted(true) }}
-                    style={{ fontSize: '13px', color: dm ? '#f87171' : '#b42318', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>削除</button>
-                )}
-              </div>
-            </div>
             <div style={{ display: 'flex', gap: '8px', position: 'sticky', bottom: 0, background: surface, padding: '12px 0 20px', marginTop: '4px', borderTop: `1px solid ${border}` }}>
               <button onClick={() => setEditTx(null)} style={{
                 flex: 1, padding: '12px', background: surface, border: `1px solid ${border}`,
@@ -952,6 +925,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 fontSize: '15px', fontWeight: '700', opacity: (editSaving || !isOnline) ? 0.65 : 1,
               }}>{editSaving ? '保存中...' : !isOnline ? 'オフラインでは利用できません' : '保存する'}</button>
             </div>
+          </>
+          )}
           </div>
         </div>
       )}

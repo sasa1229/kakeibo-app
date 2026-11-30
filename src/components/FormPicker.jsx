@@ -27,7 +27,7 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
 }
 
 // 戻るボタンの矢印アイコン（文字なし、アイコンだけ）
-function BackIcon({ color }) {
+export function BackIcon({ color }) {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="15 18 9 12 15 6" />
