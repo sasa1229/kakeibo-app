@@ -8,7 +8,7 @@ import { supabase as rawSupabase } from '../lib/supabase'
 import { format, subMonths, addMonths } from 'date-fns'
 import { ja } from 'date-fns/locale'
 import { getReadableColors, getTheme } from '../lib/theme'
-import { BackIcon, OptionList, PickerRow, SubPage } from '../components/FormPicker'
+import { BackIcon, OptionList, SubPage } from '../components/FormPicker'
 import AssetIcon from '../components/AssetIcon'
 import ListIcn from '../components/ListIcn'
 import ViewSwitch from '../components/ViewSwitch'
@@ -24,6 +24,12 @@ import { offlineWriteError } from '../lib/offlinePolicy'
 import { orderServices } from '../lib/paymentServices'
 
 const LONG_PRESS_MS = 1100
+
+// 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消して「続きがある」と見せる
+function markChipScrollEnd(element) {
+  if (!element) return
+  element.dataset.more = element.scrollLeft + element.clientWidth < element.scrollWidth - 4 ? 'true' : 'false'
+}
 const LONG_PRESS_CANCEL_PX = 10
 
 // タップで開き、長押しで削除する行。長押ししている間、左から赤いバーが右端まで
@@ -659,6 +665,31 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
   const pickerColors = { accent, accentLight, surface, border, ink, muted, danger }
 
+  const chipStyle = (active, color = accent) => ({
+    flexShrink: 0, padding: '6px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: '5px',
+    border: `1px solid ${active ? color : border}`, background: active ? color : surface,
+    color: active ? '#fff' : ink, fontWeight: active ? '700' : '400',
+  })
+  // 横1列・左右スワイプで選べるチップの行。入りきらない時だけ「一覧」で全部見られる
+  const chipRow = (label, chips, onMore) => (
+    <div style={{ marginBottom: '14px' }}>
+      <div style={{ fontSize: '15px', color: muted, marginBottom: '5px' }}>{label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="chip-scroll" ref={markChipScrollEnd} onScroll={event => markChipScrollEnd(event.currentTarget)} style={{
+          flex: 1, minWidth: 0, display: 'flex', gap: '6px', overflowX: 'auto', padding: '1px 0 2px', scrollbarWidth: 'none',
+        }}>{chips}</div>
+        <button className="compact" onClick={onMore} style={{ flexShrink: 0, padding: '6px 8px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: 'none', background: 'none', color: accent, fontWeight: '700' }}>一覧 ›</button>
+      </div>
+    </div>
+  )
+
+  useEffect(() => {
+    if (!editTx) return
+    document.querySelectorAll('.chip-scroll [data-selected="true"]').forEach(el => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+    document.querySelectorAll('.chip-scroll').forEach(markChipScrollEnd)
+  })
+
   function getCatIcon(name) {
     return findCategory(categories, name)?.icon || null
   }
@@ -877,26 +908,28 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>日付</label>
               <input type="date" value={editForm.date} onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))} style={inputStyle} />
             </div>
-            <div style={{ marginBottom: '14px' }}>
-              <PickerRow label="カテゴリ" value={editForm.category} placeholder="選択してください" required
-                onClick={() => setEditPicker('category')} colors={pickerColors} />
-            </div>
+            {chipRow('カテゴリ', getEditCats().map(c => (
+              <button key={c.id} className="compact" data-selected={editForm.category === c.name}
+                onClick={() => setEditForm(f => ({ ...f, category: c.name }))} style={chipStyle(editForm.category === c.name, c.color || accent)}>
+                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: editForm.category === c.name ? '#fff' : c.color, flexShrink: 0 }} />
+                {c.name}
+              </button>
+            )), () => setEditPicker('category'))}
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>メモ</label>
               <input type="text" value={editForm.memo} onChange={e => setEditForm(f => ({ ...f, memo: e.target.value }))} placeholder="メモ（任意）" style={inputStyle} />
             </div>
             {['credit', 'deferred'].includes(editForm.type) && (
-              <div style={{ marginBottom: '14px' }}>
-                {paymentServices.length === 0 ? (
-                  <>
-                    <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カード・後払いサービス</label>
-                    <div style={{ fontSize: '13px', color: muted }}>登録されていません（設定の「給料日・カード」で追加できます）</div>
-                  </>
-                ) : (
-                  <PickerRow label="カード・後払いサービス" value={editForm.credit_card} placeholder="選択してください" required
-                    onClick={() => setEditPicker('card')} colors={pickerColors} />
-                )}
-              </div>
+              paymentServices.length === 0 ? (
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カード・後払いサービス</label>
+                  <div style={{ fontSize: '13px', color: muted }}>登録されていません（設定の「給料日・カード」で追加できます）</div>
+                </div>
+              ) : chipRow('カード・後払いサービス', paymentServices.map(service => (
+                <button key={service.id} className="compact" data-selected={editForm.credit_card === service.name}
+                  onClick={() => setEditForm(f => ({ ...f, credit_card: service.name, type: service.kind === 'credit_card' ? 'credit' : 'deferred' }))}
+                  style={chipStyle(editForm.credit_card === service.name, service.color || accent)}>{service.name}</button>
+              )), () => setEditPicker('card'))
             )}
             {['credit', 'deferred'].includes(editForm.type) && (
               <div style={{ marginBottom: '14px' }}>
@@ -905,14 +938,21 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               </div>
             )}
             {!isTransfer(editTx.type) && (
-              <div style={{ marginBottom: '20px' }}>
+              <>
                 {['credit', 'deferred'].includes(editForm.type) && (
-                  <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>支払い時に残高が自動で減ります</div>
+                  <div style={{ fontSize: '13px', color: muted, margin: '-6px 0 6px' }}>支払い時に残高が自動で減ります</div>
                 )}
-                <PickerRow label={['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産'}
-                  value={assets.find(a => a.id === editForm.asset_id)?.name || '未設定'}
-                  onClick={() => setEditPicker('asset')} colors={pickerColors} />
-              </div>
+                {chipRow(['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産', [
+                  <button key="none" className="compact" data-selected={editForm.asset_id === ''}
+                    onClick={() => setEditForm(f => ({ ...f, asset_id: '' }))} style={chipStyle(editForm.asset_id === '', ink)}>未設定</button>,
+                  ...(['credit', 'deferred'].includes(editForm.type) ? assets.filter(a => a.type !== 'credit') : assets).map(a => (
+                    <button key={a.id} className="compact" data-selected={editForm.asset_id === a.id}
+                      onClick={() => setEditForm(f => ({ ...f, asset_id: a.id }))} style={chipStyle(editForm.asset_id === a.id, a.color || accent)}>
+                      <AssetIcon type={a.type} size={13} color={editForm.asset_id === a.id ? '#fff' : ink} /> {a.name}
+                    </button>
+                  )),
+                ], () => setEditPicker('asset'))}
+              </>
             )}
             <div style={{ display: 'flex', gap: '8px', position: 'sticky', bottom: 0, background: surface, padding: '12px 0 20px', marginTop: '4px', borderTop: `1px solid ${border}` }}>
               <button onClick={() => setEditTx(null)} style={{
