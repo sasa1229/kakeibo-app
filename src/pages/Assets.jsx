@@ -21,6 +21,12 @@ import { getAssetBalanceDelta } from '../lib/assetCalculations'
 import { useCountUp } from '../hooks/useCountUp'
 import ColorSwatches from '../components/ColorSwatches'
 
+// 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消して「続きがある」と見せる
+function markChipScrollEnd(element) {
+  if (!element) return
+  element.dataset.more = element.scrollLeft + element.clientWidth < element.scrollWidth - 4 ? 'true' : 'false'
+}
+
 const CURRENCIES = [
   { code: 'JPY', symbol: '¥',   label: '円 (JPY)' },
   { code: 'USD', symbol: '$',   label: 'ドル (USD)' },
@@ -123,6 +129,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     return () => window.removeEventListener('app-refresh', handler)
   }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [detailKind, detailId])
+  useEffect(() => {
+    if (!showAdd && !showEdit) return
+    document.querySelectorAll('.chip-scroll [data-selected="true"]').forEach(el => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+    document.querySelectorAll('.chip-scroll').forEach(markChipScrollEnd)
+  })
 
   function openDetail(kind, id) {
     navigate('/assets', { state: { assetDetail: kind, assetDetailId: id } })
@@ -292,6 +303,19 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     boxSizing: 'border-box',
   }
 
+  const chipStyle = (active, color = accent) => ({
+    flexShrink: 0, padding: '6px 12px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: '5px',
+    border: `1px solid ${active ? color : border}`, background: active ? color : surface,
+    color: active ? '#fff' : ink, fontWeight: active ? '700' : '400',
+  })
+  // 横1列・左右スワイプで選べるチップの行
+  const chipRow = chips => (
+    <div className="chip-scroll" ref={markChipScrollEnd} onScroll={event => markChipScrollEnd(event.currentTarget)} style={{
+      display: 'flex', gap: '6px', overflowX: 'auto', padding: '1px 0 2px', scrollbarWidth: 'none',
+    }}>{chips}</div>
+  )
+
   const isSideNav = navStyle === 'side'
   const pageColors = { accent, accentLight, surface, border, ink, muted, danger }
   const rowCard = { width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box', background: card, border: `1px solid ${border}`, borderRadius: '16px', textAlign: 'left' }
@@ -401,17 +425,12 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種類</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {ASSET_TYPES.map(t => (
-                  <button key={t.key} onClick={() => setForm(f => ({ ...f, type: t.key }))} style={{
-                    padding: '6px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
-                    border: `1px solid ${form.type === t.key ? form.color : border}`,
-                    background: form.type === t.key ? form.color : surface,
-                    color: form.type === t.key ? '#fff' : ink,
-                    display: 'flex', alignItems: 'center', gap: '4px',
-                  }}><AssetIcon type={t.key} size={13} color={form.type === t.key ? '#fff' : ink} />{t.label}</button>
-                ))}
-              </div>
+              {chipRow(ASSET_TYPES.map(t => (
+                <button key={t.key} className="compact" data-selected={form.type === t.key} onClick={() => setForm(f => ({ ...f, type: t.key }))}
+                  style={chipStyle(form.type === t.key, form.color)}>
+                  <AssetIcon type={t.key} size={13} color={form.type === t.key ? '#fff' : ink} />{t.label}
+                </button>
+              )))}
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>
@@ -436,16 +455,10 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '6px', display: 'block' }}>通貨</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {CURRENCIES.map(c => (
-                  <button key={c.code} onClick={() => setForm(f => ({ ...f, currency: c.code }))} style={{
-                    padding: '5px 10px', borderRadius: '16px', fontSize: '13px', cursor: 'pointer',
-                    border: `1px solid ${form.currency === c.code ? form.color : border}`,
-                    background: form.currency === c.code ? form.color : surface,
-                    color: form.currency === c.code ? '#fff' : ink,
-                  }}>{c.symbol} {c.code}</button>
-                ))}
-              </div>
+              {chipRow(CURRENCIES.map(c => (
+                <button key={c.code} className="compact" data-selected={form.currency === c.code} onClick={() => setForm(f => ({ ...f, currency: c.code }))}
+                  style={chipStyle(form.currency === c.code, form.color)}>{c.symbol} {c.code}</button>
+              )))}
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '6px', display: 'block' }}>アイコン画像</label>
