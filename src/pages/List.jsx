@@ -21,6 +21,7 @@ import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
+import { orderServices } from '../lib/paymentServices'
 
 const LONG_PRESS_MS = 1100
 const LONG_PRESS_CANCEL_PX = 10
@@ -116,15 +117,17 @@ const TYPE_OPTIONS = {
   deferred: { key: 'deferred', label: '後払い',   color: '#c084fc' },
 }
 
-// update_transaction_with_balance は収入/支出の残高増減しか計算しないため、
-// 「即時に残高が動く種別(収入/支出)」と「精算時に残高が動く種別(クレカ/後払い)」を
-// またぐ変更を許すと残高がずれる。同じグループ内でのみ切り替えられるようにする。
+// 支出・クレカ・後払いはどれも「現金/口座で払うか、カードで払うか」の違いなので、
+// お互いに切り替えられる。収入だけは性質が違うので、収入⇄支出のみ。
 function getEditableTypeOptions(originalType) {
-  if (originalType === 'income' || originalType === 'expense') {
+  if (originalType === 'income') {
     return [TYPE_OPTIONS.income, TYPE_OPTIONS.expense]
   }
+  if (originalType === 'expense') {
+    return [TYPE_OPTIONS.income, TYPE_OPTIONS.expense, TYPE_OPTIONS.credit, TYPE_OPTIONS.deferred]
+  }
   if (originalType === 'credit' || originalType === 'deferred') {
-    return [TYPE_OPTIONS.credit, TYPE_OPTIONS.deferred]
+    return [TYPE_OPTIONS.expense, TYPE_OPTIONS.credit, TYPE_OPTIONS.deferred]
   }
   return [TYPE_OPTIONS[originalType] || TYPE_OPTIONS.expense]
 }
@@ -202,6 +205,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [dateTo, setDateTo] = useState('')
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
+  const [paymentServices, setPaymentServices] = useState([])
   const [goals, setGoals] = useState([])
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
@@ -292,18 +296,20 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       if (shown) setLoading(false)
     }
     if (!quiet && !shown) setLoading(true)
-    const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }, { data: plannedData }] = await Promise.all([
+    const [{ data: txData }, { data: catData }, { data: assetData }, { data: goalData }, { data: plannedData }, { data: psData }] = await Promise.all([
       supabase.from('transactions').select('*').eq('user_id', session.user.id).order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('categories').select('*').eq('user_id', session.user.id),
       supabase.from('assets').select('*').eq('user_id', session.user.id).order('sort_order').order('created_at'),
       supabase.from('goals').select('id,label,asset_id').eq('user_id', session.user.id),
       supabase.from('planned_payments').select('*').eq('user_id', session.user.id).eq('is_done', false),
+      supabase.from('payment_services').select('*').eq('user_id', session.user.id),
     ])
     if (txData) setTransactions(txData.filter(t => t.date?.startsWith(monthKey)))
     if (catData) setCategories(catData)
     if (assetData) setAssets(assetData)
     if (goalData) setGoals(goalData)
     if (plannedData) setPlannedPayments(plannedData.filter(p => p.due_date?.startsWith(monthKey) || p.due_month === monthKey))
+    if (psData) setPaymentServices(orderServices(psData))
     setLoading(false)
   }
 
@@ -488,7 +494,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return
     }
     setEditTx(t)
-    setEditForm({ type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '' })
+    setEditForm({
+      type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '',
+      credit_card: t.credit_card || '',
+      billing_month: t.billing_month || format(addMonths(new Date(t.date), 1), 'yyyy-MM'),
+    })
     setReceiptPreview(t.receipt_url || null)
     setReceiptFile(null)
     setReceiptDeleted(false)
@@ -530,6 +540,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   async function handleEditSave() {
     if (editSaving) return
     if (!editForm.amount || parseInt(editForm.amount) <= 0) return notify('金額を入力してください')
+    if (['credit', 'deferred'].includes(editForm.type) && !editForm.credit_card) return notify('カード・後払いサービスを選択してください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
       setNotice({ type: 'error', title: '変更を保存できませんでした', message })
@@ -553,10 +564,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       receiptUrl = null
     }
 
+    const isCardType = ['credit', 'deferred'].includes(editForm.type)
     const { error } = await supabase.rpc('update_transaction_with_balance', {
       p_transaction_id: editTx.id, p_type: editForm.type, p_amount: newAmount,
       p_date: editForm.date, p_memo: editForm.memo, p_category: editForm.category,
       p_asset_id: editForm.asset_id || null, p_receipt_url: receiptUrl,
+      p_credit_card: isCardType ? editForm.credit_card : null,
+      p_billing_month: isCardType ? editForm.billing_month : null,
     })
     if (error) {
       setNotice({
@@ -860,12 +874,37 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>メモ</label>
               <input type="text" value={editForm.memo} onChange={e => setEditForm(f => ({ ...f, memo: e.target.value }))} placeholder="メモ（任意）" style={inputStyle} />
             </div>
+            {['credit', 'deferred'].includes(editForm.type) && (
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>カード・後払いサービス</label>
+                {paymentServices.length === 0 ? (
+                  <div style={{ fontSize: '13px', color: muted }}>登録されていません（設定の「給料日・カード」で追加できます）</div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {paymentServices.map(service => (
+                      <button key={service.id} onClick={() => setEditForm(f => ({ ...f, credit_card: service.name, type: service.kind === 'credit_card' ? 'credit' : 'deferred' }))} style={{
+                        padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
+                        border: `1px solid ${editForm.credit_card === service.name ? (service.color || accent) : border}`,
+                        background: editForm.credit_card === service.name ? (service.color || accent) : surface,
+                        color: editForm.credit_card === service.name ? '#fff' : ink,
+                      }}>{service.name}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {['credit', 'deferred'].includes(editForm.type) && (
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>請求月</label>
+                <input type="month" value={editForm.billing_month} onChange={e => setEditForm(f => ({ ...f, billing_month: e.target.value }))} style={inputStyle} />
+              </div>
+            )}
             {!isTransfer(editTx.type) && (
               <div style={{ marginBottom: '20px' }}>
                 <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>
-                  {['credit', 'deferred'].includes(editTx.type) ? '引き落とし先' : '資産'}
+                  {['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産'}
                 </label>
-                {['credit', 'deferred'].includes(editTx.type) && (
+                {['credit', 'deferred'].includes(editForm.type) && (
                   <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>支払い時に残高が自動で減ります</div>
                 )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -875,7 +914,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                     background: editForm.asset_id === '' ? ink : surface,
                     color: editForm.asset_id === '' ? bg : ink,
                   }}>未設定</button>
-                  {(['credit', 'deferred'].includes(editTx.type) ? assets.filter(a => a.type !== 'credit') : assets).map(a => (
+                  {(['credit', 'deferred'].includes(editForm.type) ? assets.filter(a => a.type !== 'credit') : assets).map(a => (
                     <button key={a.id} onClick={() => setEditForm(f => ({ ...f, asset_id: a.id }))} style={{
                       padding: '5px 12px', borderRadius: '16px', fontSize: '15px', cursor: 'pointer',
                       border: `1px solid ${editForm.asset_id === a.id ? a.color : border}`,
