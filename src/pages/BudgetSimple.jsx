@@ -130,6 +130,16 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   const configuredCount = expenseCategories.filter(category => (budgets[categoryKey(category.name)] || 0) > 0).length
 
+  // 「月初の手元」「クレカの支払い」は、今の口座残高・今月の請求額から自動で取ってきて、変わるたびに更新する
+  useEffect(() => {
+    if (loading) return
+    if (handAmount !== livingAccountBalance) saveBudget(handKey, livingAccountBalance, { silent: true })
+  }, [loading, handKey, handAmount, livingAccountBalance])
+  useEffect(() => {
+    if (loading) return
+    if (cardPaymentDue !== thisMonthBill) saveBudget(cardPaymentKey, thisMonthBill, { silent: true })
+  }, [loading, cardPaymentKey, cardPaymentDue, thisMonthBill])
+
   useEffect(() => { window.scrollTo(0, 0) }, [budgetSub])
 
   useEffect(() => {
@@ -190,7 +200,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     setCurrentDate(new Date())
   }
 
-  async function saveBudget(baseKey, rawValue) {
+  async function saveBudget(baseKey, rawValue, { silent = false } = {}) {
     const amount = Math.max(0, parseInt(rawValue) || 0)
     const storageKey = makeBudgetPeriodKey(baseKey, mode, periodId)
     const { error } = await supabase.from('budgets').upsert(
@@ -198,12 +208,14 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
       { onConflict: 'user_id,category' },
     )
     if (error) {
-      setMessage('保存できませんでした。通信状態を確認してください。')
+      if (!silent) setMessage('保存できませんでした。通信状態を確認してください。')
       return false
     }
     setAllBudgets(previous => ({ ...previous, [storageKey]: amount }))
-    setMessage('保存しました')
-    setTimeout(() => setMessage(''), 1400)
+    if (!silent) {
+      setMessage('保存しました')
+      setTimeout(() => setMessage(''), 1400)
+    }
     return true
   }
 
