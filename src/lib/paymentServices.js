@@ -30,3 +30,33 @@ export function orderServices(services) {
   const rank = service => (service.kind === 'credit_card' ? 0 : 1)
   return [...(services || [])].sort((a, b) => rank(a) - rank(b))
 }
+
+// サービス名（自由入力）から、アイコン画像（/icons/payment/配下）のファイル名を推測する。
+// わかる名前だけブランドのアイコンにして、わからなければ種類なりの一般的なアイコンにする
+const BRAND_PATTERNS = [
+  [/paypay/i, 'paypay'],
+  [/line\s*pay/i, 'linepay'],
+  [/楽天\s*pay/i, 'rakutenpay'],
+  [/楽天.*ポイント|ポイント.*楽天/i, 'rakuten-point'],
+  [/au\s*pay/i, 'aupay'],
+  [/d\s*払/i, 'dpay'],
+  [/メルペイ|mercpay|merpay/i, 'merpay'],
+  [/楽天\s*edy/i, 'edy'],
+  [/suica/i, 'suica'],
+  [/pasmo/i, 'pasmo'],
+  [/icoca/i, 'icoca'],
+  [/nanaco/i, 'nanaco'],
+  [/waon/i, 'waon'],
+  [/quicpay/i, 'quicpay'],
+  [/^id$|・id$|id・|id決済/i, 'id-pay'],
+  [/^edy$/i, 'edy'],
+  [/交通系|ic\s*カード/i, 'ic-card'],
+]
+
+export function paymentServiceIconName(service) {
+  const name = (service?.name || '').trim()
+  for (const [pattern, icon] of BRAND_PATTERNS) {
+    if (pattern.test(name)) return icon
+  }
+  return service?.kind === 'credit_card' ? 'credit-card' : 'cod'
+}

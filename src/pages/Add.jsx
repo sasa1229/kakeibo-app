@@ -17,7 +17,7 @@ import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule, normalizeText } from '../lib/categorizationRules'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved, goalAmount } from '../lib/goalSavings'
-import { orderServices } from '../lib/paymentServices'
+import { orderServices, paymentServiceIconName } from '../lib/paymentServices'
 import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
 import { isDemoUser } from '../lib/demo'
 
@@ -32,6 +32,15 @@ const MODES = [
 function SelectedBadge({ active, children }) {
   if (!active) return children
   return <span style={{ display: 'inline-flex', background: '#fff', borderRadius: '6px', flexShrink: 0 }}>{children}</span>
+}
+
+// カード・後払いサービスのアイコン（名前からブランドを推測した画像）
+function ServiceIcon({ service, size = 16 }) {
+  return (
+    <img src={`/icons/payment/${paymentServiceIconName(service)}.png`} alt="" width={size} height={size}
+      onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/icons/payment/other.png' }}
+      style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }} />
+  )
 }
 
 // 横に並ぶチップの行：右にまだ続きがあるときだけ、右はしをうすく消して「続きがある」と見せる
@@ -782,7 +791,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     })),
     ...(mode === 'expense' ? paymentServices.map(service => ({
       key: `c:${service.name}`, label: service.name, color: service.color, n: usage.card[service.name] || 0,
-      badge: active => <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={14} color={active ? '#fff' : (service.color || accent)} />,
+      badge: active => <ServiceIcon service={service} size={14} />,
     })) : []),
   ], item => item.n)
   const selectedPaymentKey = tab === 'deferred' ? `c:${cardName}` : selectedAssetId ? `a:${selectedAssetId}` : ''
@@ -904,7 +913,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       onSelect: name => chooseCard(paymentServices.find(service => service.name === name)),
       options: paymentServices.map(service => ({
         key: service.name, label: service.name,
-        icon: <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={service.color || accent} />,
+        icon: <ServiceIcon service={service} size={16} />,
       })),
       emptyText: 'クレカ・後払いサービスがまだありません',
       footer: { label: '＋ カード・サービスを追加・編集', onClick: () => setShowCatManager(true) },
@@ -920,7 +929,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
           const service = paymentServices.find(s => `c:${s.name}` === item.key)
           return {
             key: item.key, label: service.name, description: service.kind === 'credit_card' ? 'クレカ' : '後払い',
-            icon: <AddIcn type={service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={service.color || accent} />,
+            icon: <ServiceIcon service={service} size={16} />,
           }
         }),
       ],

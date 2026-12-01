@@ -21,7 +21,7 @@ import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
-import { orderServices } from '../lib/paymentServices'
+import { orderServices, paymentServiceIconName } from '../lib/paymentServices'
 
 const LONG_PRESS_MS = 1100
 
@@ -518,7 +518,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return [{ key: '', label: '未設定' }, ...list.map(a => ({ key: a.id, label: a.name, icon: <AssetIcon type={a.type} size={16} color={ink} /> }))]
     }
     if (kind === 'card') {
-      return paymentServices.map(s => ({ key: s.name, label: s.name, sub: s.kind === 'credit_card' ? 'クレカ' : '後払い' }))
+      return paymentServices.map(s => ({
+        key: s.name, label: s.name, sub: s.kind === 'credit_card' ? 'クレカ' : '後払い',
+        icon: <img src={`/icons/payment/${paymentServiceIconName(s)}.png`} alt="" width={20} height={20}
+          onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/icons/payment/other.png' }}
+          style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }} />,
+      }))
     }
     return []
   }
@@ -928,7 +933,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               ) : chipRow('カード・後払いサービス', paymentServices.map(service => (
                 <button key={service.id} className="compact" data-selected={editForm.credit_card === service.name}
                   onClick={() => setEditForm(f => ({ ...f, credit_card: service.name, type: service.kind === 'credit_card' ? 'credit' : 'deferred' }))}
-                  style={chipStyle(editForm.credit_card === service.name, service.color || accent)}>{service.name}</button>
+                  style={chipStyle(editForm.credit_card === service.name, service.color || accent)}>
+                  <img src={`/icons/payment/${paymentServiceIconName(service)}.png`} alt="" width={14} height={14}
+                    onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/icons/payment/other.png' }}
+                    style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }} />
+                  {service.name}
+                </button>
               )), () => setEditPicker('card'))
             )}
             {['credit', 'deferred'].includes(editForm.type) && (
