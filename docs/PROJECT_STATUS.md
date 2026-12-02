@@ -130,7 +130,7 @@
 | 静的チェック | `npm run lint` | 成功 |
 | 予算計算・期間分離 | `npm run test:budget` | 8件成功 |
 | オフライン方針 | `npm run test:offline` | 4件成功 |
-| お金のDB処理 | `npm run test:db` | 32件成功 |
+| お金のDB処理 | `npm run test:db` | 45件成功 |
 | 定期支出の対象月 | `npm run test:recurring` | 6件成功 |
 | CSV取り込み | `npm run test:csv` | 10件成功 |
 | 自動分類ルール | `npm run test:rules` | 9件成功 |
@@ -143,7 +143,7 @@
 | `tests/` の全部 | `npm test` | 109件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 
-DBテストはローカルSupabaseで実行し、テストデータをロールバックします。CIでは`supabase test db`で`supabase/tests/`の4ファイルを全部実行します（テストファイルに書かれた件数は合計73件。お金のDB処理だけで45件あり、上の表の32件は古い可能性があります）。
+DBテストはローカルSupabaseで実行し、テストデータをロールバックします。CIでは`supabase test db`で`supabase/tests/`の4ファイル・合計73件を全部実行し、すべて成功しています（2026年12月2日）。
 
 ## 現在の重要仕様
 
@@ -162,8 +162,7 @@ DBテストはローカルSupabaseで実行し、テストデータをロール�
 3. マイグレーション`20261128000200`（デモアカウントのリセット内容の見本データ更新、急ぎではない）も同様に適用する。
 4. 実機でオフライン・再接続・PWA更新を手動確認する。今回オフライン時に止めるようにした画面（カード、カテゴリ名の変更、付け替え、今後の支払い予定）も合わせて確認する。
 5. Edge Functionの新しいログ（`run_summary`）を本番で確認する。`push-notify`・`demo-login`を配備し直したあと、`docs/OPERATIONS_LOGS.md`のSQLが本番のLogs Explorerで動くかを見る。
-6. CIのDBテスト（`db`ジョブ）が成功するかを、最初のプルリクエストで確認する。
-7. React Compilerを採用する場合は、現在除外しているCompiler専用Lint規則へ段階的に対応する（2026年12月2日時点で52件。うち`exhaustive-deps`が24件。採用しないなら不要）。
+6. React Compilerを採用する場合は、現在除外しているCompiler専用Lint規則へ段階的に対応する（2026年12月2日時点で52件。うち`exhaustive-deps`が24件。採用しないなら不要）。
 
 ## 注意事項
 
