@@ -26,6 +26,26 @@ values (
   '00000000-0000-4000-8000-000000000002', 'サブスクテスト口座', 'bank', 200000
 );
 
+-- 「紐づけ先の口座が見つからない」場合のための、別の利用者の口座。
+-- 存在しない口座IDは外部キーで登録できないので、本人からは見えない（RLS・user_id が違う）口座で代わりにする
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password,
+  email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+  created_at, updated_at
+) values (
+  '00000000-0000-4000-8000-000000000003',
+  '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'subscription-other@example.invalid', '',
+  now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+  now(), now()
+) on conflict (id) do nothing;
+
+insert into public.assets (id, user_id, name, type, balance)
+values (
+  '00000000-0000-4000-8000-0000000000ff',
+  '00000000-0000-4000-8000-000000000003', '別の人の口座', 'bank', 0
+);
+
 insert into public.recurring_schedules (
   user_id, name, amount, category, payment_day, payment_months,
   asset_id, credit_card, is_credit, is_active, start_month

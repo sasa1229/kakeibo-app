@@ -28,6 +28,7 @@
     "test:account-storage": "node --test tests/accountStorage.test.js",
     "test:app-update": "node --test tests/appUpdate.test.js",
     "test:planned-payments": "node --test tests/plannedPayments.test.js",
+    "test:run-log": "node --test tests/runLog.test.js",
     "test:db": "npx supabase test db --local supabase/tests/atomic_money_operations.test.sql",
     "test:db:subscriptions": "npx supabase test db --local supabase/tests/subscriptions_and_push.test.sql",
     "test:db:advances": "npx supabase test db --local supabase/tests/advances.test.sql",
