@@ -555,7 +555,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       const service = paymentServices.find(s => s.name === key)
       setEditForm(f => ({ ...f, credit_card: key, type: service?.kind === 'credit_card' ? 'credit' : 'deferred' }))
     }
-    else if (kind === 'payment') choosePayment(key)
+    else if (kind === 'payment') choosePayment(key, { toggle: false })
     else if (kind === 'billingAsset') setEditForm(f => ({ ...f, asset_id: key }))
     setEditPicker(null)
   }
@@ -590,8 +590,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       ...(['credit', 'deferred'].includes(f.type) ? { asset_id: '', credit_card: '' } : {}),
     }))
   }
-  // 口座を選ぶ＝現金・口座の支出/収入、カードを選ぶ＝クレカ・後払い。もう一度押すと選択を外す
-  function choosePayment(key) {
+  // 口座を選ぶ＝現金・口座の支出/収入、カードを選ぶ＝クレカ・後払い。
+  // 横1列のチップはもう一度押すと選択を外す（一覧から選んだときは外さない）
+  function choosePayment(key, { toggle = true } = {}) {
+    if (key === editPaymentKey && !toggle) return
     if (!key || key === 'a:' || key === editPaymentKey) {
       setEditForm(f => ({ ...f, type: editMode, asset_id: '', credit_card: '' }))
       return
