@@ -24,6 +24,11 @@ export function offlineWriteError(tableName) {
   return { message: moneyMessage, code: 'OFFLINE_WRITE_BLOCKED' }
 }
 
+// オフラインのとき、押す前に止めて出す案内（各画面で共通）
+export function offlineNotice(title = 'オフラインのため実行できません') {
+  return { type: 'error', title, message: '通信できる状態になってから、もう一度お試しください。' }
+}
+
 export function summarizeSyncResults(results) {
   const succeeded = results.filter(result => result.ok).length
   const failed = results.length - succeeded

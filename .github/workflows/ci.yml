@@ -20,32 +20,22 @@ jobs:
 
       - run: npm run lint
 
-      - run: npm run test:budget
-
-      - run: npm run test:offline
-
-      - run: npm run test:assets
-
-      - run: npm run test:errors
-
-      - run: npm run test:recurring
-
-      - run: npm run test:csv
-
-      - run: npm run test:reminders
-
-      - run: npm run test:rules
-
-      - run: npm run test:advances
-
-      - run: npm run test:goals
-
-      - run: npm run test:sort-order
-
-      - run: npm run test:due-dates
-
-      - run: npm run test:app-update
-
-      - run: npm run test:planned-payments
+      # tests/ にあるテストを全部動かす（新しいテストを足しても、ここを書き換えなくてよい）
+      - run: npm test
 
       - run: npm run build
+
+  # お金の処理など、DB の関数（RPC）のテスト。ローカルの Supabase（Postgres だけ）を立ち上げて、
+  # マイグレーションを全部当ててから supabase/tests/*.sql を実行する。テストデータは毎回ロールバックされる
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - run: supabase db start
+
+      - run: supabase test db

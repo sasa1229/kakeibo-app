@@ -5,6 +5,7 @@ import {
   BUDGET_ALERT_HOURS, WEEKLY_REVIEW_HOUR, budgetPeriod, buildBudgetAlerts, buildWeeklyReview,
   categoryLimits, jstDayStartIso, jstParts, spendingByCategory,
 } from '../_shared/notifications.js'
+import { createRunLog } from '../_shared/runLog.js'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -13,6 +14,10 @@ const corsHeaders = {
 
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string }
 type Payload = { title: string; body: string; url?: string; tag?: string }
+type RunLog = ReturnType<typeof createRunLog>
+
+// 実行ごとの運用ログ。admin クライアントはリクエストごとに作るので、それに紐づけて送信数を数える
+const runLogs = new WeakMap<object, RunLog>()
 
 // 認証は関数内で行う:
 //  - Cron: x-cron-secret ヘッダーが CRON_SECRET と一致（1時間ごと。カードは朝9時、ほかは各自の設定時間）
@@ -21,36 +26,51 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
 
+  const run: RunLog & { reason?: string } = createRunLog('push-notify', 'request')
+  const response = await handle(req, run)
+  const status = response.status
+  run.finish({ ok: status < 400, status, reason: status < 400 ? undefined : run.reason })
+  return response
+})
+
+async function handle(req: Request, run: RunLog & { reason?: string }) {
+  const fail = (reason: string, status: number) => {
+    run.reason = reason
+    return json({ error: reason }, status)
+  }
   try {
     const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')
     const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')
-    if (!publicKey || !privateKey) return json({ error: 'Server is not configured' }, 500)
+    if (!publicKey || !privateKey) return fail('Server is not configured', 500)
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@example.com', publicKey, privateKey)
 
     const admin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
+    runLogs.set(admin, run)
 
     const cronSecret = Deno.env.get('CRON_SECRET')
     const providedSecret = req.headers.get('x-cron-secret')
     if (cronSecret && providedSecret) {
-      if (!safeEqual(providedSecret, cronSecret)) return json({ error: 'Unauthorized' }, 401)
+      run.set('kind', 'scheduled')
+      if (!safeEqual(providedSecret, cronSecret)) return fail('Unauthorized', 401)
       return json(await runScheduled(admin))
     }
 
+    run.set('kind', 'test')
     const authorization = req.headers.get('Authorization')
-    if (!authorization) return json({ error: 'Unauthorized' }, 401)
+    if (!authorization) return fail('Unauthorized', 401)
     const userClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authorization } } },
     )
     const { data: { user }, error: authError } = await userClient.auth.getUser()
-    if (authError || !user) return json({ error: 'Unauthorized' }, 401)
+    if (authError || !user) return fail('Unauthorized', 401)
 
     const { mode } = await req.json().catch(() => ({}))
-    if (mode !== 'test') return json({ error: 'Invalid mode' }, 400)
+    if (mode !== 'test') return fail('Invalid mode', 400)
 
     const subscriptions = await loadSubscriptions(admin, user.id)
     const delivered = await sendToSubscriptions(admin, subscriptions, {
@@ -62,9 +82,9 @@ Deno.serve(async (req) => {
     return json({ subscriptions: subscriptions.length, delivered })
   } catch (error) {
     console.error(error)
-    return json({ error: 'Unexpected server error' }, 500)
+    return fail('Unexpected server error', 500)
   }
-})
+}
 
 async function runScheduled(admin: ReturnType<typeof createClient>) {
   const { dateKey: todayKey, hour, weekday } = jstParts()
@@ -83,6 +103,7 @@ async function runScheduled(admin: ReturnType<typeof createClient>) {
       try {
         sent += await remindUser(admin, setting.user_id, setting.card_reminder_days_before, todayKey)
       } catch (userError) {
+        runLogs.get(admin)?.count('userErrors')
         console.error('reminder failed', setting.user_id, userError)
       }
     }
@@ -98,6 +119,7 @@ async function runScheduled(admin: ReturnType<typeof createClient>) {
     try {
       sent += await notifyHabits(admin, setting, { todayKey, hour, weekday })
     } catch (userError) {
+      runLogs.get(admin)?.count('userErrors')
       console.error('habit notification failed', setting.user_id, userError)
     }
   }
@@ -256,7 +278,9 @@ async function sendToSubscriptions(
   admin: ReturnType<typeof createClient>, subscriptions: Subscription[], payload: Payload,
 ) {
   let delivered = 0
+  const run = runLogs.get(admin)
   for (const subscription of subscriptions) {
+    run?.count('pushAttempted')
     try {
       await webpush.sendNotification(
         { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
@@ -264,12 +288,15 @@ async function sendToSubscriptions(
         { TTL: 60 * 60 * 12 },
       )
       delivered++
+      run?.count('pushDelivered')
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode
       if (status === 404 || status === 410) {
         // 端末側で購読が失効・解除された
+        run?.count('pushExpired')
         await admin.from('push_subscriptions').delete().eq('id', subscription.id)
       } else {
+        run?.count('pushFailed')
         console.error('push failed', status, (error as Error).message)
       }
     }

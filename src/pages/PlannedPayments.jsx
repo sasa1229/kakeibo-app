@@ -6,6 +6,8 @@ import { getReadableColors, getTheme } from '../lib/theme'
 import { getUserErrorMessage } from '../lib/userError'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineNotice } from '../lib/offlinePolicy'
 import ListIcn from '../components/ListIcn'
 import AddIcn from '../components/AddIcn'
 import AssetBadge from '../components/AssetBadge'
@@ -58,6 +60,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const [showDone, setShowDone] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
+  const isOnline = useOnlineStatus()
   const [dialog, setDialog] = useState(null)
   // 「済みにする」を押した直後、チェックのアニメーションを見せている間だけ入れておくid
   const [completingIds, setCompletingIds] = useState(new Set())
@@ -154,6 +157,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       due_date: form.dueType === 'date' ? form.due_date : null,
       due_month: form.dueType === 'month' ? form.due_month : null,
     }
+    if (!isOnline) return setNotice(offlineNotice('保存できません'))
     setSaving(true)
     const { error } = editId
       ? await supabase.from('planned_payments').update(payload).eq('id', editId).eq('user_id', session.user.id)
@@ -176,6 +180,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
 
   // 済みにする時は、チェックが入って消えるアニメーションを見せてから実際に済みにする
   function toggleDone(payment) {
+    if (!isOnline) { setNotice(offlineNotice('変更できません')); return }
     if (payment.is_done) { applyToggle(payment); return }
     setCompletingIds(current => new Set(current).add(payment.id))
     setTimeout(() => applyToggle(payment), 320)
@@ -192,6 +197,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   }
 
   async function doDeletePayment(payment) {
+    if (!isOnline) return setNotice(offlineNotice('削除できません'))
     const { error } = await supabase.from('planned_payments').delete().eq('id', payment.id).eq('user_id', session.user.id)
     if (error) setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error) })
     else { closeForm(); fetchAll() }

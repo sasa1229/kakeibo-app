@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   canQueueOfflineWrite,
+  offlineNotice,
   offlineWriteError,
   summarizeSyncResults,
 } from '../src/lib/offlinePolicy.js'
@@ -26,4 +27,12 @@ test('1件でも失敗した同期を完了扱いにしない', () => {
     completed: false,
   })
   assert.equal(summarizeSyncResults([{ ok: true }]).completed, true)
+})
+
+test('オフライン時の案内は、何ができないかと、どうすればよいかを伝える', () => {
+  const notice = offlineNotice('カードを保存できません')
+  assert.equal(notice.type, 'error')
+  assert.equal(notice.title, 'カードを保存できません')
+  assert.match(notice.message, /通信できる状態/)
+  assert.match(offlineNotice().title, /オフライン/)
 })

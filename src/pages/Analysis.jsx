@@ -11,6 +11,8 @@ import { useCountUp } from '../hooks/useCountUp'
 import { getUserErrorMessage } from '../lib/userError'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineNotice } from '../lib/offlinePolicy'
 
 const EXPENSE_TYPES = ['expense', 'credit', 'deferred']
 const GRAY = '#9a918a'
@@ -35,6 +37,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   // カテゴリ管理にない名前の明細を、付け替える先を選んでいるところ
   const [fixing, setFixing] = useState(null)
   const [notice, setNotice] = useState(null)
+  const isOnline = useOnlineStatus()
   const [dialog, setDialog] = useState(null)
 
   const { dm, accentLight, bg, surface, ink, border } = getTheme(darkMode, accentColor)
@@ -119,6 +122,8 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const expenseCategories = categories.filter(category => category.type === 'expense')
 
   function confirmFix(fromName, toName) {
+    // 明細の付け替えはオフライン同期の対象外。一部だけ変わるのを防ぐため、押す前に止める
+    if (!isOnline) { setFixing(null); setNotice(offlineNotice('付け替えできません')); return }
     const count = allTransactions.filter(t => EXPENSE_TYPES.includes(t.type) && t.category === fromName).length
     setFixing(null)
     setDialog({

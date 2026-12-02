@@ -119,6 +119,9 @@
 - 資産の追加・編集画面の「種類」「通貨」も横スワイプのチップに。資産詳細の「最近の動き」は10件→5件に
 - 予算の「使えるお金」：「クレカの支払い」は今期間の請求額そのものを常に自動反映する表示専用に（手で変更不可）。「月初の手元」は普段どおり口座残高から自動で入るが、手で変えるとその期間だけ自動更新を止め「（手動）」と表示。入力画面の「自動にする」ボタンで自動に戻せる
 - `npm test`で実行されるテストに、`test:app-update`・`test:planned-payments`をCIにも追加
+- オフラインのとき、カード（追加・編集・削除・並び替え）、カテゴリ名の変更、分析画面の付け替え、今後の支払い予定、設定のカード引き落とし日を、押す前に止めて「通信できる状態でもう一度」と案内するように（案内文は `offlineNotice`、`src/lib/offlinePolicy.js`）。特にカテゴリ名の変更は、オフラインだとカテゴリ名だけ後で同期されて明細の名前とずれる問題があった
+- Edge Function（`push-notify`・`demo-login`）が実行ごとに結果を1行のJSON（`run_summary`）でログに出すように。失敗率・Web Pushの送信数を確認できる（`supabase/functions/_shared/runLog.js`、見方は `docs/OPERATIONS_LOGS.md`）
+- CIを `npm test`（tests/ のテスト全部）に変更し、DBテスト（`supabase test db`）を別ジョブで追加
 
 ## 自動検査
 
@@ -126,7 +129,7 @@
 |---|---|---|
 | 静的チェック | `npm run lint` | 成功 |
 | 予算計算・期間分離 | `npm run test:budget` | 8件成功 |
-| オフライン方針 | `npm run test:offline` | 3件成功 |
+| オフライン方針 | `npm run test:offline` | 4件成功 |
 | お金のDB処理 | `npm run test:db` | 32件成功 |
 | 定期支出の対象月 | `npm run test:recurring` | 6件成功 |
 | CSV取り込み | `npm run test:csv` | 10件成功 |
@@ -136,9 +139,11 @@
 | カード通知判定 | `npm run test:reminders` | 15件成功 |
 | アプリ更新チェック | `npm run test:app-update` | 2件成功 |
 | 今後の支払い予定 | `npm run test:planned-payments` | 4件成功 |
+| 運用ログ | `npm run test:run-log` | 2件成功 |
+| `tests/` の全部 | `npm test` | 109件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 
-DBテストはローカルSupabaseで実行し、テストデータをロールバックします。
+DBテストはローカルSupabaseで実行し、テストデータをロールバックします。CIでは`supabase test db`で`supabase/tests/`の4ファイルを全部実行します（テストファイルに書かれた件数は合計73件。お金のDB処理だけで45件あり、上の表の32件は古い可能性があります）。
 
 ## 現在の重要仕様
 
@@ -154,11 +159,10 @@ DBテストはローカルSupabaseで実行し、テストデータをロール�
 
 1. マイグレーション`20261130000100`（明細の編集でクレカ⇔現金の変更を可能にする分）を本番DBへ適用する。未適用の間は明細の編集保存そのものが失敗する。PCで`git pull`後`npx supabase db push --remote`、または SupabaseのSQL Editorで直接実行。
 2. マイグレーション`20261128000200`（デモアカウントのリセット内容の見本データ更新、急ぎではない）も同様に適用する。
-3. 実機でオフライン・再接続・PWA更新を手動確認する。
-4. オフライン対象外操作のエラーを、各画面で分かりやすい案内として表示する。
-5. Edge Functionの失敗率と外部API利用量を確認できる運用ログを整える。
-6. React Compilerを採用する場合は、現在除外しているCompiler専用Lint規則へ段階的に対応する。
-7. CI（`.github/workflows/ci.yml`）はlint・単体テスト・ビルドを自動実行済み。残りは、CIに入っていない`test:frequent`・`test:notifications`・`test:account-storage`の追加と、DBテスト（`test:db`系、ローカルSupabaseが必要）の自動実行。
+3. 実機でオフライン・再接続・PWA更新を手動確認する。今回オフライン時に止めるようにした画面（カード、カテゴリ名の変更、付け替え、今後の支払い予定）も合わせて確認する。
+4. Edge Functionの新しいログ（`run_summary`）を本番で確認する。`push-notify`・`demo-login`を配備し直したあと、`docs/OPERATIONS_LOGS.md`のSQLが本番のLogs Explorerで動くかを見る。
+5. CIのDBテスト（`db`ジョブ）が成功するかを、最初のプルリクエストで確認する。
+6. React Compilerを採用する場合は、現在除外しているCompiler専用Lint規則へ段階的に対応する（2026年12月2日時点で52件。うち`exhaustive-deps`が24件。採用しないなら不要）。
 
 ## 注意事項
 

@@ -9,6 +9,8 @@ import { CatIcon, CAT_ICON_LIST } from '../lib/catIcons'
 import { getReadableColors, getTheme } from '../lib/theme'
 import ActionNotice from './ActionNotice'
 import ConfirmDialog from './ConfirmDialog'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { offlineNotice } from '../lib/offlinePolicy'
 
 const PRESET_COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#84cc16',
@@ -92,6 +94,7 @@ function renameBudgetKey(key, oldName, newName) {
 }
 
 export default function CategoryManager({ session, onClose, darkMode, accentColor = 'rose', initialTab }) {
+  const isOnline = useOnlineStatus()
   const [categories, setCategories] = useState([])
   const [paymentServices, setPaymentServices] = useState([])
   const [assets, setAssets] = useState([])
@@ -192,6 +195,8 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       ? paymentServices.some(p => p.kind === activeType && p.name === trimmedName)
       : categories.some(c => c.type === activeType && c.name === trimmedName)
     if (isDuplicate) return notify('同じ名前がすでに登録されています')
+    // カードはオフライン同期の対象外なので、押す前に止める
+    if (isPaymentTab && !isOnline) return setNotice(offlineNotice('カードを保存できません'))
     if (isPaymentTab) {
       const maxOrder = Math.max(0, ...paymentServices.filter(p => p.kind === activeType).map(p => p.sort_order ?? 0)) + 1
       const day = parseBillingDay(newBillingDay)
@@ -220,6 +225,11 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
       ? paymentServices.some(p => p.kind === activeType && p.name === trimmedEditName && p.id !== item.id)
       : categories.some(c => c.type === activeType && c.name === trimmedEditName && c.id !== item.id)
     if (isDuplicate) return notify('同じ名前がすでに登録されています')
+    // カードの保存と、カテゴリ名の変更（明細の名前も一緒に変える）はオンラインのときだけ。
+    // オフラインだとカテゴリ名だけ後で同期され、明細の名前とずれてしまうため
+    if (!isOnline && (isPaymentTab || trimmedEditName !== item.name)) {
+      return setNotice(offlineNotice(isPaymentTab ? 'カードを保存できません' : 'カテゴリ名を変更できません'))
+    }
     if (isPaymentTab) {
       const day = parseBillingDay(editBillingDay)
       if (day === false) return notify('引き落とし日は1〜31で入力してください')
@@ -270,7 +280,9 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
   async function doDelete(item) {
     if (isPaymentTab) {
-      await supabase.from('payment_services').delete().eq('id', item.id)
+      if (!isOnline) return setNotice(offlineNotice('カードを削除できません'))
+      const { error } = await supabase.from('payment_services').delete().eq('id', item.id)
+      if (error) return setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error, 'カードの削除に失敗しました') })
     } else {
       await supabase.from('categories').delete().eq('id', item.id).eq('user_id', session.user.id)
       if (item.type === 'expense') {
@@ -289,6 +301,7 @@ export default function CategoryManager({ session, onClose, darkMode, accentColo
 
   // 長押しドラッグで並べ替えたら、すぐ保存する
   async function reorder(next) {
+    if (isPaymentTab && !isOnline) return setNotice(offlineNotice('並び順を保存できません'))
     const numbered = next.map((item, index) => ({ ...item, sort_order: index + 1 }))
     const merge = list => {
       const byId = new Map(numbered.map(item => [item.id, item]))

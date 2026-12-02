@@ -6,6 +6,7 @@ import { ja } from 'date-fns/locale'
 import { ACCENT_SWATCHES, getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { loadNotificationSettings } from '../lib/push'
+import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { pendingAdvances } from '../lib/advances'
 import { summarizeSubscriptions } from '../lib/recurring'
 import { normalizeExtraPaydays } from '../lib/dueDates'
@@ -119,6 +120,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [cardDayInput, setCardDayInput] = useState('')
   const [cardAssetId, setCardAssetId] = useState('')
   const [cardSaving, setCardSaving] = useState(false)
+  const isOnline = useOnlineStatus()
   const [cardError, setCardError] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [company, setCompany] = useState('')
@@ -202,6 +204,10 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     const day = raw === '' ? null : Number(raw)
     if (day !== null && !(Number.isInteger(day) && day >= 1 && day <= 31)) {
       setCardError('引き落とし日は1〜31で入力してください')
+      return
+    }
+    if (!isOnline) {
+      setCardError('オフラインのため保存できません。通信できる状態になってから、もう一度お試しください。')
       return
     }
     setCardSaving(true)
