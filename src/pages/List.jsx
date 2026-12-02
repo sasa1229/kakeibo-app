@@ -230,6 +230,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const [goals, setGoals] = useState([])
   const [editTx, setEditTx] = useState(null)
   const [editForm, setEditForm] = useState({})
+  // 編集中に「支出⇄収入」を行き来したとき、それぞれで選んでいたカテゴリ・支払い方法を覚えておく
+  const editModeMemory = useRef({})
   // 編集画面の「カテゴリ」「資産」「カード」は、選ぶ時だけ一覧を出す（普段は今の選択を1行で見せる）
   const [editPicker, setEditPicker] = useState(null)
   const [paymentAlertModal, setPaymentAlertModal] = useState(null)
@@ -514,6 +516,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return
     }
     setEditTx(t)
+    editModeMemory.current = {}
     setEditForm({
       type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '',
       credit_card: t.credit_card || '',
@@ -565,30 +568,39 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const editIsCard = ['credit', 'deferred'].includes(editForm.type)
   const editPaymentKey = editIsCard ? `c:${editForm.credit_card}` : editForm.asset_id ? `a:${editForm.asset_id}` : ''
   // この月の明細でよく使った順（同じ回数なら元の並び）
-  function editUsageOrder(keyOf) {
+  function editUsageOrder(keyOf, mode = editMode) {
     const counts = {}
     for (const t of transactions) {
       const kind = t.type === 'income' ? 'income' : ['expense', 'credit', 'deferred'].includes(t.type) ? 'expense' : null
-      if (kind !== editMode || t.is_recurring || t.goal_id) continue
+      if (kind !== mode || t.is_recurring || t.goal_id) continue
       for (const key of keyOf(t)) counts[key] = (counts[key] || 0) + 1
     }
     return { counts, sort: (items, key) => items.map((item, index) => ({ item, index, n: counts[key(item)] || 0 }))
       .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item) }
   }
-  function editPaymentItems() {
-    const { sort } = editUsageOrder(t => (['credit', 'deferred'].includes(t.type) ? [`c:${t.credit_card}`] : t.asset_id ? [`a:${t.asset_id}`] : []))
+  function editPaymentItems(mode = editMode) {
+    const { sort } = editUsageOrder(t => (['credit', 'deferred'].includes(t.type) ? [`c:${t.credit_card}`] : t.asset_id ? [`a:${t.asset_id}`] : []), mode)
     return sort([
       ...assets.filter(a => a.type !== 'credit').map(asset => ({ key: `a:${asset.id}`, asset, label: asset.name, color: asset.color })),
-      ...(editMode === 'expense' ? paymentServices.map(service => ({ key: `c:${service.name}`, service, label: service.name, color: service.color })) : []),
+      ...(mode === 'expense' ? paymentServices.map(service => ({ key: `c:${service.name}`, service, label: service.name, color: service.color })) : []),
     ], item => item.key)
   }
   function changeEditMode(next) {
     if (next === editMode) return
-    // 収入にはカードがないので、カードを選んでいたら支払い方法を外す
-    setEditForm(f => ({
-      ...f, type: next, category: '',
-      ...(['credit', 'deferred'].includes(f.type) ? { asset_id: '', credit_card: '' } : {}),
-    }))
+    // 今の選択を覚えておき、戻ってきたらそのまま戻す
+    const { type, category, asset_id, credit_card, billing_month } = editForm
+    editModeMemory.current[editMode] = { type, category, asset_id, credit_card, billing_month }
+    const saved = editModeMemory.current[next]
+    if (saved) {
+      setEditForm(f => ({ ...f, ...saved }))
+      return
+    }
+    // 初めて切り替えたときは、追加画面と同じく「よく使う順」の一番左を選ぶ。
+    // 口座で払っていたならその口座のまま（収入にはカードがないので、カードだったら一番左の口座）
+    const firstCategory = editCatsFor(next)[0]?.name || ''
+    const keepAsset = !editIsCard && editForm.asset_id
+    const firstAsset = editPaymentItems(next).find(item => item.asset)?.asset.id || ''
+    setEditForm(f => ({ ...f, type: next, category: firstCategory, asset_id: keepAsset ? f.asset_id : firstAsset, credit_card: '' }))
   }
   // 口座を選ぶ＝現金・口座の支出/収入、カードを選ぶ＝クレカ・後払い。
   // 横1列のチップはもう一度押すと選択を外す（一覧から選んだときは外さない）
@@ -678,10 +690,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   function getEditCats() {
     if (!editTx) return []
+    if (CASH_AND_CARD_TYPES.includes(editTx.type)) return editCatsFor(editMode)
     const typeMap = { income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }
-    const list = categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
-    if (!CASH_AND_CARD_TYPES.includes(editTx.type)) return list
-    return editUsageOrder(t => (t.category ? [t.category] : [])).sort(list, c => c.name)
+    return categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
+  }
+  // 支出・収入それぞれのカテゴリを、よく使った順に
+  function editCatsFor(mode) {
+    const list = categories.filter(c => c.type === mode)
+    return editUsageOrder(t => (t.category ? [t.category] : []), mode).sort(list, c => c.name)
   }
 
   const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
@@ -1010,14 +1026,15 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   )
                 }), () => setEditPicker(editMode === 'income' ? 'asset' : 'payment'))}
                 {editIsCard && (
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 12px', margin: '-4px 2px 12px', fontSize: '13px', color: muted }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                      請求月
-                      <input type="month" value={editForm.billing_month} onChange={e => setEditForm(f => ({ ...f, billing_month: e.target.value }))}
-                        style={{ width: '150px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: inputBg, color: ink, fontWeight: '700', boxSizing: 'border-box' }} />
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 12px', margin: '2px 2px 22px', fontSize: '13px', color: muted }}>
+                    {/* 請求月は追加画面と同じく小さな1行。押すと月を選べる（透明な入力欄を上に重ねている） */}
+                    <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', cursor: 'pointer', padding: '10px 4px', margin: '-10px -4px' }}>
+                      請求月 <b style={{ color: ink }}>{editForm.billing_month ? `${editForm.billing_month.slice(0, 4)}年${Number(editForm.billing_month.slice(5, 7))}月` : '未設定'}</b> ›
+                      <input type="month" aria-label="請求月" value={editForm.billing_month} onChange={e => e.target.value && setEditForm(f => ({ ...f, billing_month: e.target.value }))}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', minHeight: 0, opacity: 0, border: 'none', padding: 0, margin: 0, cursor: 'pointer' }} />
                     </label>
                     {editForm.asset_id && (
-                      <button type="button" className="compact" onClick={() => setEditPicker('billingAsset')} style={{ whiteSpace: 'nowrap', border: 'none', background: 'none', padding: 0, fontSize: '13px', color: muted, cursor: 'pointer' }}>
+                      <button type="button" className="compact" onClick={() => setEditPicker('billingAsset')} style={{ whiteSpace: 'nowrap', border: 'none', background: 'none', padding: '0 4px', minHeight: 0, height: '36px', margin: '-10px 0', fontSize: '13px', color: muted, cursor: 'pointer' }}>
                         引き落とし <b style={{ color: ink }}>{assets.find(a => a.id === editForm.asset_id)?.name || ''}</b> ›
                       </button>
                     )}
