@@ -22,6 +22,8 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { isDiscountTx } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import { orderServices } from '../lib/paymentServices'
+import AssetBadge from '../components/AssetBadge'
+import AddIcn from '../components/AddIcn'
 
 const LONG_PRESS_MS = 1100
 
@@ -121,6 +123,19 @@ const TYPE_OPTIONS = {
   saving:   { key: 'saving',   label: '貯金',     color: '#60a5fa' },
   credit:   { key: 'credit',   label: 'クレカ',   color: '#fb923c' },
   deferred: { key: 'deferred', label: '後払い',   color: '#c084fc' },
+}
+
+// 編集画面の上の切り替え（追加画面と同じ）。クレカ・後払いは「支出」の支払い方法でカードを選ぶ
+const EDIT_MODES = [
+  { key: 'expense', label: '支出' },
+  { key: 'income', label: '収入' },
+]
+const CASH_AND_CARD_TYPES = ['income', 'expense', 'credit', 'deferred']
+
+// 選んだチップ（色の背景）の上でも口座アイコンが見えるよう、白い台にのせる
+function SelectedBadge({ active, children }) {
+  if (!active) return children
+  return <span style={{ display: 'inline-flex', background: '#fff', borderRadius: '6px', flexShrink: 0 }}>{children}</span>
 }
 
 // 支出・クレカ・後払いはどれも「現金/口座で払うか、カードで払うか」の違いなので、
@@ -520,6 +535,17 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     if (kind === 'card') {
       return paymentServices.map(s => ({ key: s.name, label: s.name, sub: s.kind === 'credit_card' ? 'クレカ' : '後払い' }))
     }
+    if (kind === 'payment') {
+      return [
+        { key: 'a:', label: '未選択', description: '残高を変えずに記録します' },
+        ...editPaymentItems().map(item => item.asset
+          ? { key: item.key, label: item.asset.name, sub: `¥${(Number(item.asset.balance) || 0).toLocaleString()}`, icon: <AssetBadge asset={item.asset} size={28} /> }
+          : { key: item.key, label: item.service.name, description: item.service.kind === 'credit_card' ? 'クレカ' : '後払い', icon: <AddIcn type={item.service.kind === 'credit_card' ? 'card' : 'box'} size={16} color={item.service.color || accent} /> }),
+      ]
+    }
+    if (kind === 'billingAsset') {
+      return assets.filter(a => a.type !== 'credit').map(a => ({ key: a.id, label: a.name, icon: <AssetBadge asset={a} size={28} /> }))
+    }
     return []
   }
   function editPickerSelect(kind, key) {
@@ -529,7 +555,61 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       const service = paymentServices.find(s => s.name === key)
       setEditForm(f => ({ ...f, credit_card: key, type: service?.kind === 'credit_card' ? 'credit' : 'deferred' }))
     }
+    else if (kind === 'payment') choosePayment(key)
+    else if (kind === 'billingAsset') setEditForm(f => ({ ...f, asset_id: key }))
     setEditPicker(null)
+  }
+
+  // ── 編集画面の「支出・収入」と「支払い方法」（追加画面と同じ形） ──
+  const editMode = editForm.type === 'income' ? 'income' : 'expense'
+  const editIsCard = ['credit', 'deferred'].includes(editForm.type)
+  const editPaymentKey = editIsCard ? `c:${editForm.credit_card}` : editForm.asset_id ? `a:${editForm.asset_id}` : ''
+  // この月の明細でよく使った順（同じ回数なら元の並び）
+  function editUsageOrder(keyOf) {
+    const counts = {}
+    for (const t of transactions) {
+      const kind = t.type === 'income' ? 'income' : ['expense', 'credit', 'deferred'].includes(t.type) ? 'expense' : null
+      if (kind !== editMode || t.is_recurring || t.goal_id) continue
+      for (const key of keyOf(t)) counts[key] = (counts[key] || 0) + 1
+    }
+    return { counts, sort: (items, key) => items.map((item, index) => ({ item, index, n: counts[key(item)] || 0 }))
+      .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item) }
+  }
+  function editPaymentItems() {
+    const { sort } = editUsageOrder(t => (['credit', 'deferred'].includes(t.type) ? [`c:${t.credit_card}`] : t.asset_id ? [`a:${t.asset_id}`] : []))
+    return sort([
+      ...assets.filter(a => a.type !== 'credit').map(asset => ({ key: `a:${asset.id}`, asset, label: asset.name, color: asset.color })),
+      ...(editMode === 'expense' ? paymentServices.map(service => ({ key: `c:${service.name}`, service, label: service.name, color: service.color })) : []),
+    ], item => item.key)
+  }
+  function changeEditMode(next) {
+    if (next === editMode) return
+    // 収入にはカードがないので、カードを選んでいたら支払い方法を外す
+    setEditForm(f => ({
+      ...f, type: next, category: '',
+      ...(['credit', 'deferred'].includes(f.type) ? { asset_id: '', credit_card: '' } : {}),
+    }))
+  }
+  // 口座を選ぶ＝現金・口座の支出/収入、カードを選ぶ＝クレカ・後払い。もう一度押すと選択を外す
+  function choosePayment(key) {
+    if (!key || key === 'a:' || key === editPaymentKey) {
+      setEditForm(f => ({ ...f, type: editMode, asset_id: '', credit_card: '' }))
+      return
+    }
+    if (key.startsWith('a:')) {
+      setEditForm(f => ({ ...f, type: editMode, asset_id: key.slice(2), credit_card: '' }))
+      return
+    }
+    const service = paymentServices.find(s => s.name === key.slice(2))
+    if (!service) return
+    setEditForm(f => ({
+      ...f,
+      type: service.kind === 'credit_card' ? 'credit' : 'deferred',
+      credit_card: service.name,
+      // 引き落とし先はカードの設定から。設定がなければ下で選んでもらう
+      asset_id: service.billing_asset_id || (['credit', 'deferred'].includes(f.type) ? f.asset_id : ''),
+      billing_month: f.billing_month || format(addMonths(new Date(f.date), 1), 'yyyy-MM'),
+    }))
   }
 
   function exportCSV() {
@@ -597,7 +677,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   function getEditCats() {
     if (!editTx) return []
     const typeMap = { income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }
-    return categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
+    const list = categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
+    if (!CASH_AND_CARD_TYPES.includes(editTx.type)) return list
+    return editUsageOrder(t => (t.category ? [t.category] : [])).sort(list, c => c.name)
   }
 
   const isTransfer = (type) => type === 'transfer_out' || type === 'transfer_in'
@@ -870,13 +952,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   <BackIcon color={accent} />
                 </button>
                 <div style={{ fontSize: '17px', fontWeight: '700', color: ink }}>
-                  {editPicker === 'category' ? 'カテゴリ' : editPicker === 'card' ? 'カード・後払いサービス' : (['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産')}
+                  {editPicker === 'category' ? 'カテゴリ' : editPicker === 'card' ? 'カード・後払いサービス' : editPicker === 'payment' ? '支払い方法' : editPicker === 'billingAsset' ? '引き落とし先' : (editMode === 'income' && CASH_AND_CARD_TYPES.includes(editTx.type) ? '入金先' : ['credit', 'deferred'].includes(editForm.type) ? '引き落とし先' : '資産')}
                 </div>
               </div>
               <div style={{ padding: '14px 16px 20px' }}>
                 <OptionList
                   options={editPickerOptions(editPicker)}
-                  value={editPicker === 'category' ? editForm.category : editPicker === 'card' ? editForm.credit_card : editForm.asset_id}
+                  value={editPicker === 'category' ? editForm.category : editPicker === 'card' ? editForm.credit_card : editPicker === 'payment' ? (editPaymentKey || 'a:') : editForm.asset_id}
                   onSelect={key => editPickerSelect(editPicker, key)}
                   emptyText="選択肢がありません"
                   colors={pickerColors}
@@ -886,6 +968,79 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           ) : (
           <>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '7px' }}><ListIcn type="pencil" size={15} color={ink} /> 取引を編集</div>
+            {CASH_AND_CARD_TYPES.includes(editTx.type) ? (
+              <>
+                {/* 追加画面と同じ並び：支出・収入 → 金額 → カテゴリ → 支払い方法 → 日付 → メモ */}
+                <div role="tablist" style={{ display: 'flex', gap: '2px', background: surface, border: `1px solid ${border}`, borderRadius: '999px', padding: '3px', marginBottom: '14px' }}>
+                  {EDIT_MODES.map(item => {
+                    const active = editMode === item.key
+                    const color = item.key === 'income' ? (dm ? '#4ade80' : '#15803d') : (dm ? '#f87171' : '#b42318')
+                    return (
+                      <button key={item.key} role="tab" aria-selected={active} className="compact" onClick={() => changeEditMode(item.key)} style={{
+                        flex: 1, padding: '9px 4px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: 'none',
+                        background: active ? color : 'transparent', color: active ? '#fff' : muted, fontWeight: active ? '800' : '500',
+                      }}>{item.label}</button>
+                    )
+                  })}
+                </div>
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>金額</label>
+                  <input type="number" inputMode="numeric" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} style={inputStyle} />
+                </div>
+                {chipRow('カテゴリ', getEditCats().map(c => (
+                  <button key={c.id} className="compact" data-selected={editForm.category === c.name}
+                    onClick={() => setEditForm(f => ({ ...f, category: c.name }))} style={chipStyle(editForm.category === c.name, c.color || accent)}>
+                    {c.icon && !c.icon.startsWith('ti-')
+                      ? <CatIcon id={c.icon} size={14} color={editForm.category === c.name ? '#fff' : (c.color || accent)} />
+                      : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: editForm.category === c.name ? '#fff' : c.color, flexShrink: 0 }} />}
+                    {c.name}
+                  </button>
+                )), () => setEditPicker('category'))}
+                {chipRow(editMode === 'income' ? '入金先' : '支払い方法', editPaymentItems().map(item => {
+                  const active = item.key === editPaymentKey
+                  return (
+                    <button key={item.key} className="compact" data-selected={active} onClick={() => choosePayment(item.key)} style={chipStyle(active, item.color || accent)}>
+                      {item.asset
+                        ? <SelectedBadge active={active}><AssetBadge asset={item.asset} size={18} /></SelectedBadge>
+                        : <AddIcn type={item.service.kind === 'credit_card' ? 'card' : 'box'} size={14} color={active ? '#fff' : (item.service.color || accent)} />}
+                      {item.label}
+                    </button>
+                  )
+                }), () => setEditPicker(editMode === 'income' ? 'asset' : 'payment'))}
+                {editIsCard && (
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 12px', margin: '-4px 2px 12px', fontSize: '13px', color: muted }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                      請求月
+                      <input type="month" value={editForm.billing_month} onChange={e => setEditForm(f => ({ ...f, billing_month: e.target.value }))}
+                        style={{ width: '150px', padding: '4px 8px', border: `1px solid ${border}`, borderRadius: '8px', fontSize: '13px', background: inputBg, color: ink, fontWeight: '700', boxSizing: 'border-box' }} />
+                    </label>
+                    {editForm.asset_id && (
+                      <button type="button" className="compact" onClick={() => setEditPicker('billingAsset')} style={{ whiteSpace: 'nowrap', border: 'none', background: 'none', padding: 0, fontSize: '13px', color: muted, cursor: 'pointer' }}>
+                        引き落とし <b style={{ color: ink }}>{assets.find(a => a.id === editForm.asset_id)?.name || ''}</b> ›
+                      </button>
+                    )}
+                  </div>
+                )}
+                {editIsCard && !editForm.asset_id && (
+                  <button type="button" onClick={() => setEditPicker('billingAsset')} style={{
+                    width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px',
+                    padding: '10px 12px', border: `1px solid ${border}`, borderRadius: '12px', background: inputBg, color: ink, fontSize: '15px', cursor: 'pointer',
+                  }}>
+                    <span style={{ color: muted }}>引き落とし先</span>
+                    <span style={{ color: accent, fontWeight: '700' }}>選んでください ›</span>
+                  </button>
+                )}
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>日付</label>
+                  <input type="date" value={editForm.date} onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))} style={inputStyle} />
+                </div>
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>メモ</label>
+                  <input type="text" value={editForm.memo} onChange={e => setEditForm(f => ({ ...f, memo: e.target.value }))} placeholder="メモ（任意）" style={inputStyle} />
+                </div>
+              </>
+            ) : (
+            <>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>種別</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -953,6 +1108,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   )),
                 ], () => setEditPicker('asset'))}
               </>
+            )}
+            </>
             )}
             <div style={{ display: 'flex', gap: '8px', position: 'sticky', bottom: 0, background: surface, padding: '12px 0 20px', marginTop: '4px', borderTop: `1px solid ${border}` }}>
               <button onClick={() => setEditTx(null)} style={{
