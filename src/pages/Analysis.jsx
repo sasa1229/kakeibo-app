@@ -203,25 +203,27 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
             ) : (
               <>
                 {/* ドーナツ：開くとぐるっと描かれる */}
+                {catData.some(item => item.value > 0) && (
                 <div style={{ ...card, display: 'flex', alignItems: 'center', gap: '14px' }}>
                   <div style={{ position: 'relative', width: '132px', height: '132px', flexShrink: 0 }}>
                     <PieChart width={132} height={132}>
-                      <Pie data={catData} dataKey="value" cx={62} cy={62} innerRadius={42} outerRadius={62} paddingAngle={1.5} startAngle={90} endAngle={-270}
+                      <Pie data={catData.filter(item => item.value > 0)} dataKey="value" cx={62} cy={62} innerRadius={42} outerRadius={62} paddingAngle={1.5} startAngle={90} endAngle={-270}
                         stroke="none" isAnimationActive animationDuration={900}>
-                        {catData.map(item => <Cell key={item.name} fill={item.color} />)}
+                        {catData.filter(item => item.value > 0).map(item => <Cell key={item.name} fill={item.color} />)}
                       </Pie>
                     </PieChart>
                     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                       <span style={{ fontSize: '11px', color: muted }}>合計</span>
-                      <span style={{ fontSize: '13px', fontWeight: '800', color: ink }}>¥{totalExpense.toLocaleString()}</span>
+                      <span style={{ fontSize: '13px', fontWeight: '800', color: ink }}>{totalExpense < 0 ? '-' : ''}¥{Math.abs(totalExpense).toLocaleString()}</span>
                     </div>
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '13px', color: muted }}>いちばん多いのは</div>
                     <div style={{ fontSize: '18px', fontWeight: '800', color: top.found ? top.color : ink, overflowWrap: 'anywhere' }}>{top.name}</div>
-                    <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{Math.round(top.value / totalExpense * 100)}%</div>
+                    <div style={{ fontSize: '15px', fontWeight: '700', color: ink }}>{totalExpense > 0 ? Math.round(top.value / totalExpense * 100) : 0}%</div>
                   </div>
                 </div>
+                )}
 
                 {/* カテゴリごと */}
                 <div style={{ ...card, padding: '4px 16px' }}>
@@ -235,10 +237,10 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
                         </span>
                         <span style={{ flex: 1, minWidth: 0, fontSize: '15px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
                         {lastExpense > 0 && diffChip(item.diff)}
-                        <b style={{ fontSize: '15px', flexShrink: 0 }}>¥{item.value.toLocaleString()}</b>
+                        <b style={{ fontSize: '15px', flexShrink: 0 }}>{item.value < 0 ? '-' : ''}¥{Math.abs(item.value).toLocaleString()}</b>
                       </div>
                       <div style={{ height: '6px', background: border, borderRadius: '3px', overflow: 'hidden', marginTop: '7px' }}>
-                        <div className="bar-grow" style={{ height: '100%', width: `${Math.round(item.value / catData[0].value * 100)}%`, background: item.color, borderRadius: '3px' }} />
+                        <div className="bar-grow" style={{ height: '100%', width: `${item.value > 0 && catData[0].value > 0 ? Math.round(item.value / catData[0].value * 100) : 0}%`, background: item.color, borderRadius: '3px' }} />
                       </div>
                       {!item.found && (
                         <button className="compact" onClick={() => setFixing(item.name)} style={{ marginTop: '8px', padding: '5px 12px', borderRadius: '999px', border: `1px solid ${accent}`, background: accentLight, color: accent, fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>

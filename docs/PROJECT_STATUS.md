@@ -1,6 +1,6 @@
 # プロジェクト状況
 
-最終更新日：2026年12月2日
+最終更新日：2026年12月10日
 
 ## 概要
 
@@ -123,6 +123,7 @@
 - Edge Function（`push-notify`・`demo-login`）が実行ごとに結果を1行のJSON（`run_summary`）でログに出すように。失敗率・Web Pushの送信数を確認できる（`supabase/functions/_shared/runLog.js`、見方は `docs/OPERATIONS_LOGS.md`）
 - CIを `npm test`（tests/ のテスト全部）に変更し、DBテスト（`supabase test db`）を別ジョブで追加
 - 明細の編集画面を追加画面と同じ形に：上は「支出・収入」の切り替え、クレカ・後払いは「支払い方法」でカードを選ぶ（口座とカードを横1列、よく使う順）。カードを選ぶと請求月と引き落とし先（カードの設定から自動）を表示。並びも追加画面と同じ（金額→カテゴリ→支払い方法→日付→メモ）。貯金など他の種類の明細は従来どおり
+- クレカ・後払いの「ポイントで減額」を「減額・返金」に拡張：追加画面・編集画面の両方で、元の支出カテゴリを選んだままマイナス明細を記録・編集できるように（カテゴリに「ポイント利用」も選べる）。あわせてDB関数 `update_transaction_with_balance` でクレカ・後払いのマイナス金額の編集を許可（マイグレーション `20261210000100`）、分析・ホーム・予算のバー表示でカテゴリ合計がマイナスになっても崩れないよう保護
 
 ## 自動検査
 
@@ -131,7 +132,7 @@
 | 静的チェック | `npm run lint` | 成功 |
 | 予算計算・期間分離 | `npm run test:budget` | 8件成功 |
 | オフライン方針 | `npm run test:offline` | 4件成功 |
-| お金のDB処理 | `npm run test:db` | 45件成功 |
+| お金のDB処理 | `npm run test:db` | 57件成功 |
 | 定期支出の対象月 | `npm run test:recurring` | 6件成功 |
 | CSV取り込み | `npm run test:csv` | 10件成功 |
 | 自動分類ルール | `npm run test:rules` | 9件成功 |
@@ -141,10 +142,10 @@
 | アプリ更新チェック | `npm run test:app-update` | 2件成功 |
 | 今後の支払い予定 | `npm run test:planned-payments` | 4件成功 |
 | 運用ログ | `npm run test:run-log` | 2件成功 |
-| `tests/` の全部 | `npm test` | 109件成功 |
+| `tests/` の全部 | `npm test` | 112件成功 |
 | 本番ビルド | `npm run build` | 成功 |
 
-DBテストはローカルSupabaseで実行し、テストデータをロールバックします。CIでは`supabase test db`で`supabase/tests/`の4ファイル・合計73件を全部実行し、すべて成功しています（2026年12月2日）。
+DBテストはローカルSupabaseで実行し、テストデータをロールバックします。CIでは`supabase test db`で`supabase/tests/`の4ファイル・合計85件を全部実行します。
 
 ## 現在の重要仕様
 
@@ -157,6 +158,7 @@ DBテストはローカルSupabaseで実行し、テストデータをロール�
 ## 本番DBへの反映状況
 
 2026年12月2日に、本番DBの適用記録で `20261124000200`〜`20261202000100` が適用済みであることを確認した（`20261130000100`・`20261202000100`はSupabaseのSQL Editorで実行し、`supabase_migrations.schema_migrations`に記録も追加）。
+**未適用**：`20261210000100_edit_card_discount_refund.sql`（クレカ・後払いの「減額・返金」マイナス金額の編集許可）を `npx supabase db push` または SQL Editor で本番DBへ適用する必要あり。
 
 ## 残っている作業
 
