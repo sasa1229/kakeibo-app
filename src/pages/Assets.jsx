@@ -500,7 +500,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
       {!detailContent && <>
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '10px 16px 10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontSize: '18px', fontWeight: '700', color: ink }}>資産</div>

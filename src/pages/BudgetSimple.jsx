@@ -4,7 +4,7 @@ import { spendAmount } from '../lib/advances'
 import { addDays, addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
 import { readCache, supabase } from '../lib/supabaseOffline'
 import { byManualOrder } from '../lib/cachedOrder'
-import { CatIcon } from '../lib/catIcons'
+import { CatIcon, resolveCategoryIcon } from '../lib/catIcons'
 import { getReadableColors, getTheme, mixColor } from '../lib/theme'
 import { PickerRow, SubPage } from '../components/FormPicker'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -491,12 +491,13 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
     const low = !over && row.limit > 0 && row.limit - row.spent < row.limit * 0.1
     const warn = dm ? '#fb923c' : '#c2410c'
     const color = row.color || accent
+    const iconId = resolveCategoryIcon(row.name, row.icon)
     return (
       <button key={row.id || row.name} type="button" onClick={() => openSheet(row)}
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
-        <span style={{ width: '18px', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-          {row.icon && !row.icon.startsWith('ti-')
-            ? <CatIcon id={row.icon} size={16} color={color} />
+        <span style={{ width: '28px', height: '28px', borderRadius: '50%', background: `${color}1c`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          {iconId
+            ? <CatIcon id={iconId} size={15} color={color} />
             : <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: color }} />}
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
@@ -521,13 +522,18 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '92px' }}>
+    <div style={{ minHeight: '100vh', background: bg, color: ink, paddingBottom: '92px', maxWidth: '860px', margin: '0 auto' }}>
       {/* 月の切り替えを1行に */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '10px 16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button className="compact" aria-label="前の期間" onClick={() => setCurrentDate(date => subMonths(date, 1))} style={monthButton}>‹</button>
           <div style={{ fontSize: '18px', fontWeight: '700', minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月')}</div>
           <button className="compact" aria-label="次の期間" onClick={() => setCurrentDate(date => addMonths(date, 1))} style={monthButton}>›</button>
+          {format(currentDate, 'yyyy-MM') !== format(new Date(), 'yyyy-MM') && (
+            <button className="compact" onClick={() => setCurrentDate(new Date())} style={{ height: '30px', padding: '0 10px', borderRadius: '999px', border: `1px solid ${accent}55`, background: surface, color: accent, fontSize: '12px', fontWeight: '700', cursor: 'pointer', flexShrink: 0 }}>
+              今月
+            </button>
+          )}
           <div style={{ flex: 1 }} />
           <span style={{ fontSize: '13px', color: muted, whiteSpace: 'nowrap' }}>{format(periodStart, 'M月d日')}〜{format(periodEnd, 'M月d日')}</span>
         </div>
@@ -537,7 +543,7 @@ export default function BudgetSimple({ session, darkMode, accentColor = 'rose' }
         {message && <div className="toast-in" style={{ position: 'fixed', left: '50%', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))', transform: 'translateX(-50%)', zIndex: 1100, background: ink, color: bg, borderRadius: '999px', padding: '8px 16px', fontSize: '13px', fontWeight: '700', whiteSpace: 'nowrap' }}>{message}</div>}
 
         {/* あといくら使えるか：リング */}
-        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="card-elevated" style={{ ...card, display: 'flex', alignItems: 'center', gap: '16px' }}>
           <svg width="112" height="112" viewBox="0 0 100 100" role="img" aria-label={`予算のあと ${yen(budgetRemaining)}`} style={{ flexShrink: 0 }}>
             <circle cx="50" cy="50" r="42" fill="none" stroke={border} strokeWidth="10" />
             {categoryBudgetTotal > 0 && (

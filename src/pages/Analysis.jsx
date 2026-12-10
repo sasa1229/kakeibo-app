@@ -3,7 +3,7 @@ import { findCategory } from '../lib/categoryLookup'
 import { supabase } from '../lib/supabaseOffline'
 import { format, subMonths, addMonths } from 'date-fns'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import { CatIcon } from '../lib/catIcons'
+import { CatIcon, resolveCategoryIcon } from '../lib/catIcons'
 import { getReadableColors, getTheme } from '../lib/theme'
 import { spendAmount } from '../lib/advances'
 import { monthSavings } from '../lib/goalSavings'
@@ -81,7 +81,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   const lastCatMap = sumByCategory(lastMonthTx)
   const catData = Object.entries(catMap).sort((a, b) => b[1] - a[1]).map(([name, value]) => {
     const category = findCategory(categories, name)
-    return { name, value, found: !!category, color: category?.color || GRAY, icon: category?.icon || null, diff: value - (lastCatMap[name] || 0) }
+    return { name, value, found: !!category, color: category?.color || GRAY, icon: resolveCategoryIcon(name, category?.icon), diff: value - (lastCatMap[name] || 0) }
   })
   const totalExpense = catData.reduce((sum, item) => sum + item.value, 0)
   const lastExpense = Object.values(lastCatMap).reduce((sum, value) => sum + value, 0)
@@ -146,7 +146,7 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
   }
 
   const isSideNav = navStyle === 'side'
-  const card = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px' }
+  const card = { background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px 16px', marginBottom: '12px', boxShadow: 'var(--card-shadow)' }
   const monthButton = { width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }
   const diffChip = (diff, { withWord = false } = {}) => {
     if (diff === 0) return <span style={{ fontSize: '13px', color: muted }}>{withWord ? `${compareLabel.replace('より', '')}と同じ` : '±0'}</span>
@@ -165,11 +165,16 @@ export default function Analysis({ session, darkMode, accentColor = 'rose' }) {
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
 
       {/* 月の切り替え */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '10px 16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button className="compact" aria-label="前の月" onClick={() => setCurrentDate(d => subMonths(d, 1))} style={monthButton}>‹</button>
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月')}</div>
           <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={monthButton}>›</button>
+          {!isThisMonth && (
+            <button className="compact" onClick={() => setCurrentDate(new Date())} style={{ height: '30px', padding: '0 10px', borderRadius: '999px', border: `1px solid ${accent}55`, background: surface, color: accent, fontSize: '12px', fontWeight: '700', cursor: 'pointer', flexShrink: 0 }}>
+              今月
+            </button>
+          )}
           <div style={{ flex: 1 }} />
           <span style={{ fontSize: '15px', fontWeight: '700', color: ink }}>分析</span>
         </div>

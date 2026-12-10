@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, forwardRef, useImperativeHandle } from 'react'
 import { findCategory } from '../lib/categoryLookup'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { CatIcon } from '../lib/catIcons'
+import { CatIcon, resolveCategoryIcon } from '../lib/catIcons'
 import { readCache, supabase } from '../lib/supabaseOffline'
 import { byManualOrder, byNewest } from '../lib/cachedOrder'
 import { supabase as rawSupabase } from '../lib/supabase'
@@ -170,7 +170,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   const isOnline = useOnlineStatus()
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [currentDate, setCurrentDate] = useState(() => {
-    const saved = sessionStorage.getItem('listMonth')
+    const stateMonth = location.state?.month
+    const saved = stateMonth || sessionStorage.getItem('listMonth')
     if (saved) {
       const [y, m] = saved.split('-').map(Number)
       return new Date(y, m - 1, 1)
@@ -222,6 +223,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     try { localStorage.setItem('listSortOrder', value) } catch { /* 保存できなくても表示は切り替える */ }
   }
   const [filterType, setFilterType] = useState(() => sessionStorage.getItem('listFilterType') || 'all')
+  const [filterCategory, setFilterCategory] = useState(() => location.state?.filterCategory || '')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [categories, setCategories] = useState([])
@@ -738,9 +740,10 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     }
     const matchType = filterType === 'all'
       || (typeGroups[filterType]?.includes(t.type) ?? t.type === filterType)
+    const matchCategory = !filterCategory || t.category === filterCategory
     const matchDateFrom = !dateFrom || t.date >= dateFrom
     const matchDateTo = !dateTo || t.date <= dateTo
-    return matchSearch && matchType && matchDateFrom && matchDateTo
+    return matchSearch && matchType && matchCategory && matchDateFrom && matchDateTo
   })
 
   const grouped = filtered.reduce((acc, t) => {
@@ -752,7 +755,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   if (sortOrder === 'asc') Object.values(grouped).forEach(items => items.reverse())
 
   // 「今後の支払い予定」も、絞り込みをしていない時だけ薄く表示する（日付指定はその日、月だけ指定は月のまとめ）
-  const noFilterActive = search.trim() === '' && filterType === 'all' && !dateFrom && !dateTo
+  const noFilterActive = search.trim() === '' && filterType === 'all' && !filterCategory && !dateFrom && !dateTo
   const plannedByDate = {}
   const plannedMonthOnly = []
   if (noFilterActive) {
@@ -808,7 +811,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   })
 
   function getCatIcon(name) {
-    return findCategory(categories, name)?.icon || null
+    return resolveCategoryIcon(name, findCategory(categories, name)?.icon)
   }
 
   function getBalanceImpact(t) {
@@ -845,7 +848,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   }
 
   const toolButton = active => ({ padding: '5px 12px', borderRadius: '999px', border: `1px solid ${active ? accent : border}`, background: active ? accent : surface, color: active ? '#fff' : ink, fontSize: '13px', fontWeight: '700', cursor: 'pointer' })
-  const filtersActive = filterType !== 'all' || !!dateFrom || !!dateTo
+  const filtersActive = filterType !== 'all' || !!filterCategory || !!dateFrom || !!dateTo
   const activeFilterLabel = LIST_FILTERS.find(item => item.key === filterType)?.label || ''
   const filterChipStyle = { padding: '4px 11px', borderRadius: '999px', fontSize: '15px', cursor: 'pointer', border: `1px solid ${accent}`, background: accentLight, color: accent }
 
@@ -883,7 +886,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             今の表示（{filtered.length}件）をCSVで書き出す
           </button>
           {filtersActive && (
-            <button onClick={() => { setFilterType('all'); setDateFrom(''); setDateTo('') }} style={{ width: '100%', marginTop: '8px', padding: '12px', background: 'none', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>
+            <button onClick={() => { setFilterType('all'); setFilterCategory(''); setDateFrom(''); setDateTo('') }} style={{ width: '100%', marginTop: '8px', padding: '12px', background: 'none', border: 'none', color: muted, fontSize: '15px', cursor: 'pointer' }}>
               絞り込みを解除
             </button>
           )}
@@ -1025,15 +1028,18 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>{editIsCard && editForm.isDiscount ? '減額・返金額' : '金額'}</label>
                   <input type="number" inputMode="numeric" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} style={inputStyle} />
                 </div>
-                {chipRow('カテゴリ', getEditCats().map(c => (
-                  <button key={c.id} className="compact" data-selected={editForm.category === c.name}
-                    onClick={() => setEditForm(f => ({ ...f, category: c.name }))} style={chipStyle(editForm.category === c.name, c.color || accent)}>
-                    {c.icon && !c.icon.startsWith('ti-')
-                      ? <CatIcon id={c.icon} size={14} color={editForm.category === c.name ? '#fff' : (c.color || accent)} />
-                      : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: editForm.category === c.name ? '#fff' : c.color, flexShrink: 0 }} />}
-                    {c.name}
-                  </button>
-                )), () => setEditPicker('category'))}
+                {chipRow('カテゴリ', getEditCats().map(c => {
+                  const iconId = resolveCategoryIcon(c.name, c.icon)
+                  return (
+                    <button key={c.id} className="compact" data-selected={editForm.category === c.name}
+                      onClick={() => setEditForm(f => ({ ...f, category: c.name }))} style={chipStyle(editForm.category === c.name, c.color || accent)}>
+                      {iconId
+                        ? <CatIcon id={iconId} size={14} color={editForm.category === c.name ? '#fff' : (c.color || accent)} />
+                        : <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: editForm.category === c.name ? '#fff' : c.color, flexShrink: 0 }} />}
+                      {c.name}
+                    </button>
+                  )
+                }), () => setEditPicker('category'))}
                 {chipRow(editMode === 'income' ? '入金先' : '支払い方法', editPaymentItems().map(item => {
                   const active = item.key === editPaymentKey
                   return (
@@ -1181,11 +1187,16 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
       {!subPageContent && <>
       {/* ヘッダー：月の切り替え・検索・リスト／カレンダーを1行に（切り替えは一番右） */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '10px 16px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           <button className="compact" aria-label="前の月" onClick={() => setCurrentDate(d => subMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
           <div style={{ fontSize: '18px', fontWeight: '700', color: ink, minWidth: '3.2em', textAlign: 'center' }}>{format(currentDate, currentDate.getFullYear() === new Date().getFullYear() ? 'M月' : 'yyyy年M月', { locale: ja })}</div>
           <button className="compact" aria-label="次の月" onClick={() => setCurrentDate(d => addMonths(d, 1))} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>›</button>
+          {monthKey !== format(new Date(), 'yyyy-MM') && (
+            <button className="compact" onClick={() => setCurrentDate(new Date())} style={{ height: '30px', padding: '0 10px', marginLeft: '2px', borderRadius: '999px', border: `1px solid ${accent}55`, background: surface, color: accent, fontSize: '12px', fontWeight: '700', cursor: 'pointer', flexShrink: 0 }}>
+              今月
+            </button>
+          )}
           <div style={{ flex: 1 }} />
           <button className="compact" aria-label="検索" onClick={() => {
             // もう一度押したら、検索していなかった元の状態に戻す（入力した検索語も消す）
@@ -1195,11 +1206,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </button>
           <ViewSwitch value="list" colors={{ accent, surface, border, muted }} onChange={() => navigate('/calendar', { state: { month: monthKey } })} />
         </div>
-        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0', marginTop: '10px' }}>
+        <div className="card-elevated" style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px 0', marginTop: '10px' }}>
           {[['収入', monthIncome, dm ? '#4ade80' : '#15803d'], ['支出', monthExpense, danger], ['貯金', monthSaving, accent]].map(([label, value, color], index) => (
             <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
-              <div style={{ fontSize: '13px', color: muted }}>{label}</div>
-              <div style={{ fontSize: '15px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
+              <div style={{ fontSize: '12px', color: muted, marginBottom: '2px' }}>{label}</div>
+              <div style={{ fontSize: '16px', fontWeight: '800', color, whiteSpace: 'nowrap' }}>¥{value.toLocaleString()}</div>
             </div>
           ))}
         </div>
@@ -1216,6 +1227,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         </div>
         {filtersActive && (
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+            {filterCategory && <button onClick={() => setFilterCategory('')} style={filterChipStyle}>{filterCategory} ×</button>}
             {filterType !== 'all' && <button onClick={() => setFilterType('all')} style={filterChipStyle}>{activeFilterLabel} ×</button>}
             {(dateFrom || dateTo) && <button onClick={() => { setDateFrom(''); setDateTo('') }} style={filterChipStyle}>{dateFrom || '最初'} 〜 {dateTo || '最後'} ×</button>}
             <span style={{ fontSize: '15px', color: muted }}>{filtered.length}件</span>
@@ -1278,7 +1290,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
           </div>
         ) : sortedDates.length === 0 ? (
           <div style={{ textAlign: 'center', color: muted, fontSize: '15px', padding: '40px' }}>
-            {search || filterType !== 'all' || dateFrom || dateTo ? '該当する取引がありません' : 'まだ記録がありません'}
+            {search || filtersActive ? '該当する取引がありません' : 'まだ記録がありません'}
           </div>
         ) : sortedDates.map(date => (
           <div key={date} style={{ marginBottom: '16px' }}>
@@ -1300,7 +1312,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                 )
               })()}
             </div>
-            <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
+            <div className="card-subtle" style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
             {(grouped[date] || []).map((t, index) => {
               const isIncome = t.type === 'income'
               const isSaving = t.type === 'saving'
@@ -1308,7 +1320,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               const isDiscount = isDiscountTx(t)
               const amtColor = isTransferTx ? muted : (isIncome || isDiscount) ? (dm ? '#4ade80' : '#15803d') : isSaving ? accent : (dm ? '#f87171' : '#b42318')
               const sign = isTransferTx ? '⇄ ' : isSaving ? (t.amount < 0 ? '↙ ' : '↗ ') : (isIncome || isDiscount) ? '+' : '-'
-              const catColor = getCatColor(t.category)
+              const catColor = isDiscount && t.category === POINT_DISCOUNT_CATEGORY ? (dm ? '#4ade80' : '#15803d') : getCatColor(t.category)
               const catIcon = getCatIcon(t.category)
               const goal = goals.find(g => g.id === t.goal_id)
               const title = isSaving && goal ? (t.amount < 0 ? `${goal.label}（引き出し）` : goal.label) : (t.memo || t.category)
@@ -1325,8 +1337,11 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   {selectMode && (
                     <span aria-hidden="true" style={{ width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: '800', color: '#fff', border: `2px solid ${selectedIds.has(t.id) ? danger : border}`, background: selectedIds.has(t.id) ? danger : 'transparent', transition: 'background 0.15s' }}>{selectedIds.has(t.id) ? '✓' : ''}</span>
                   )}
-                  <div aria-hidden="true" style={{ width: '4px', alignSelf: 'stretch', minHeight: '30px', borderRadius: '2px', background: catColor, flexShrink: 0 }} />
-                  {catIcon && !catIcon.startsWith('ti-') && <CatIcon id={catIcon} size={16} color={catColor} />}
+                  <span aria-hidden="true" style={{ width: '34px', height: '34px', borderRadius: '50%', background: `${catColor}1c`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {catIcon
+                      ? <CatIcon id={catIcon} size={17} color={catColor} />
+                      : <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: catColor }} />}
+                  </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '15px', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
                     {rowSummary(t) && <div style={{ fontSize: '13px', color: muted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rowSummary(t)}</div>}
