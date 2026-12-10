@@ -19,7 +19,7 @@ import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
-import { isDiscountTx } from '../lib/transactionDisplay'
+import { POINT_DISCOUNT_CATEGORY, isDiscountTx, signedCardAmount, withDiscountCategory } from '../lib/transactionDisplay'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import { orderServices } from '../lib/paymentServices'
 import AssetBadge from '../components/AssetBadge'
@@ -482,7 +482,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     let error
     if (!t.is_paid) {
       if (t.amount < 0) {
-        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用は「一括支払い」でまとめて精算してください' })
+        setNotice({ type: 'error', title: '単独では支払えません', message: '減額・返金は「一括支払い」でまとめて精算してください' })
         return
       }
       const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
@@ -518,7 +518,13 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     setEditTx(t)
     editModeMemory.current = {}
     setEditForm({
-      type: t.type, amount: t.amount, date: t.date, memo: t.memo || '', category: t.category || '', asset_id: t.asset_id || '',
+      type: t.type,
+      amount: String(Math.abs(t.amount)),
+      isDiscount: isDiscountTx(t),
+      date: t.date,
+      memo: t.memo || '',
+      category: t.category || '',
+      asset_id: t.asset_id || '',
       credit_card: t.credit_card || '',
       billing_month: t.billing_month || format(addMonths(new Date(t.date), 1), 'yyyy-MM'),
     })
@@ -588,8 +594,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   function changeEditMode(next) {
     if (next === editMode) return
     // 今の選択を覚えておき、戻ってきたらそのまま戻す
-    const { type, category, asset_id, credit_card, billing_month } = editForm
-    editModeMemory.current[editMode] = { type, category, asset_id, credit_card, billing_month }
+    const { type, category, asset_id, credit_card, billing_month, isDiscount } = editForm
+    editModeMemory.current[editMode] = { type, category, asset_id, credit_card, billing_month, isDiscount }
     const saved = editModeMemory.current[next]
     if (saved) {
       setEditForm(f => ({ ...f, ...saved }))
@@ -600,18 +606,23 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     const firstCategory = editCatsFor(next)[0]?.name || ''
     const keepAsset = !editIsCard && editForm.asset_id
     const firstAsset = editPaymentItems(next).find(item => item.asset)?.asset.id || ''
-    setEditForm(f => ({ ...f, type: next, category: firstCategory, asset_id: keepAsset ? f.asset_id : firstAsset, credit_card: '' }))
+    setEditForm(f => ({ ...f, type: next, category: firstCategory, asset_id: keepAsset ? f.asset_id : firstAsset, credit_card: '', isDiscount: false }))
   }
   // 口座を選ぶ＝現金・口座の支出/収入、カードを選ぶ＝クレカ・後払い。
   // 横1列のチップはもう一度押すと選択を外す（一覧から選んだときは外さない）
   function choosePayment(key, { toggle = true } = {}) {
     if (key === editPaymentKey && !toggle) return
+    const resetDiscountCategory = (currentCategory, nextMode) => {
+      if (currentCategory !== POINT_DISCOUNT_CATEGORY) return currentCategory
+      const list = editCatsFor(nextMode)
+      return list.some(c => c.name === POINT_DISCOUNT_CATEGORY) ? currentCategory : (list[0]?.name || '')
+    }
     if (!key || key === 'a:' || key === editPaymentKey) {
-      setEditForm(f => ({ ...f, type: editMode, asset_id: '', credit_card: '' }))
+      setEditForm(f => ({ ...f, type: editMode, asset_id: '', credit_card: '', isDiscount: false, category: resetDiscountCategory(f.category, editMode) }))
       return
     }
     if (key.startsWith('a:')) {
-      setEditForm(f => ({ ...f, type: editMode, asset_id: key.slice(2), credit_card: '' }))
+      setEditForm(f => ({ ...f, type: editMode, asset_id: key.slice(2), credit_card: '', isDiscount: false, category: resetDiscountCategory(f.category, editMode) }))
       return
     }
     const service = paymentServices.find(s => s.name === key.slice(2))
@@ -652,7 +663,8 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   async function handleEditSave() {
     if (editSaving) return
-    if (!editForm.amount || parseInt(editForm.amount) <= 0) return notify('金額を入力してください')
+    const absAmount = parseInt(editForm.amount, 10)
+    if (!absAmount || absAmount <= 0) return notify('金額を入力してください')
     if (['credit', 'deferred'].includes(editForm.type) && !editForm.credit_card) return notify('カード・後払いサービスを選択してください')
     if (!isOnline) {
       const { message } = offlineWriteError('transactions')
@@ -660,12 +672,12 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return
     }
     setEditSaving(true)
-    const newAmount = parseInt(editForm.amount)
-
     const isCardType = ['credit', 'deferred'].includes(editForm.type)
+    const newAmount = signedCardAmount(absAmount, { isCard: isCardType, isDiscount: editForm.isDiscount })
+    const newCategory = isCardType && editForm.isDiscount ? (editForm.category || POINT_DISCOUNT_CATEGORY) : editForm.category
     const { error } = await supabase.rpc('update_transaction_with_balance', {
       p_transaction_id: editTx.id, p_type: editForm.type, p_amount: newAmount,
-      p_date: editForm.date, p_memo: editForm.memo, p_category: editForm.category,
+      p_date: editForm.date, p_memo: editForm.memo, p_category: newCategory,
       p_asset_id: editForm.asset_id || null, p_receipt_url: editTx.receipt_url || null,
       p_credit_card: isCardType ? editForm.credit_card : null,
       p_billing_month: isCardType ? editForm.billing_month : null,
@@ -690,9 +702,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
 
   function getEditCats() {
     if (!editTx) return []
-    if (CASH_AND_CARD_TYPES.includes(editTx.type)) return editCatsFor(editMode)
-    const typeMap = { income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }
-    return categories.filter(c => c.type === (typeMap[editForm.type] || 'expense'))
+    const base = CASH_AND_CARD_TYPES.includes(editTx.type)
+      ? editCatsFor(editMode)
+      : categories.filter(c => c.type === ({ income: 'income', expense: 'expense', saving: 'saving', credit: 'expense', deferred: 'expense' }[editForm.type] || 'expense'))
+    return withDiscountCategory(base, {
+      includePointCategory: editIsCard && editForm.isDiscount,
+      selectedCategory: editForm.category,
+      color: dm ? '#4ade80' : '#15803d',
+    })
   }
   // 支出・収入それぞれのカテゴリを、よく使った順に
   function editCatsFor(mode) {
@@ -878,13 +895,14 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       const t = transactions.find(item => item.id === location.state?.listTxId)
       if (!t) return null
       const [typeLabel] = getTypeBadge(t)
+      const isDiscount = isDiscountTx(t)
       const goal = goals.find(g => g.id === t.goal_id)
       const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
       const canEdit = !isTransfer(t.type) && t.type !== 'payment' && !(t.type === 'saving' && t.saving_mode)
       const fields = [
         ['日付', t.date],
         ['記録した日時', fmtJST(t.created_at, t.updated_at)],
-        ['種類', typeLabel],
+        ['種類', isDiscount ? `${typeLabel}（減額・返金）` : typeLabel],
         ['カテゴリ', t.category],
         ['目標', goal?.label],
         ['カード', isCard ? t.credit_card : ''],
@@ -899,7 +917,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         <SubPage title="明細の詳細" onBack={closeListSub} colors={pageColors}>
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '14px', marginBottom: '12px' }}>
             <div style={{ fontSize: '15px', fontWeight: '700', color: ink, overflowWrap: 'anywhere' }}>{t.memo || t.category}</div>
-            <div style={{ fontSize: '28px', fontWeight: '700', color: ink, marginTop: '4px' }}>¥{Math.abs(t.amount).toLocaleString()}</div>
+            <div style={{ fontSize: '28px', fontWeight: '700', color: isDiscount ? (dm ? '#4ade80' : '#15803d') : ink, marginTop: '4px' }}>
+              {isDiscount ? '+' : ''}¥{Math.abs(t.amount).toLocaleString()}
+            </div>
           </div>
           <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '4px 14px', marginBottom: '12px' }}>
             {fields.map(([label, value], index) => (
@@ -909,7 +929,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
               </div>
             ))}
           </div>
-          {isCard && t.amount > 0 && (
+          {isCard && (t.amount > 0 || t.is_paid) && (
             <button onClick={() => handleTogglePaid(t)} style={{ ...actionStyle, width: '100%', marginBottom: '8px', fontWeight: '700' }}>
               {t.is_paid ? '支払い済みを取り消す' : '支払い済みにする'}
             </button>
@@ -1002,7 +1022,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                   })}
                 </div>
                 <div style={{ marginBottom: '14px' }}>
-                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>金額</label>
+                  <label style={{ fontSize: '15px', color: muted, marginBottom: '5px', display: 'block' }}>{editIsCard && editForm.isDiscount ? '減額・返金額' : '金額'}</label>
                   <input type="number" inputMode="numeric" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} style={inputStyle} />
                 </div>
                 {chipRow('カテゴリ', getEditCats().map(c => (
@@ -1038,6 +1058,16 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
                         引き落とし <b style={{ color: ink }}>{assets.find(a => a.id === editForm.asset_id)?.name || ''}</b> ›
                       </button>
                     )}
+                    <button type="button" className="compact" onClick={() => setEditForm(f => {
+                      const next = !f.isDiscount
+                      const list = editCatsFor(editMode)
+                      const nextCategory = !next && f.category === POINT_DISCOUNT_CATEGORY && !list.some(c => c.name === POINT_DISCOUNT_CATEGORY)
+                        ? (list[0]?.name || '')
+                        : f.category
+                      return { ...f, isDiscount: next, category: nextCategory }
+                    })} style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: `1px solid ${editForm.isDiscount ? accent : border}`, background: editForm.isDiscount ? accentLight : 'none', color: editForm.isDiscount ? accent : muted }}>
+                      減額・返金{editForm.isDiscount ? ' ✓' : ''}
+                    </button>
                   </div>
                 )}
                 {editIsCard && !editForm.asset_id && (

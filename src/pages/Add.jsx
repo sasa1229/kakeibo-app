@@ -20,6 +20,7 @@ import { estimateGoalSaved, goalAmount } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
 import { FREQUENT_DAYS, findFrequentEntries } from '../lib/frequentEntries'
 import { isDemoUser } from '../lib/demo'
+import { POINT_DISCOUNT_CATEGORY, signedCardAmount, withDiscountCategory } from '../lib/transactionDisplay'
 
 // 上の切り替え。クレカは支出の「支払い方法」、貯金は振替の中で選ぶ
 const MODES = [
@@ -74,7 +75,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState(() => location.state?.prefillMemo || '')
   const [cardName, setCardName] = useState('')
-  const [isPointDiscount, setIsPointDiscount] = useState(false)
+  const [isCardDiscount, setIsCardDiscount] = useState(false)
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [deferredBillingAssetId, setDeferredBillingAssetId] = useState('')
   const [billingMonth, setBillingMonth] = useState(format(addMonths(baseDate, 1), 'yyyy-MM'))
@@ -286,7 +287,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setTab('normal')
     setCardName('')
     setDeferredBillingAssetId('')
-    setIsPointDiscount(false)
+    setIsCardDiscount(false)
     handleTypeChange(type === 'income' ? 'income' : 'expense')
     const savedAssetId = localStorage.getItem('addLastAssetId')
     setSelectedAssetId(savedAssetId && assets.some(a => a.id === savedAssetId) ? savedAssetId : '')
@@ -312,10 +313,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     if (data) setRules(data)
   }
 
-  // メモに合うルールがあれば、カテゴリを自動で選ぶ（貯金・ポイント利用は対象外）
+  // メモに合うルールがあれば、カテゴリを自動で選ぶ（貯金は対象外）
   function ruleTargetType() {
     if (tab === 'normal') return type === 'income' || type === 'expense' ? type : null
-    if (tab === 'deferred') return isPointDiscount ? null : 'expense'
+    if (tab === 'deferred') return 'expense'
     return null
   }
 
@@ -451,9 +452,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       payload.billing_month = billingMonth.trim()
       payload.is_paid = false
       payload.asset_id = deferredBillingAssetId
-      if (isPointDiscount) {
-        payload.amount = -parseInt(amount)
-        payload.category = 'ポイント利用'
+      if (isCardDiscount) {
+        payload.amount = signedCardAmount(amount, { isCard: true, isDiscount: true })
+        payload.category = category || POINT_DISCOUNT_CATEGORY
       }
     }
     let saveError
@@ -638,8 +639,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const labelStyle = { fontSize: '15px', color: muted, marginBottom: '7px', display: 'block', fontWeight: '500' }
   const sectionGap = { marginBottom: '12px' }
 
-  // 立替：支出（収支タブ）・クレカ/後払い（ポイント利用を除く）にだけ出す
-  const advanceApplicable = (tab === 'normal' && type === 'expense') || (tab === 'deferred' && !isPointDiscount)
+  // 立替：支出（収支タブ）・クレカ/後払い（減額・返金を除く）にだけ出す
+  const advanceApplicable = (tab === 'normal' && type === 'expense') || (tab === 'deferred' && !isCardDiscount)
   const advanceTotal = parseInt(amount) || 0
   const advancePreview = advance.on && advanceTotal > 0
     ? resolveAdvance({ mode: advance.mode, total: advanceTotal, people: advance.people, amount: advance.amount })
@@ -718,7 +719,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   ) : null
 
   // 「よく使う」は選んでいる種類（収入／支出）のものだけ出す
-  const shownFrequent = isPointDiscount ? [] : tab === 'deferred' ? frequentEntries.expense : (frequentEntries[type] || [])
+  const shownFrequent = isCardDiscount ? [] : tab === 'deferred' ? frequentEntries.expense : (frequentEntries[type] || [])
 
   const frequentRow = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px', minWidth: 0 }}>
@@ -746,7 +747,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     setTab('normal')
     setCardName('')
     setDeferredBillingAssetId('')
-    setIsPointDiscount(false)
+    setIsCardDiscount(false)
     handleTypeChange(next)
   }
   function changeTransferKind(kind) {
@@ -775,6 +776,11 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const byUsage = (list, count) => list.map((item, index) => ({ item, index, n: count(item) }))
     .sort((a, b) => b.n - a.n || a.index - b.index).map(entry => entry.item)
   const orderedCategories = byUsage(getCats(mode === 'income' ? 'income' : 'expense'), c => usage.category[c.name] || 0)
+  const displayedCategories = withDiscountCategory(orderedCategories, {
+    includePointCategory: tab === 'deferred' && isCardDiscount,
+    selectedCategory: category,
+    color: dm ? '#4ade80' : '#15803d',
+  })
   const paymentItems = byUsage([
     ...assets.filter(asset => asset.type !== 'credit').map(asset => ({
       key: `a:${asset.id}`, label: asset.name, color: asset.color, n: usage.asset[asset.id] || 0,
@@ -805,33 +811,46 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setTab('normal')
       setCardName('')
       setDeferredBillingAssetId('')
-      setIsPointDiscount(false)
+      setIsCardDiscount(false)
       setSelectedAssetId(leftmostPayment.key.slice(2))
     } else if (leftmostPayment?.key?.startsWith('c:')) {
       const name = leftmostPayment.key.slice(2)
       const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
       if (service) {
         setTab('deferred')
-        setIsPointDiscount(false)
+        setIsCardDiscount(false)
         setDeferredBillingAssetId('')
         chooseCard(service)
       }
     }
   }, [type, categories, orderedCategories, paymentItems])
+  function resetVirtualDiscountCategory() {
+    if (category === POINT_DISCOUNT_CATEGORY && !orderedCategories.some(c => c.name === POINT_DISCOUNT_CATEGORY)) {
+      setCategory(orderedCategories[0]?.name || '')
+    }
+  }
+  function toggleCardDiscount() {
+    setIsCardDiscount(prev => {
+      if (prev) resetVirtualDiscountCategory()
+      return !prev
+    })
+  }
   function selectAsset(id, nextType = mode === 'income' ? 'income' : 'expense') {
     setTab('normal')
     setCardName('')
     setDeferredBillingAssetId('')
-    setIsPointDiscount(false)
+    setIsCardDiscount(false)
+    resetVirtualDiscountCategory()
     setType(nextType)
     setSelectedAssetId(id)
   }
   function selectCard(name) {
     const service = paymentServices.find(item => item.name === name) || creditCards.find(item => item.name === name)
     if (!service) return
+    const wasDeferred = tab === 'deferred'
     setTab('deferred')
     setType('expense')
-    setIsPointDiscount(false)
+    if (!wasDeferred) setIsCardDiscount(false)
     setDeferredBillingAssetId('')
     chooseCard(service)
   }
@@ -868,7 +887,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const pickers = {
     category: {
       title: 'カテゴリ', value: category, onSelect: chooseCategory,
-      options: categoryOptions(orderedCategories), emptyText: 'カテゴリがまだありません',
+      options: categoryOptions(displayedCategories), emptyText: 'カテゴリがまだありません',
       footer: { label: '＋ カテゴリを追加・編集', onClick: () => setShowCatManager(true) },
     },
     asset: { title: '口座・資産', value: selectedAssetId, onSelect: setSelectedAssetId, options: assetOptions({ allowNone: true, list: byUsage(assets, asset => usage.asset[asset.id] || 0) }) },
@@ -1071,9 +1090,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   }
   const submitLabel = tab === 'transfer' ? '振替する'
     : type === 'saving' ? (savingDirection === 'withdraw' ? '貯金から出す' : '貯金する')
-    : isPointDiscount ? 'ポイントを適用する' : '追加する'
+    : isCardDiscount ? '減額・返金を追加' : '追加する'
   const amountNumber = parseInt(amountValue) || 0
-  const submitDoneLabel = tab === 'transfer' ? '振替しました！' : isPointDiscount ? '適用しました！' : '追加しました！'
+  const submitDoneLabel = tab === 'transfer' ? '振替しました！' : '追加しました！'
 
   return (
     <div style={{
@@ -1135,7 +1154,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* 金額 */}
         <div style={{ marginBottom: showNumpad ? '8px' : sectionGap.marginBottom }}>
           <label style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span>{isPointDiscount ? '使うポイント（円換算）' : '金額'}</span>
+            <span>{isCardDiscount ? '減額・返金額' : '金額'}</span>
             <button className="compact" onClick={() => setShowNumpad(v => !v)} style={{ fontSize: '13px', color: accent, background: 'none', border: `1px solid ${accent}`, borderRadius: '8px', padding: '2px 8px', cursor: 'pointer' }}>
               {showNumpad ? 'キーボード' : 'テンキー'}
             </button>
@@ -1163,7 +1182,7 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         {/* 支出・収入：カテゴリと支払い方法を横1列で選ぶ */}
         {(mode === 'expense' || mode === 'income') && (
           <>
-            {!isPointDiscount && chipRow('カテゴリ', orderedCategories.map(c => (
+            {chipRow('カテゴリ', displayedCategories.map(c => (
               <button key={c.id || c.name} className="compact" data-selected={category === c.name} onClick={() => chooseCategory(c.name)} style={chipStyle(category === c.name, c.color || accent)}>
                 {c.icon && !c.icon.startsWith('ti-')
                   ? <CatIcon id={c.icon} size={14} color={category === c.name ? '#fff' : (c.color || accent)} />
@@ -1181,8 +1200,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
             {tab === 'deferred' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '-4px 2px 10px', fontSize: '13px', color: muted }}>
                 <span>請求月 <b style={{ color: ink }}>{billingMonth.replace('-', '年')}月</b></span>
-                <button className="compact" onClick={() => setIsPointDiscount(v => !v)} style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: `1px solid ${isPointDiscount ? accent : border}`, background: isPointDiscount ? accentLight : 'none', color: isPointDiscount ? accent : muted }}>
-                  ポイントで減額{isPointDiscount ? ' ✓' : ''}
+                <button className="compact" onClick={toggleCardDiscount} style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: '999px', fontSize: '13px', cursor: 'pointer', border: `1px solid ${isCardDiscount ? accent : border}`, background: isCardDiscount ? accentLight : 'none', color: isCardDiscount ? accent : muted }}>
+                  減額・返金{isCardDiscount ? ' ✓' : ''}
                 </button>
               </div>
             )}
@@ -1209,9 +1228,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
               onChange={e => (tab === 'transfer' ? setTransferMemo(e.target.value) : handleMemoChange(e.target.value))}
               onFocus={() => setMemoFocused(true)} onBlur={() => setTimeout(() => setMemoFocused(false), 150)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
-              placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isPointDiscount ? '例：誕生日ポイント' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
+              placeholder={tab === 'transfer' ? '例：貯金用に移動' : type === 'saving' ? (savingDirection === 'withdraw' ? '例：旅行の交通費' : '例：先取り貯金') : isCardDiscount ? '例：返品返金、ポイント利用' : '例：ランチ、ユニクロ'} style={memoInputStyle} />
           </div>
-          {mode === 'expense' && !isPointDiscount && advanceFeatureOn && (
+          {mode === 'expense' && !isCardDiscount && advanceFeatureOn && (
             <button type="button" onClick={() => openSubPage('other')} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '50px', padding: '2px 14px', border: 'none', borderTop: `1px solid ${border}`, background: 'transparent', color: ink, cursor: 'pointer', textAlign: 'left' }}>
               <span style={{ fontSize: '15px', color: muted }}>その他</span>
               <span style={{ marginLeft: 'auto', fontSize: '15px', color: otherSummary ? ink : muted, fontWeight: otherSummary ? '700' : '400' }}>{otherSummary || 'なし'}</span>

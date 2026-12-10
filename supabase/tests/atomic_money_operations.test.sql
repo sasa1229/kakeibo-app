@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(45);
+select plan(57);
 
 create temporary table test_money_context (
   user_id uuid not null,
@@ -163,6 +163,72 @@ select is((select amount from public.transactions where type = 'payment' and pay
 select lives_ok(format('select public.undo_card_payment(%L)', (select card_tx_b from test_money_context)), '残りのカード支払いを取り消せる');
 select is((select balance from public.assets where id = (select asset_a from test_money_context)), 1000::numeric, '全取消で残高が元に戻る');
 select is((select count(*) from public.transactions where type = 'payment' and memo like '自動テスト財布から%'), 0::bigint, '不要になった支払い履歴が削除される');
+
+-- クレカ・後払いの「減額・返金」（マイナス金額）の編集と一括精算
+select lives_ok(
+  format(
+    'select public.update_transaction_with_balance(%L, %L, %s, %L, %L, %L, %L, null, %L, %L)',
+    (select card_tx_b from test_money_context), 'credit', -150, current_date,
+    'ポイント利用', '減額テスト', (select asset_a from test_money_context),
+    'テストカード', to_char(current_date, 'YYYY-MM')
+  ),
+  '未払いのクレカ明細を減額・返金（マイナス金額）へ編集できる'
+);
+select is((select amount from public.transactions where id = (select card_tx_b from test_money_context)), -150, '減額・返金の金額がマイナスで保存される');
+
+select lives_ok(
+  format(
+    'select public.update_transaction_with_balance(%L, %L, %s, %L, %L, %L, %L, null, %L, %L)',
+    (select card_tx_b from test_money_context), 'credit', -120, current_date,
+    'ファッション', '返品返金テスト', (select asset_a from test_money_context),
+    'テストカード', to_char(current_date, 'YYYY-MM')
+  ),
+  '減額・返金の金額とカテゴリを再編集できる'
+);
+select is((select category from public.transactions where id = (select card_tx_b from test_money_context)), 'ファッション', '返金明細のカテゴリが更新される');
+
+select lives_ok(
+  format(
+    'select public.process_card_payment(%L, array[%L,%L]::uuid[], %L)',
+    (select asset_a from test_money_context), (select card_tx_a from test_money_context),
+    (select card_tx_b from test_money_context), current_date
+  ),
+  '通常利用と減額・返金をまとめて支払える'
+);
+select is((select balance from public.assets where id = (select asset_a from test_money_context)), 820::numeric, '減額・返金分が差し引かれた金額だけ残高から減る');
+
+select throws_ok(
+  format(
+    'select public.update_transaction_with_balance(%L, %L, %s, %L, %L, %L, %L, null, %L, %L)',
+    (select card_tx_b from test_money_context), 'credit', -100, current_date,
+    'ファッション', '支払い済み編集不可', (select asset_a from test_money_context),
+    'テストカード', to_char(current_date, 'YYYY-MM')
+  ),
+  'P0001', '支払い取消後に編集してください', '支払い済みの減額・返金明細は編集できない'
+);
+
+select lives_ok(format('select public.undo_card_payment(%L)', (select card_tx_b from test_money_context)), '減額・返金の支払いを取り消せる');
+select lives_ok(format('select public.undo_card_payment(%L)', (select card_tx_a from test_money_context)), '残りの通常利用の支払いも取り消せる');
+select is((select balance from public.assets where id = (select asset_a from test_money_context)), 1000::numeric, '全取消で残高が1000に戻る');
+
+select throws_ok(
+  format(
+    'select public.update_transaction_with_balance(%L, %L, %s, %L, %L, %L, %L, null)',
+    (select card_tx_b from test_money_context), 'expense', -100, current_date,
+    '食費', '通常支出マイナス不可', (select asset_a from test_money_context)
+  ),
+  'P0001', '金額は1以上にしてください', '通常支出をマイナス金額へ編集しようとすると拒否される'
+);
+
+select throws_ok(
+  format(
+    'select public.update_transaction_with_balance(%L, %L, %s, %L, %L, %L, %L, null, %L, %L)',
+    (select card_tx_b from test_money_context), 'credit', 0, current_date,
+    'ファッション', '0円不可', (select asset_a from test_money_context),
+    'テストカード', to_char(current_date, 'YYYY-MM')
+  ),
+  'P0001', '金額は1以上にしてください', 'クレカ明細の0円は拒否される'
+);
 
 select throws_ok(
   format(

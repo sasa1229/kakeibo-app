@@ -222,9 +222,9 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     const { data: cards } = await supabase.from('credit_cards').select('*').eq('user_id', session.user.id)
 
     for (const t of txList) {
-      // ポイント利用の明細は単独で精算できないため、一括支払いに任せる
+      // 減額・返金の明細は単独で精算できないため、一括支払いに任せる
       if (t.amount < 0) {
-        setNotice({ type: 'error', title: '単独では支払えません', message: 'ポイント利用は「一括支払い」でまとめて精算してください' })
+        setNotice({ type: 'error', title: '単独では支払えません', message: '減額・返金は「一括支払い」でまとめて精算してください' })
         continue
       }
       // 引き落とし先を決定：取引に直接設定されたasset_idを優先
@@ -785,7 +785,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
                         <span style={{ fontSize: '15px', fontWeight: '700', color, flexShrink: 0 }}>{over ? '−' : ''}{yen(left)}</span>
                       </div>
                       <div style={{ height: '6px', background: border, borderRadius: '3px', overflow: 'hidden' }}>
-                        <div className="bar-grow" style={{ height: '100%', width: `${Math.min(100, Math.round(spent / limit * 100))}%`, background: over ? danger : low ? warn : getCatColor(name), borderRadius: '3px' }} />
+                        <div className="bar-grow" style={{ height: '100%', width: `${Math.max(0, Math.min(100, Math.round(spent / limit * 100)))}%`, background: over ? danger : low ? warn : getCatColor(name), borderRadius: '3px' }} />
                       </div>
                     </div>
                   )
