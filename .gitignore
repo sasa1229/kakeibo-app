@@ -29,4 +29,3 @@ vite.config.js.tmp.*
 *.sln
 *.sw?
 .vercel
-.env*

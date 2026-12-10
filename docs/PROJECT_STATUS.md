@@ -177,7 +177,7 @@ DBテストはローカルSupabaseで実行し、テストデータをロール�
 ## 次回作業の開始手順
 
 ```powershell
-cd C:\Users\s_ikeuchi\Documents\Codex\2026-07-16\mam\kakeibo-app
+cd <プロジェクトのディレクトリ>
 npx supabase status
 npm run test:offline
 npm run test:db
