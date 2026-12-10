@@ -4,7 +4,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
-import BottomNav, { navItems as bottomNavItems } from './components/BottomNav'
+import BottomNav, { NavIcon, navItems as bottomNavItems } from './components/BottomNav'
 import OfflineBanner from './components/OfflineBanner'
 import PullToRefresh from './components/PullToRefresh'
 import { isDemoUser } from './lib/demo'
@@ -28,12 +28,12 @@ const Rules = lazyPage(() => import('./pages/Rules'))
 const Advances = lazyPage(() => import('./pages/Advances'))
 
 const navItems = [
-  { path: '/home',    label: 'ホーム',   icon: 'ti-home' },
-  { path: '/list',    label: '明細',     icon: 'ti-list' },
-  { path: '/budget',  label: '予算',     icon: 'ti-wallet' },
-  { path: '/add',     label: '追加',     icon: 'ti-plus', isAdd: true },
-  { path: '/assets',  label: '資産',     icon: 'ti-building-bank' },
-  { path: '/profile', label: '設定',     icon: 'ti-settings' },
+  { path: '/home',    label: 'ホーム',   iconKey: 'home' },
+  { path: '/list',    label: '明細',     iconKey: 'list' },
+  { path: '/budget',  label: '予算',     iconKey: 'budget' },
+  { path: '/add',     label: '追加',     iconKey: 'add', isAdd: true },
+  { path: '/assets',  label: '資産',     iconKey: 'assets' },
+  { path: '/profile', label: '設定',     iconKey: 'settings' },
 ]
 
 function SideNav({ darkMode, accentColor }) {
@@ -42,23 +42,23 @@ function SideNav({ darkMode, accentColor }) {
   const P = PALETTE[accentColor] || PALETTE.rose
   const { accent, muted } = getReadableColors(darkMode, accentColor)
   const accentLight = darkMode ? P.a + '22' : P.al
-  const ink = darkMode ? '#e8eaf0' : '#1c1816'
   const activeBg = accentLight
 
   return (
-    <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px', padding: '12px 10px', flex: 1 }}>
+    <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '14px 12px', flex: 1 }}>
       {navItems.map(item => {
         const active = location.pathname === item.path
         if (item.isAdd) {
           return (
             <button key={item.path} onClick={() => navigate(item.path)} style={{
               display: 'flex', alignItems: 'center', gap: '12px',
-              padding: '10px 14px', borderRadius: '12px', border: 'none', cursor: 'pointer',
+              padding: '11px 14px', borderRadius: '14px', border: 'none', cursor: 'pointer',
               background: accent, color: '#fff',
               fontSize: '15px', fontWeight: '700', textAlign: 'left',
               margin: '6px 0',
+              boxShadow: `0 2px 10px ${accent}44`,
             }}>
-              <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
+              <NavIcon iconKey={item.iconKey} size={19} />
               <span>{item.label}</span>
             </button>
           )
@@ -69,10 +69,10 @@ function SideNav({ darkMode, accentColor }) {
             padding: '10px 14px', borderRadius: '12px', border: 'none', cursor: 'pointer',
             background: active ? activeBg : 'none',
             color: active ? accent : muted,
-            fontSize: '15px', fontWeight: active ? '600' : '400',
+            fontSize: '15px', fontWeight: active ? '700' : '500',
             textAlign: 'left', transition: 'background 0.15s, color 0.15s',
           }}>
-            <i className={`ti ${item.icon}`} style={{ fontSize: '18px' }} aria-hidden="true" />
+            <NavIcon iconKey={item.iconKey} size={19} />
             <span>{item.label}</span>
           </button>
         )
@@ -164,6 +164,7 @@ export default function App() {
   useEffect(() => {
     document.body.style.background = darkMode ? '#0d0f14' : '#faf8f5'
     document.body.style.color = darkMode ? '#e8eaf0' : '#1c1816'
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
   }, [darkMode])
 
   // アプリのアイコンに、期限切れの支払い予定の件数をバッジで出す（対応ブラウザのみ）

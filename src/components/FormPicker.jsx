@@ -7,7 +7,7 @@ export function PickerRow({ label, value, placeholder = '選択してくださ�
   const { surface, border, ink, muted, danger } = colors
   const empty = !value
   return (
-    <button type="button" onClick={onClick} style={{
+    <button type="button" className="card-subtle" onClick={onClick} style={{
       width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
       minHeight: '50px', padding: '10px 14px', marginBottom: '8px', boxSizing: 'border-box',
       background: surface, border: `1px solid ${border}`, borderRadius: '16px', cursor: 'pointer', textAlign: 'left',

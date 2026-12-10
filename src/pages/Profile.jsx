@@ -454,7 +454,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
       {!settingsSub && <>
       {/* プロフィール：アイコン・名前・ログイン方法を1行に */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '12px 16px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '12px 16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button type="button" className="compact" aria-label="アイコンを変える" onClick={() => setShowAvatarPicker(true)} style={{ position: 'relative', width: '52px', height: '52px', minHeight: '52px', borderRadius: '50%', padding: 0, flexShrink: 0, background: surface, border: `2px solid ${border}`, fontSize: '26px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {avatarIsImage

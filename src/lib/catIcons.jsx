@@ -1,3 +1,5 @@
+export { resolveCategoryIcon } from './categoryIcons.js'
+
 export const CAT_ICON_LIST = [
   'utensils','coffee','beer','wine','pizza','shopping-cart','shopping-bag',
   'shirt','shoe','scissors','gamepad','film','music','book','tv','camera',

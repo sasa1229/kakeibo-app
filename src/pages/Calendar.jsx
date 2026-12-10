@@ -249,7 +249,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
     <div className="page-root" style={{ paddingBottom: isSideNav ? '20px' : 'calc(110px + env(safe-area-inset-bottom, 0px))', maxWidth: '860px', margin: '0 auto', background: bg, minHeight: '100vh', boxSizing: 'border-box' }}>
 
       {/* ヘッダー */}
-      <div style={{ background: accentLight, borderBottom: `1px solid ${border}`, padding: '10px 16px 10px' }}>
+      <div className="page-header" style={{ background: accentLight, borderBottom: `1px solid ${border}`, '--header-border': border, padding: '10px 16px 10px' }}>
         {/* 月の切り替え・リスト／カレンダーを1行に */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
           <button className="compact" aria-label="前の月" onClick={() => { setCurrentDate(d => subMonths(d, 1)); setSelectedDate(null) }} style={{ width: '36px', height: '36px', borderRadius: '50%', background: surface, border: `1px solid ${border}`, color: accent, fontSize: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>‹</button>
@@ -263,7 +263,7 @@ export default function Calendar({ session, darkMode, accentColor = 'rose' }) {
         </div>
 
         {/* 収入・支出・貯金（ホームと同じ形） */}
-        <div style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '8px 0' }}>
+        <div className="card-elevated" style={{ display: 'flex', background: surface, border: `1px solid ${border}`, borderRadius: '16px', padding: '10px 0' }}>
           {[['収入', totalIncome, dm ? '#4ade80' : '#15803d'], ['支出', totalExpense, danger], ['貯金', totalSaving, accent]].map(([label, value, color], index) => (
             <div key={label} style={{ flex: 1, minWidth: 0, textAlign: 'center', borderLeft: index > 0 ? `1px solid ${border}` : 'none' }}>
               <div style={{ fontSize: '13px', color: muted }}>{label}</div>

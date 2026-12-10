@@ -22,7 +22,7 @@ const sideNavItems = [
 ]
 
 
-function NavIcon({ iconKey, size = 22 }) {
+export function NavIcon({ iconKey, size = 22 }) {
   const p = { width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', viewBox: '0 0 24 24' }
   switch (iconKey) {
     case 'home':
