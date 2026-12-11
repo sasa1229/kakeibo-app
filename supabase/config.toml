@@ -419,3 +419,8 @@ verify_jwt = false
 
 [functions.demo-login]
 verify_jwt = false
+
+# email-webhook は外部の受信サービス（Parseurなど）から呼ばれるため、JWTは付かない。
+# 認証は ?token= の値を profiles.email_import_token と照合することで行う
+[functions.email-webhook]
+verify_jwt = false
