@@ -48,6 +48,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const requestedSavingGoalId = searchParams.get('savingGoal') || ''
   // 「今後の支払い予定」の「記録する」から来た時は、内容を埋めて、保存できたらそちらを済みにする
   const prefillPlannedPaymentId = location.state?.plannedPaymentId || null
+  // メールから検出した候補の「記録する」から来た時は、保存できたら確認待ちから消す
+  const prefillEmailCandidateId = location.state?.emailCandidateId || null
   const prefillCategory = location.state?.prefillCategory || null
   // 支払い予定で選んだ支払い方法（'a:口座id' / 'c:カード名'）。最初の1回だけ一番左より優先する
   const prefillPayMethodRef = useRef(location.state?.prefillPayMethod || null)
@@ -564,6 +566,9 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
         return
       }
       window.dispatchEvent(new Event('plannedPaymentsChanged'))
+    }
+    if (prefillEmailCandidateId) {
+      await supabase.from('email_payment_candidates').update({ status: 'confirmed' }).eq('id', prefillEmailCandidateId).eq('user_id', session.user.id)
     }
     setDone(true)
     setTimeout(() => {

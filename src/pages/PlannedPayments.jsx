@@ -49,6 +49,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const { dm, accentLight, bg, surface, ink, border, inputBg } = getTheme(darkMode, accentColor)
   const { accent, muted, danger } = getReadableColors(darkMode, accentColor)
   const [payments, setPayments] = useState([])
+  const [emailCandidates, setEmailCandidates] = useState([])
   const [categories, setCategories] = useState([])
   const [assets, setAssets] = useState([])
   const [services, setServices] = useState([])
@@ -76,14 +77,16 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
 
   async function fetchAll() {
     const userId = session.user.id
-    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }] = await Promise.all([
+    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }] = await Promise.all([
       supabase.from('planned_payments').select('*').eq('user_id', userId),
       supabase.from('categories').select('*').eq('user_id', userId).eq('type', 'expense').order('sort_order').order('created_at'),
       supabase.from('assets').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
       supabase.from('payment_services').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
       supabase.from('credit_cards').select('*').eq('user_id', userId).order('sort_order'),
+      supabase.from('email_payment_candidates').select('*').eq('user_id', userId).eq('status', 'pending').order('created_at', { ascending: false }),
     ])
     setPayments(paymentData || [])
+    setEmailCandidates(candidateData || [])
     setCategories(categoryData || [])
     setAssets((assetData || []).filter(asset => asset.type !== 'credit'))
     // カード・後払いは payment_services が中心。古い credit_cards にしかないものも足しておく
@@ -143,6 +146,25 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
         prefillPayMethod: payment.pay_method || null,
       },
     })
+  }
+
+  // メールから検出した候補の「記録する」：わかった範囲で埋めた追加画面へ（カード名は登録済みの支払い方法と一致したときだけ）
+  function recordEmailCandidate(candidate) {
+    const matchedService = services.find(service => service.name === candidate.suspected_card_name)
+    navigate('/add', {
+      state: {
+        emailCandidateId: candidate.id,
+        prefillMemo: candidate.suspected_card_name || (candidate.raw_subject || '').slice(0, 40),
+        prefillAmount: candidate.suspected_amount || '',
+        prefillPayMethod: matchedService ? `c:${matchedService.name}` : null,
+      },
+    })
+  }
+
+  async function dismissEmailCandidate(candidate) {
+    const { error } = await supabase.from('email_payment_candidates').update({ status: 'dismissed' }).eq('id', candidate.id).eq('user_id', session.user.id)
+    if (error) setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error) })
+    else setEmailCandidates(current => current.filter(item => item.id !== candidate.id))
   }
 
   async function savePayment() {
@@ -242,6 +264,29 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       <SubPageHeader title="今後の支払い予定" onBack={() => navigate(backTo)} colors={{ accent, accentLight, border, ink }} />
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '14px 16px' }}>
+        {/* メールから検出した候補（確認待ち）。確認して記録するまでは残高・明細に反映されない */}
+        {emailCandidates.length > 0 && (
+          <div style={{ marginBottom: '16px' }}>
+            <div style={{ fontSize: '15px', fontWeight: '800', padding: '0 4px 6px' }}>メールから検出（{emailCandidates.length}件）</div>
+            <div style={listStyle}>
+              {emailCandidates.map((candidate, index) => (
+                <div key={candidate.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {candidate.suspected_card_name || candidate.raw_subject || '内容不明のメール'}
+                    </div>
+                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>
+                      {candidate.suspected_amount ? yen(candidate.suspected_amount) : '金額不明'}{candidate.suspected_date ? `・${shortDate(candidate.suspected_date)}` : ''}
+                    </div>
+                  </div>
+                  <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>無視</button>
+                  <button className="compact" onClick={() => recordEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* 合計と追加ボタンを1行に */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '0 2px 16px' }}>
           <div style={{ flex: 1, minWidth: 0 }}>

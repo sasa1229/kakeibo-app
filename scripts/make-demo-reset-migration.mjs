@@ -134,6 +134,7 @@ begin
   delete from public.push_subscriptions where user_id = v_user;
   delete from public.notification_log where user_id = v_user;
   delete from public.categories where user_id = v_user;
+  delete from public.email_payment_candidates where user_id = v_user;
   delete from auth.identities where user_id = v_user and provider <> 'email';
   update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"demo": true}'::jsonb where id = v_user;
   if v_password is not null and length(v_password) >= 6 then
@@ -143,7 +144,7 @@ begin
   perform public.insert_default_categories(v_user);
   update public.profiles
     set categories_initialized = true, goals_initialized = true, budget_mode = 'calendar', payday = 25,
-        hide_amounts = false, avatar_emoji = null, display_name = 'デモ'
+        hide_amounts = false, avatar_emoji = null, display_name = 'デモ', email_import_token = null
     where id = v_user;
 
   insert into public.assets (user_id, name, type, balance, color, icon, include_in_balance, sort_order) values

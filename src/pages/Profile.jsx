@@ -14,6 +14,7 @@ import { clearLocalBilling, moveLocalBilling, orderServices } from '../lib/payme
 import { getUserErrorMessage } from '../lib/userError'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
 import PushSettings from '../components/PushSettings'
+import EmailImportSettings from '../components/EmailImportSettings'
 import Switch from '../components/Switch'
 import LoginMethods from '../components/LoginMethods'
 import { isDemoUser } from '../lib/demo'
@@ -78,6 +79,7 @@ function MenuIcon({ type }) {
     case 'sun': return <svg {...p}><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
     case 'download': return <svg {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
     case 'calendar': return <svg {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+    case 'mail': return <svg {...p}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 6-10 7L2 6" /></svg>
     default: return <svg {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
   }
 }
@@ -105,6 +107,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [nameEditing, setNameEditing] = useState(false)
   const [nameSaving, setNameSaving] = useState(false)
   const [payday, setPayday] = useState(25)
+  const [emailImportToken, setEmailImportToken] = useState(null)
   const [extraPaydays, setExtraPaydays] = useState([])
   // 削除する給料日の行番号。フェードアウトさせてから実際に消す
   const [removingPaydayIndex, setRemovingPaydayIndex] = useState(null)
@@ -263,6 +266,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       if (profileData.company) setCompany(profileData.company)
       if (profileData.show_credit_info !== undefined) setShowCreditInfo(profileData.show_credit_info !== false)
       if (profileData.accent_color) setAccentColor(profileData.accent_color)
+      setEmailImportToken(profileData.email_import_token || null)
     }
   }
 
@@ -493,6 +497,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               { icon: 'users', color: '#f59e0b', label: '立替を使う', toggle: { on: advanceFeatureOn, onChange: changeAdvanceFeature } },
               { icon: 'users', color: '#f59e0b', label: '立替', value: pendingAdvanceTotal > 0 ? `¥${pendingAdvanceTotal.toLocaleString()}` : '', onClick: () => navigate('/advances') },
               { icon: 'tag', color: '#10b981', label: '自動分類ルール', value: ruleCount > 0 ? `${ruleCount}件` : '', onClick: () => navigate('/rules') },
+              { icon: 'mail', color: '#0ea5e9', label: 'メールからの自動取り込み', value: emailImportToken ? '発行済み' : '', onClick: () => openSettings('emailImport') },
             ],
           },
           {
@@ -629,6 +634,20 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
               sectionHeaderStyle={sectionHeaderStyle}
             />}
 
+        </SubPage>
+      )}
+      {settingsSub === 'emailImport' && (
+        <SubPage title="メールからの自動取り込み" onBack={closeSettings} colors={subPageColors}>
+            {isDemo ? (
+              <div style={{ fontSize: '15px', color: muted, lineHeight: 1.7, padding: '8px 4px' }}>デモでは使えません</div>
+            ) : <EmailImportSettings
+              userId={user.id}
+              token={emailImportToken}
+              onTokenChange={setEmailImportToken}
+              colors={{ accent, accentLight, border, ink, muted }}
+              sectionStyle={sectionStyle}
+              sectionHeaderStyle={sectionHeaderStyle}
+            />}
         </SubPage>
       )}
       {settingsSub === 'look' && (
