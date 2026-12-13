@@ -15,6 +15,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { offlineWriteError } from '../lib/offlinePolicy'
 import { supabase as rawSupabase } from '../lib/supabase'
 import { findMatchingRule, normalizeText } from '../lib/categorizationRules'
+import { ruleToLearn } from '../lib/emailCandidates'
 import { MAX_PEOPLE, MIN_PEOPLE, resolveAdvance } from '../lib/advances'
 import { estimateGoalSaved, goalAmount } from '../lib/goalSavings'
 import { orderServices } from '../lib/paymentServices'
@@ -50,6 +51,8 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const prefillPlannedPaymentId = location.state?.plannedPaymentId || null
   // メールから検出した候補の「記録する」から来た時は、保存できたら確認待ちから消す
   const prefillEmailCandidateId = location.state?.emailCandidateId || null
+  const prefillEmailCandidateKind = location.state?.emailCandidateKind || null
+  const prefillEmailCandidateLabel = location.state?.emailCandidateLabel || ''
   const prefillCategory = location.state?.prefillCategory || null
   // 支払い予定で選んだ支払い方法（'a:口座id' / 'c:カード名'）。最初の1回だけ一番左より優先する
   const prefillPayMethodRef = useRef(location.state?.prefillPayMethod || null)
@@ -569,6 +572,12 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
     }
     if (prefillEmailCandidateId) {
       await supabase.from('email_payment_candidates').update({ status: 'confirmed' }).eq('id', prefillEmailCandidateId).eq('user_id', session.user.id)
+      // 自分で選んだカテゴリを、この利用先の自動分類ルールとして覚える（失敗しても記録には影響しない）
+      const learned = ruleToLearn({
+        kind: prefillEmailCandidateKind, label: prefillEmailCandidateLabel, category: payload.category,
+        chosenByUser: categoryLockedRef.current, rules, categories,
+      })
+      if (learned) await rawSupabase.from('categorization_rules').insert({ ...learned, user_id: session.user.id })
     }
     setDone(true)
     setTimeout(() => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { billingSinceMonth, planBatchRecords, findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+import { ruleToLearn, billingSinceMonth, planBatchRecords, findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
 
 const schedules = [
   { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
@@ -144,4 +144,20 @@ test('まとめて記録：迷う余地のない候補だけを、記録でき�
 test('請求額の照合に使う明細は、3か月前の月初から（年またぎも）', () => {
   assert.equal(billingSinceMonth(new Date(2026, 11, 13)), '2026-09')
   assert.equal(billingSinceMonth(new Date(2027, 1, 5)), '2026-11')
+})
+
+test('カテゴリの自動学習：自分で選んだカード利用だけ、ルールがなければ覚える', () => {
+  const categories = [{ type: 'expense', name: '食費' }, { type: 'expense', name: '日用品' }]
+  const rules = [{ keyword: 'セブン', type: 'expense', category: '食費', sort_order: 3 }]
+  const base = { kind: 'card_usage', label: 'ローソン', category: '食費', chosenByUser: true, rules, categories }
+  assert.deepEqual(ruleToLearn(base), { keyword: 'ローソン', type: 'expense', category: '食費', sort_order: 4 })
+  // 自分で選んでいない（初期値のまま）・カード利用以外・短すぎる利用先・カテゴリなしは覚えない
+  assert.equal(ruleToLearn({ ...base, chosenByUser: false }), null)
+  assert.equal(ruleToLearn({ ...base, kind: 'bank_withdrawal' }), null)
+  assert.equal(ruleToLearn({ ...base, label: 'A' }), null)
+  assert.equal(ruleToLearn({ ...base, label: '' }), null)
+  assert.equal(ruleToLearn({ ...base, category: '' }), null)
+  assert.equal(ruleToLearn({ ...base, category: '存在しない' }), null)
+  // すでに当たるルールがあれば、別のカテゴリを選んでも変えない
+  assert.equal(ruleToLearn({ ...base, label: 'セブンイレブン', category: '日用品' }), null)
 })

@@ -174,3 +174,18 @@ export function billingSinceMonth(now = new Date()) {
   const date = new Date(now.getFullYear(), now.getMonth() - 3, 1)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
+
+// 「記録する」でカテゴリを選んで保存したとき、その利用先を自動分類ルールとして覚えるか。覚えるなら追加するルールを返す。
+// 次から追加画面のカテゴリが自動で決まり、「まとめて記録」の対象にもなる。
+// 間違いを覚えないよう、次の場合だけ：カード利用の候補で、利用先の名前がわかり（2文字以上）、
+// 利用者が自分でカテゴリを選び、その利用先にすでに当たるルールがなく、カテゴリが存在する。
+// 既存のルールと違うカテゴリを選んだ場合は、その1回だけの例外かもしれないので、ルールは変えない
+export function ruleToLearn({ kind, label, category, type = 'expense', chosenByUser, rules = [], categories = [] }) {
+  if (kind !== 'card_usage' || !chosenByUser || !category) return null
+  const keyword = String(label || '').trim().slice(0, 50)
+  if (normalizeText(keyword).length < 2) return null
+  if (findMatchingRule(rules, keyword, type)) return null
+  if (!(categories || []).some(item => item.type === type && item.name === category)) return null
+  const sortOrder = (rules || []).reduce((max, rule) => Math.max(max, rule.sort_order ?? 0), 0) + 1
+  return { keyword, type, category, sort_order: sortOrder }
+}
