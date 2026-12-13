@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findDuplicateTransaction, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+import { findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
 
 const schedules = [
   { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
@@ -91,4 +91,19 @@ test('仕分け：請求額が一致したものは照合済み、ずれたも�
   const result = triageCandidates([billing('ok', 12100), billing('ng', 13000)], { billingTransactions: tx })
   assert.deepEqual(result.reconciled.map(item => item.candidate.id), ['ok'])
   assert.deepEqual(result.review.map(item => item.candidate.id), ['ng'])
+})
+
+test('覚えた利用先：カードと利用先の名前が同じなら、金額が違っても記録不要に分ける', () => {
+  const merchants = [{ id: 'm1', card_name: '三井住友カード', label_key: 'ｋｅｃｏ'.normalize('NFKC').toLowerCase() }]
+  const electric = usage({ suspected_label: 'KECO', suspected_amount: 7421 })
+  assert.equal(learnedMerchantKey(electric), 'keco')
+  assert.equal(matchLearnedMerchant(electric, merchants)?.id, 'm1')
+  // カードが違う・名前が違う・請求額・入金は対象外
+  assert.equal(matchLearnedMerchant(usage({ suspected_label: 'KECO', suspected_card_name: '楽天カード' }), merchants), null)
+  assert.equal(matchLearnedMerchant(usage({ suspected_label: 'KECO2' }), merchants), null)
+  assert.equal(matchLearnedMerchant(usage({ suspected_label: 'KECO', kind: 'card_billing' }), merchants), null)
+  const result = triageCandidates([electric, usage({ id: 'x', suspected_label: '店', suspected_amount: 500 })], { learnedMerchants: merchants })
+  assert.equal(result.recurring.length, 1)
+  assert.equal(result.recurring[0].schedule.learned, true)
+  assert.deepEqual(result.review.map(item => item.candidate.id), ['x'])
 })
