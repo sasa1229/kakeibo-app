@@ -101,14 +101,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     async function fetchPlannedCount() {
       // 未記録の予定に、メールから検出した確認待ちも足す（どちらも「今後の支払い予定」画面で処理する）
       // 定期支出と一致して記録不要になった候補は、件数に入れない
-      const [{ count: planned }, { data: candidates }, { data: schedules }] = await Promise.all([
+      const [{ count: planned }, { data: candidates }, { data: schedules }, { data: billingTransactions }] = await Promise.all([
         rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true })
           .eq('user_id', session.user.id).eq('is_done', false),
-        rawSupabase.from('email_payment_candidates').select('id,kind,suspected_card_name,suspected_label,suspected_amount,raw_subject')
+        rawSupabase.from('email_payment_candidates').select('id,kind,suspected_card_name,suspected_label,suspected_amount,raw_subject,due_date')
           .eq('user_id', session.user.id).eq('status', 'pending'),
         rawSupabase.from('recurring_schedules').select('id,name,amount,credit_card,is_active').eq('user_id', session.user.id),
+        rawSupabase.from('transactions').select('amount,type,is_credit,billing_month,credit_card')
+          .eq('user_id', session.user.id).in('type', ['credit', 'deferred']),
       ])
-      const fromEmail = triageCandidates(candidates || [], { schedules: schedules || [] }).review.length
+      const fromEmail = triageCandidates(candidates || [], { schedules: schedules || [], billingTransactions: billingTransactions || [] }).review.length
       setPlannedCount((planned || 0) + fromEmail)
     }
     fetchPlannedCount()
