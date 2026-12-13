@@ -1,0 +1,19 @@
+# 依存関係の更新PRを、週1回（月曜 9時 JST）まとめて自動で作る。
+# マージは自動では行わない（CIの結果を確認してから、承認のうえでマージする）。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
