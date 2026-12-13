@@ -332,11 +332,11 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
     setExportLoading(true)
     const { data } = await supabase.from('transactions').select('*').eq('user_id', user.id).order('date', { ascending: false })
     if (data) {
-      const typeLabel = { income: '収入', expense: '支出', saving: '貯金', credit: 'クレカ', deferred: '後払い', payment: 'クレカ支払い', transfer_out: '振替出', transfer_in: '振替入' }
+      const typeLabel = { income: '収入', expense: '支出', saving: '貯金', credit: 'クレカ', deferred: '後払い', payment: 'クレカ支払い', transfer_out: '振替出', transfer_in: '振替入', adjustment: '残高調整' }
       const headers = ['日付', '種別', 'カテゴリ', 'メモ', '金額（円）', 'クレカ名', '請求月', '定期']
       const csvRows = data.map(t => [
         t.date, typeLabel[t.type] || t.type, t.category || '',
-        t.memo || '', t.type === 'income' ? t.amount : -t.amount,
+        t.memo || '', (t.type === 'income' || t.type === 'adjustment') ? t.amount : -t.amount,
         t.credit_card || '', t.billing_month || '', t.is_recurring ? '定期' : '',
       ])
       const csv = [headers, ...csvRows].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n')

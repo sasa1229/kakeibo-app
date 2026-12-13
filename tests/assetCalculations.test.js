@@ -20,3 +20,11 @@ test('今月の資産収支でカード利用と引き落としを二重計上�
   ], '2026-07')
   assert.deepEqual(result, { income: 10000, expense: 3000 })
 })
+
+test('残高調整は、増減の向きどおり残高を動かし、月の収入・支出には入らない', async () => {
+  const { getAssetBalanceDelta, calculateAssetMonthlyFlow } = await import('../src/lib/assetCalculations.js')
+  assert.equal(getAssetBalanceDelta({ type: 'adjustment', amount: -1500 }), -1500)
+  assert.equal(getAssetBalanceDelta({ type: 'adjustment', amount: 2000 }), 2000)
+  const flow = calculateAssetMonthlyFlow([{ type: 'adjustment', amount: -1500, asset_id: 'a', date: '2026-12-01' }], '2026-12')
+  assert.deepEqual(flow, { income: 0, expense: 0 })
+})

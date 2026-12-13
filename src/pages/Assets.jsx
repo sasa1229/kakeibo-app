@@ -17,6 +17,7 @@ import ImageCropper, { loadImageForCrop } from '../components/ImageCropper'
 import ActionNotice from '../components/ActionNotice'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getUserErrorMessage } from '../lib/userError'
+import AmountDialog from '../components/AmountDialog'
 import { getAssetBalanceDelta } from '../lib/assetCalculations'
 import { useCountUp } from '../hooks/useCountUp'
 import ColorSwatches from '../components/ColorSwatches'
@@ -107,6 +108,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'bottom')
   const [notice, setNotice] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [adjustAsset, setAdjustAsset] = useState(null)
   const [actionSaving, setActionSaving] = useState(false)
 
   function notify(message) {
@@ -258,6 +260,20 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
     fetchAssets()
   }
 
+  // 実際の残高を入れると、差額を「残高調整」の明細にして残高を合わせる（収入・支出の集計には入らない）
+  async function adjustBalance(asset, actual) {
+    if (!isOnline) { setNotice({ type: 'error', title: '残高を合わせられません', message: '通信できる状態になってから、もう一度お試しください。' }); return false }
+    const { data, error } = await supabase.rpc('adjust_asset_balance', { p_asset_id: asset.id, p_actual_balance: actual, p_date: format(new Date(), 'yyyy-MM-dd') })
+    if (error) {
+      setNotice({ type: 'error', title: '残高を合わせられませんでした', message: getUserErrorMessage(error, '残高の調整に失敗しました') })
+      return false
+    }
+    const diff = Number(data) || 0
+    setNotice({ type: 'success', title: diff === 0 ? 'すでに一致しています' : '残高を合わせました', message: diff === 0 ? '' : `差額 ${diff > 0 ? '＋' : '−'}¥${Math.abs(diff).toLocaleString()} を「残高調整」として記録しました。` })
+    fetchAssets()
+    return true
+  }
+
   async function handleDelete(id) {
     const asset = assets.find(a => a.id === id)
     const { count, error: countError } = await supabase.from('transactions')
@@ -380,7 +396,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
               <div style={{ fontSize: '13px', color: muted, padding: '10px 0 14px' }}>まだありません</div>
             ) : movements.map(t => {
               const delta = getAssetBalanceDelta(t)
-              const label = t.type === 'transfer_in' || t.type === 'transfer_out' ? '振替' : t.type === 'payment' ? `${t.memo || 'クレカ'}の支払い` : (t.memo || t.category)
+              const label = t.type === 'transfer_in' || t.type === 'transfer_out' ? '振替' : t.type === 'payment' ? `${t.memo || 'クレカ'}の支払い` : t.type === 'adjustment' ? '残高調整' : (t.memo || t.category)
               return (
                 <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 0', borderTop: `1px solid ${border}` }}>
                   <span style={{ fontSize: '13px', color: muted, width: '3em', flexShrink: 0 }}>{t.date.slice(5).replace('-', '/')}</span>
@@ -393,6 +409,7 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
 
           <div style={{ display: 'flex', gap: '8px' }}>
             <button onClick={() => navigate(`/add?transferTo=${asset.id}`)} style={{ ...detailAction, background: accent, color: '#fff', border: 'none', fontWeight: '700' }}>振替する</button>
+            <button onClick={() => setAdjustAsset(asset)} style={detailAction}>残高を合わせる</button>
             <button onClick={() => { setForm({ name: asset.name, type: asset.type, balance: asset.balance, color: asset.color, include_in_balance: asset.include_in_balance !== false, currency, image: hasAssetImage(asset) ? asset.icon : '' }); setShowEdit(asset) }} style={detailAction}>編集</button>
             <button onClick={() => handleDelete(asset.id)} style={{ ...detailAction, color: danger }}>削除</button>
           </div>
@@ -655,6 +672,11 @@ export default function Assets({ session, darkMode, accentColor = 'rose' }) {
       </div>
       </>}
       <ActionNotice notice={notice} darkMode={darkMode} accent={accent} onClose={() => setNotice(null)} />
+      {adjustAsset && (
+        <AmountDialog title={`${adjustAsset.name}の実際の残高`} note="いまの残高" initial={Math.max(0, Math.round(Number(adjustAsset.balance) || 0))}
+          onSave={actual => adjustBalance(adjustAsset, actual)} onClose={() => setAdjustAsset(null)}
+          colors={{ surface: card, surface2: dm ? '#1c2030' : '#f5f2ee', border, ink, muted, accent, inputBg: dm ? '#1c2030' : '#fff', danger }} />
+      )}
       <ConfirmDialog dialog={dialog} darkMode={dm} accent={accent} onClose={() => setDialog(null)} />
     </div>
   )
