@@ -14,7 +14,7 @@ import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
 import { orderServices } from '../lib/paymentServices'
 import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
-import { billingSinceMonth, learnedMerchantKey, planBatchRecords, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
+import { billingSinceMonth, learnedMerchantKey, planBatchRecords, planCardPayments, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -100,7 +100,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       supabase.from('transactions').select('id,amount,date').eq('user_id', userId).gte('date', since),
       supabase.from('categorization_rules').select('*').eq('user_id', userId).order('sort_order'),
       // 請求額メールの照合用：クレカ・後払いの明細
-      supabase.from('transactions').select('id,amount,type,is_credit,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']).gte('billing_month', billingSince),
+      supabase.from('transactions').select('id,amount,type,is_credit,is_paid,asset_id,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']).gte('billing_month', billingSince),
       supabase.from('email_recurring_merchants').select('*').eq('user_id', userId),
     ])
     setBillingTransactions(billingData || [])
@@ -274,6 +274,48 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     }
   }
 
+  // 引き落とし日が過ぎた照合済みカードを、1タップで支払い済みにする（口座から引き落とす処理は、ホームの支払いと同じ）
+  const paymentPlans = planCardPayments(triaged.reconciled, billingTransactions, today)
+
+  function askCardPayment(plan) {
+    if (!isOnline) return setNotice(offlineNotice('支払い済みにできません'))
+    setDialog({
+      title: `${plan.cardName}を支払い済みにしますか？`,
+      message: `${Number(plan.month.slice(5))}月分・${plan.items.length}件・合計${yen(plan.total)}。口座から引き落とした記録になります。`,
+      confirmLabel: '支払い済みにする',
+      onConfirm: () => doCardPayment(plan),
+    })
+  }
+
+  async function doCardPayment(plan) {
+    const userId = session.user.id
+    const [{ data: cards }, { data: allAssets }] = await Promise.all([
+      supabase.from('credit_cards').select('*').eq('user_id', userId),
+      supabase.from('assets').select('id,name').eq('user_id', userId),
+    ])
+    const groups = {}
+    for (const transaction of plan.items) {
+      const card = (cards || []).find(item => item.name === transaction.credit_card)
+      const assetId = transaction.asset_id || card?.billing_asset_id || null
+      if (!assetId || !(allAssets || []).some(asset => asset.id === assetId)) {
+        return setNotice({ type: 'error', title: '引き落とし先が未設定です', message: `${plan.cardName}の引き落とし先の口座を、設定のカード管理で選んでください。` })
+      }
+      ;(groups[assetId] ||= []).push(transaction.id)
+    }
+    for (const [assetId, ids] of Object.entries(groups)) {
+      const { error } = await supabase.rpc('process_card_payment', { p_asset_id: assetId, p_transaction_ids: ids, p_date: todayStr() })
+      if (error) {
+        console.error(error)
+        return setNotice({ type: 'error', title: '支払い済みにできませんでした', message: getUserErrorMessage(error, 'カードの引き落としに失敗しました'), onRetry: () => doCardPayment(plan) })
+      }
+    }
+    await supabase.from('email_payment_candidates').update({ status: 'confirmed' }).eq('id', plan.candidate.id).eq('user_id', userId)
+    setEmailCandidates(current => current.filter(item => item.id !== plan.candidate.id))
+    setBillingTransactions(current => current.map(item => plan.items.some(paid => paid.id === item.id) ? { ...item, is_paid: true } : item))
+    window.dispatchEvent(new Event('plannedPaymentsChanged'))
+    setNotice({ type: 'success', title: `${plan.cardName}を支払い済みにしました`, message: '口座の残高に反映しました。' })
+  }
+
   async function dismissRecurringCandidates(items = triaged.recurring) {
     const ids = items.map(item => item.candidate.id)
     if (ids.length === 0) return
@@ -420,6 +462,23 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                   </div>
                 )
               })}
+            </div>
+          </div>
+        )}
+
+        {paymentPlans.length > 0 && (
+          <div style={{ marginBottom: '16px' }}>
+            <div style={{ padding: '0 4px 6px', fontSize: '15px', fontWeight: '800' }}>引き落とし日が過ぎました</div>
+            <div style={listStyle}>
+              {paymentPlans.map((plan, index) => (
+                <div key={plan.candidate.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '15px', fontWeight: '700' }}>{plan.cardName} {Number(plan.month.slice(5))}月分</div>
+                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>{yen(plan.total)}・請求額のお知らせと一致</div>
+                  </div>
+                  <button className="compact" onClick={() => askCardPayment(plan)} style={{ flexShrink: 0, padding: '8px 14px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>支払い済みにする</button>
+                </div>
+              ))}
             </div>
           </div>
         )}

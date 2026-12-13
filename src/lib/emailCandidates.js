@@ -77,3 +77,25 @@ export function ruleToLearn({ kind, label, category, type = 'expense', chosenByU
   const sortOrder = (rules || []).reduce((max, rule) => Math.max(max, rule.sort_order ?? 0), 0) + 1
   return { keyword, type, category, sort_order: sortOrder }
 }
+
+// 照合済みの請求額メールのうち、引き落とし日が過ぎて、アプリ側がまだ未払いのカード・月を拾う。
+// 「引き落とし日の翌日以降に、1タップで支払い済みにする」ための候補。勝手に支払い済みにはしない
+export function planCardPayments(reconciledItems, billingTransactions, today) {
+  const plans = []
+  for (const item of reconciledItems || []) {
+    const candidate = item.candidate
+    if (!candidate?.due_date || String(candidate.due_date) >= today) continue
+    const card = normalizeText(candidate.suspected_card_name)
+    const month = String(candidate.due_date).slice(0, 7)
+    const items = (billingTransactions || []).filter(transaction =>
+      !transaction.is_paid && Number(transaction.amount) > 0
+      && String(transaction.billing_month || '').trim() === month
+      && normalizeText(transaction.credit_card) === card)
+    if (items.length === 0) continue
+    plans.push({
+      candidate, cardName: candidate.suspected_card_name, month, items,
+      total: items.reduce((sum, transaction) => sum + Number(transaction.amount), 0),
+    })
+  }
+  return plans
+}
