@@ -20,7 +20,6 @@ const Analysis = lazyPage(() => import('./pages/Analysis'))
 const Goals = lazyPage(() => import('./pages/Goals'))
 const Profile = lazyPage(() => import('./pages/Profile'))
 const Assets = lazyPage(() => import('./pages/Assets'))
-const Setup = lazyPage(() => import('./pages/Setup'))
 const Budget = lazyPage(() => import('./pages/BudgetSimple'))
 const RecurringSettings = lazyPage(() => import('./pages/RecurringSettings'))
 const PlannedPayments = lazyPage(() => import('./pages/PlannedPayments'))
@@ -308,7 +307,6 @@ export default function App() {
               <Route path="/goals" element={<Goals {...commonProps} />} />
               <Route path="/profile" element={<Profile session={session} darkMode={darkMode} toggleDarkMode={toggleDarkMode} setAppAccentColor={setAccentColor} />} />
               <Route path="/assets" element={<Assets {...commonProps} />} />
-              <Route path="/setup" element={<Setup {...commonProps} />} />
               <Route path="/budget" element={<Budget {...commonProps} />} />
               <Route path="/recurring" element={<RecurringSettings {...commonProps} />} />
               <Route path="/planned-payments" element={<PlannedPayments {...commonProps} />} />
