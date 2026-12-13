@@ -85,7 +85,7 @@ export const RECORD_HOUR_OPTIONS = [18, 19, 20, 21, 22, 23]
 
 export async function loadNotificationSettings(userId) {
   const { data, error } = await supabase.from('notification_settings')
-    .select('card_reminder_enabled, card_reminder_days_before, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled')
+    .select('card_reminder_enabled, card_reminder_days_before, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled, pending_email_enabled')
     .eq('user_id', userId).maybeSingle()
   if (error) throw error
   return {
@@ -95,6 +95,7 @@ export async function loadNotificationSettings(userId) {
     recordHour: data?.record_reminder_hour ?? 21,
     budgetEnabled: data?.budget_alert_enabled ?? false,
     weeklyEnabled: data?.weekly_review_enabled ?? false,
+    pendingEmailEnabled: data?.pending_email_enabled ?? false,
   }
 }
 
@@ -107,6 +108,7 @@ export async function saveNotificationSettings(userId, settings) {
     record_reminder_hour: settings.recordHour,
     budget_alert_enabled: settings.budgetEnabled,
     weekly_review_enabled: settings.weeklyEnabled,
+    pending_email_enabled: settings.pendingEmailEnabled ?? false,
     updated_at: new Date().toISOString(),
   }, { onConflict: 'user_id' })
   if (error) throw error

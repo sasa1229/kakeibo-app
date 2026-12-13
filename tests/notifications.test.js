@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { budgetPeriod, buildBudgetAlerts, buildWeeklyReview, categoryLimits, jstDayStartIso, jstParts, spendingByCategory } from '../supabase/functions/_shared/notifications.js'
+import { PENDING_EMAIL_HOUR, buildPendingEmailNotice, budgetPeriod, buildBudgetAlerts, buildWeeklyReview, categoryLimits, jstDayStartIso, jstParts, spendingByCategory } from '../supabase/functions/_shared/notifications.js'
 
 test('日本時間の日付・時・曜日と、その日の0時（UTC）', () => {
   assert.deepEqual(jstParts(new Date('2026-11-15T11:30:00Z')), { dateKey: '2026-11-15', hour: 20, weekday: 0 })
@@ -55,4 +55,13 @@ test('週1回の振り返りは今週と先週を比べ、気を付けたいカ�
     limits: { 食費: 10000, 娯楽: 2000 }, spending: { 食費: 7000, 娯楽: 2500 },
   })
   assert.equal(review.body, '今週の支出 ¥5,000（先週より +¥1,000）。気を付けたいカテゴリ：娯楽')
+})
+
+test('確認待ちのお知らせは、確認が必要なものがあるときだけ', () => {
+  assert.equal(PENDING_EMAIL_HOUR, 19)
+  assert.equal(buildPendingEmailNotice(0), null)
+  assert.equal(buildPendingEmailNotice(undefined), null)
+  assert.deepEqual(buildPendingEmailNotice(3), {
+    title: 'メールから検出した支払いの確認待ち', body: '3件あります。内容を確認して記録しましょう', url: '/planned-payments',
+  })
 })

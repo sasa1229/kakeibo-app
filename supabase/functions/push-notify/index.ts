@@ -2,9 +2,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 import { addDaysToKey, buildCardReminders, mergeCardSettings } from '../_shared/cardReminders.js'
 import {
-  BUDGET_ALERT_HOURS, WEEKLY_REVIEW_HOUR, budgetPeriod, buildBudgetAlerts, buildWeeklyReview,
+  BUDGET_ALERT_HOURS, PENDING_EMAIL_HOUR, WEEKLY_REVIEW_HOUR, budgetPeriod, buildBudgetAlerts, buildPendingEmailNotice, buildWeeklyReview,
   categoryLimits, jstDayStartIso, jstParts, spendingByCategory,
 } from '../_shared/notifications.js'
+import { billingSinceMonth, triageCandidates } from '../_shared/emailTriage.js'
 import { createRunLog } from '../_shared/runLog.js'
 
 const corsHeaders = {
@@ -112,8 +113,8 @@ async function runScheduled(admin: ReturnType<typeof createClient>) {
   // 記録のリマインド・予算の通知・週1回の振り返り
   const { data: others, error: othersError } = await admin
     .from('notification_settings')
-    .select('user_id, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled')
-    .or('record_reminder_enabled.eq.true,budget_alert_enabled.eq.true,weekly_review_enabled.eq.true')
+    .select('user_id, record_reminder_enabled, record_reminder_hour, budget_alert_enabled, weekly_review_enabled, pending_email_enabled')
+    .or('record_reminder_enabled.eq.true,budget_alert_enabled.eq.true,weekly_review_enabled.eq.true,pending_email_enabled.eq.true')
   if (othersError) throw othersError
   for (const setting of others ?? []) {
     try {
@@ -132,7 +133,7 @@ async function runScheduled(admin: ReturnType<typeof createClient>) {
 
 type HabitSetting = {
   user_id: string; record_reminder_enabled: boolean; record_reminder_hour: number
-  budget_alert_enabled: boolean; weekly_review_enabled: boolean
+  budget_alert_enabled: boolean; weekly_review_enabled: boolean; pending_email_enabled: boolean
 }
 
 async function notifyHabits(
@@ -143,7 +144,8 @@ async function notifyHabits(
   const wantRecord = setting.record_reminder_enabled && hour === setting.record_reminder_hour
   const wantWeekly = setting.weekly_review_enabled && weekday === 0 && hour === WEEKLY_REVIEW_HOUR
   const wantBudget = setting.budget_alert_enabled && hour >= BUDGET_ALERT_HOURS[0] && hour <= BUDGET_ALERT_HOURS[1]
-  if (!wantRecord && !wantWeekly && !wantBudget) return 0
+  const wantPending = setting.pending_email_enabled && hour === PENDING_EMAIL_HOUR
+  if (!wantRecord && !wantWeekly && !wantBudget && !wantPending) return 0
 
   const subscriptions = await loadSubscriptions(admin, userId)
   if (subscriptions.length === 0) return 0
@@ -158,6 +160,17 @@ async function notifyHabits(
     if (!count) {
       sent += await sendOnce(admin, subscriptions, userId, 'record', todayKey, todayKey, {
         title: '今日の支出を記録しましたか？', body: '1分で記録しておきましょう', url: '/add', tag: `record-${todayKey}`,
+      })
+    }
+  }
+
+  // 確認待ち：アプリの確認待ち画面と同じ仕分けで、確認が必要なもの（定期支出と一致・請求額が一致を除く）がある日だけ
+  if (wantPending) {
+    const count = await countPendingEmailCandidates(admin, userId, todayKey)
+    const notice = buildPendingEmailNotice(count)
+    if (notice) {
+      sent += await sendOnce(admin, subscriptions, userId, 'pending_email', todayKey, todayKey, {
+        title: notice.title, body: notice.body, url: notice.url, tag: `pending-email-${todayKey}`,
       })
     }
   }
@@ -198,6 +211,22 @@ async function notifyHabits(
     })
   }
   return sent
+}
+
+async function countPendingEmailCandidates(admin: ReturnType<typeof createClient>, userId: string, todayKey: string) {
+  const [{ data: candidates, error }, { data: schedules }, { data: merchants }, { data: billing }] = await Promise.all([
+    admin.from('email_payment_candidates')
+      .select('id, kind, suspected_card_name, suspected_label, suspected_amount, due_date, raw_subject')
+      .eq('user_id', userId).eq('status', 'pending'),
+    admin.from('recurring_schedules').select('id, name, amount, credit_card, is_active').eq('user_id', userId),
+    admin.from('email_recurring_merchants').select('card_name, label_key').eq('user_id', userId),
+    admin.from('transactions').select('amount, type, is_credit, billing_month, credit_card')
+      .eq('user_id', userId).in('type', ['credit', 'deferred']).gte('billing_month', billingSinceMonth(new Date(todayKey + 'T00:00:00Z'))),
+  ])
+  if (error) throw error
+  return triageCandidates(candidates ?? [], {
+    schedules: schedules ?? [], learnedMerchants: merchants ?? [], billingTransactions: billing ?? [],
+  }).review.length
 }
 
 // 先にログを入れて二重送信を防ぐ。1台にも届かなければログを戻して次回に再送する
