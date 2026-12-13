@@ -8,6 +8,7 @@ const PERIOD_PREFIX = '__period:'
 const JST_MS = 9 * 60 * 60 * 1000
 
 export const WEEKLY_REVIEW_HOUR = 20
+export const PENDING_EMAIL_HOUR = 19
 export const BUDGET_ALERT_HOURS = [8, 22] // 夜中には送らない（この間の時間だけ）
 
 export function jstParts(now = new Date()) {
@@ -117,5 +118,15 @@ export function buildWeeklyReview({ transactions, todayKey, limits, spending }) 
   return {
     ref: todayKey, title: '今週の振り返り', url: '/home',
     body: `今週の支出 ${formatYen(thisWeek)}${compare}${watch.length ? `。気を付けたいカテゴリ：${watch.join('、')}` : ''}`,
+  }
+}
+
+// 確認待ち（メールから検出した支払い）のお知らせ。確認が必要なものがないときは null（送らない）
+export function buildPendingEmailNotice(count) {
+  if (!count || count <= 0) return null
+  return {
+    title: 'メールから検出した支払いの確認待ち',
+    body: `${count}件あります。内容を確認して記録しましょう`,
+    url: '/planned-payments',
   }
 }

@@ -28,7 +28,7 @@ function pushErrorMessage(error) {
 export default function PushSettings({ userId, colors, sectionStyle, sectionHeaderStyle }) {
   const { accent, accentLight, border, ink, muted, inputBg } = colors
   const support = getPushSupport()
-  const [settings, setSettings] = useState({ enabled: false, daysBefore: 3, recordEnabled: false, recordHour: 21, budgetEnabled: false, weeklyEnabled: false })
+  const [settings, setSettings] = useState({ enabled: false, daysBefore: 3, recordEnabled: false, recordHour: 21, budgetEnabled: false, weeklyEnabled: false, pendingEmailEnabled: false })
   const [deviceOn, setDeviceOn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
@@ -61,7 +61,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
       } else {
         await enablePush()
         // はじめて ON にしたときは、カード引き落としのお知らせを ON にする（以前と同じ）
-        const anyOn = settings.enabled || settings.recordEnabled || settings.budgetEnabled || settings.weeklyEnabled
+        const anyOn = settings.enabled || settings.recordEnabled || settings.budgetEnabled || settings.weeklyEnabled || settings.pendingEmailEnabled
         const next = anyOn ? settings : { ...settings, enabled: true }
         await saveNotificationSettings(userId, next)
         setSettings(next)
@@ -159,6 +159,7 @@ export default function PushSettings({ userId, colors, sectionStyle, sectionHead
                   </select>)}
                 {row('予算の通知', '予算の8割・超えたとき', settings.budgetEnabled, () => update({ budgetEnabled: !settings.budgetEnabled }))}
                 {row('週1回の振り返り', '日曜20時に今週のふりかえり', settings.weeklyEnabled, () => update({ weeklyEnabled: !settings.weeklyEnabled }))}
+                {row('確認待ちのお知らせ', 'メールから検出した確認待ちがある日の19時', settings.pendingEmailEnabled, () => update({ pendingEmailEnabled: !settings.pendingEmailEnabled }))}
                 <button onClick={sendTest} disabled={busy}
                   style={{ width: '100%', marginTop: '4px', padding: '10px', background: 'none', border: `1px solid ${border}`, borderRadius: '12px', fontSize: '15px', color: ink, cursor: busy ? 'default' : 'pointer' }}>
                   この端末にテスト通知を送る
