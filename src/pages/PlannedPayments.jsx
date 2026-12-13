@@ -178,6 +178,8 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     navigate('/add', {
       state: {
         emailCandidateId: candidate.id,
+        emailCandidateKind: candidate.kind,
+        emailCandidateLabel: candidate.suspected_label || '',
         prefillMemo: candidate.suspected_label || candidate.suspected_card_name || (candidate.raw_subject || '').slice(0, 40),
         prefillAmount: candidate.suspected_amount || '',
         prefillType: candidate.kind === 'bank_deposit' ? 'income' : 'expense',
