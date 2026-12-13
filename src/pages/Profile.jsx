@@ -511,6 +511,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
           {
             title: 'アプリの設定',
             rows: [
+              { icon: 'coin', color: '#10b981', label: '口座・カードの初期設定', value: '', onClick: () => navigate('/setup') },
               { icon: 'card', color: '#3b82f6', label: '給料日・カード', value: [payday, ...extraPaydays.map(extra => extra.day)].map(day => `${day}日`).join('・'), onClick: () => openSettings('payday') },
               { icon: 'bell', color: '#ef4444', label: 'スマホ通知', value: notifyOn ? 'オン' : 'オフ', onClick: () => openSettings('push') },
               { icon: darkMode ? 'moon' : 'sun', color: '#6366f1', label: '見た目', value: darkMode ? 'ダーク' : 'ライト', onClick: () => openSettings('look') },
