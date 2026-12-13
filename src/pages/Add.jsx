@@ -519,6 +519,15 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
       setLoading(false)
       return
     }
+    // 引き落とし先が未設定のカード・後払いは、今回選んだ口座を設定として覚える（次からは聞かれない。失敗しても明細は保存済み）
+    if (tab === 'deferred' && deferredBillingAssetId) {
+      const service = paymentServices.find(item => item.name === cardName)
+      if (service && !service.billing_asset_id) {
+        const { error: rememberError } = await rawSupabase.from('payment_services')
+          .update({ billing_asset_id: deferredBillingAssetId }).eq('id', service.id).eq('user_id', session.user.id)
+        if (!rememberError) setPaymentServices(current => current.map(item => item.id === service.id ? { ...item, billing_asset_id: deferredBillingAssetId } : item))
+      }
+    }
     // その場でもらった場合は、受け取りも続けて記録する（失敗しても明細は保存済み）
     let receiveError = null
     if (adv) {

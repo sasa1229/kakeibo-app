@@ -458,6 +458,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
 
   const allPaydays = [profile.payday || 25, ...(Array.isArray(profile.extra_paydays) ? profile.extra_paydays.map(extra => extra.day) : [])]
   const daysToPayday = daysUntilNearest(allPaydays)
+  const unsetCards = cardSettings.filter(card => card.name && (!card.billing_day || !card.billing_asset_id)).map(card => card.name)
   const daysToCreditPayday = daysUntilNearest(cardSettings.map(card => card.billing_day))
   const showCredit = profile.show_credit_info !== false
   const pendingAdvance = pendingAdvances(allTransactions, advanceReceipts)
@@ -756,6 +757,13 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
             <> · クレカ支払いまで <span style={{ color: daysToCreditPayday <= 3 ? danger : ink, fontWeight: '700' }}>{daysToCreditPayday === 0 ? '今日' : `あと${daysToCreditPayday}日`}</span></>
           )}
         </div>
+
+        {/* カードの引き落とし日か引き落とし先が未設定なら知らせる（支払い済みにするときに困らないように） */}
+        {unsetCards.length > 0 && (
+          <button className="compact" onClick={() => navigate('/profile')} style={{ width: '100%', textAlign: 'left', margin: '0 0 8px', padding: '8px 12px', borderRadius: '12px', border: `1px solid ${border}`, background: surface, color: ink, fontSize: '12px', cursor: 'pointer' }}>
+            <span style={{ color: danger, fontWeight: '700' }}>設定が必要です</span>{" "}{unsetCards.slice(0, 2).join('・')}{unsetCards.length > 2 ? `ほか${unsetCards.length - 2}件` : ''}の引き落とし日・引き落とし先が未設定です →
+          </button>
+        )}
 
         {/* 収入・支出・貯金：3つに区切って、見出しの下に金額 */}
         {loading && !hasData ? (
