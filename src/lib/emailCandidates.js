@@ -167,3 +167,10 @@ export function planBatchRecords(reviewItems, { services = [], rules = [], categ
   }
   return plans
 }
+
+// 請求額の照合に使う明細の取得範囲。請求月（"YYYY-MM"）が、この月以降のものだけ取る。
+// 引き落とし日はメール受信日の近く（前後1〜2か月）なので、3か月前から見れば足りる
+export function billingSinceMonth(now = new Date()) {
+  const date = new Date(now.getFullYear(), now.getMonth() - 3, 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
