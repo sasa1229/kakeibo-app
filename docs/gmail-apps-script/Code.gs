@@ -35,6 +35,7 @@ function forwardToKakeibo() {
         payload: JSON.stringify({
           from: message.getFrom(),
           subject: message.getSubject(),
+          message_id: message.getId(), // 同じメールを二重に取り込まないための目印
           body: message.getPlainBody().slice(0, MAX_BODY),
         }),
       })

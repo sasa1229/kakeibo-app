@@ -50,6 +50,8 @@ async function handle(req: Request, run: ReturnType<typeof createRunLog> & { rea
 
     const subject = pickText(payload, ['subject', 'Subject'])
     const from = pickText(payload, ['from', 'From', 'sender'])
+    // メール固有のID（Apps Scriptが送ってくる）。同じメールの二重取り込みを防ぐ
+    const messageId = pickText(payload, ['message_id', 'messageId'])
     const bodyText = pickText(payload, ['body', 'text', 'body_plain', 'plain', 'stripped-text'])
       || stripHtml(pickText(payload, ['html', 'body_html', 'stripped-html']))
 
@@ -91,7 +93,13 @@ async function handle(req: Request, run: ReturnType<typeof createRunLog> & { rea
       suspected_date: pickText(payload, ['date', 'used_on']) || guessDate(`${subject}\n${bodyText}`),
     }
 
-    const { error: insertError } = await admin.from('email_payment_candidates').insert(candidate)
+    const { error: insertError } = await admin.from('email_payment_candidates')
+      .insert(messageId ? { ...candidate, message_id: messageId } : candidate)
+    // 一意制約（同じユーザー・同じメールID）に当たったら、すでに取り込み済みなので何もしない
+    if (insertError?.code === '23505' && messageId) {
+      run.count('duplicate')
+      return json({ ok: true, duplicate: true })
+    }
     if (insertError) throw insertError
     run.count('inserted')
 
