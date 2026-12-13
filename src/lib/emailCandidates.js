@@ -1,0 +1,89 @@
+// メールから検出した候補（email_payment_candidates）の仕分け。画面に依存しない純粋関数だけを置く。
+//   ・定期支出（サブスクなど）と確実に一致する候補 … すでに月初に一括で記録しているので「記録不要」に分ける
+//     （可能性だけのものは確認待ちに残し、「定期支出の可能性」の目印を付ける）
+//   ・既存の明細と金額・日付が近い候補 … 「記録済みの可能性」の目印を付ける（自動では除外しない）
+//   ・自動分類ルールに当たる候補 … 「記録する」で開く追加画面のカテゴリを先に決める
+// どれも残高・明細には触れない。迷うときは「確認待ち」に残す（記録漏れより、確認の手間のほうが安全）。
+
+import { findMatchingRule, normalizeText } from './categorizationRules.js'
+
+// 定期支出と照らし合わせる種別（請求額のお知らせ・入金は対象外）
+const RECURRING_KINDS = ['card_usage', 'bank_withdrawal']
+const DUPLICATE_DAYS = 1
+
+function dayNumber(value) {
+  const time = Date.parse(`${String(value).slice(0, 10)}T00:00:00Z`)
+  return Number.isFinite(time) ? Math.round(time / 86400000) : null
+}
+
+// 定期支出（有効なもの）との照合。{ schedule, strength } か null を返す。
+//   strong（確実）… 利用先の名前・金額が同じで、カードもわかる範囲で同じ。「記録不要」に分けてよい
+//   weak（可能性）… 名前だけ一致（金額が違う・わからない）／同じカード・同じ金額だが名前が違う。
+//                    表記ゆれ・値上げ・たまたま同額の買い物かもしれないので、確認待ちに残して目印だけ付ける
+export function matchRecurringSchedule(candidate, schedules) {
+  if (!RECURRING_KINDS.includes(candidate.kind)) return null
+  const amount = Number(candidate.suspected_amount) || null
+  const label = normalizeText(candidate.suspected_label)
+  const subject = normalizeText(candidate.raw_subject)
+  const card = normalizeText(candidate.suspected_card_name)
+
+  let weak = null
+  for (const schedule of schedules || []) {
+    if (schedule.is_active === false) continue
+    const scheduleAmount = Number(schedule.amount) || null
+    const knownAmounts = amount !== null && scheduleAmount !== null
+    const sameAmount = knownAmounts && amount === scheduleAmount
+    const scheduleCard = normalizeText(schedule.credit_card)
+    const cardConflict = Boolean(card && scheduleCard && card !== scheduleCard)
+
+    const name = normalizeText(schedule.name)
+    const nameMatches = name.length >= 2 && (
+      (label.length >= 2 && (label.includes(name) || name.includes(label))) ||
+      subject.includes(name)
+    )
+    if (nameMatches && sameAmount && !cardConflict) return { schedule, strength: 'strong' }
+    if (!weak && (nameMatches || (sameAmount && card && card === scheduleCard))) weak = { schedule, strength: 'weak' }
+  }
+  return weak
+}
+
+// 既存の明細に、同じ金額で日付が近いものがあれば、その明細を返す（利用日がわからない候補は照合しない）
+export function findDuplicateTransaction(candidate, transactions) {
+  if (!['card_usage', 'bank_withdrawal'].includes(candidate.kind)) return null
+  const amount = Number(candidate.suspected_amount)
+  const day = candidate.suspected_date ? dayNumber(candidate.suspected_date) : null
+  if (!amount || day === null) return null
+  return (transactions || []).find(transaction => {
+    if (Number(transaction.amount) !== amount) return false
+    const transactionDay = dayNumber(transaction.date)
+    return transactionDay !== null && Math.abs(transactionDay - day) <= DUPLICATE_DAYS
+  }) || null
+}
+
+// 追加画面を開く前に決めておけるカテゴリ（支出の候補で、ルールに当たり、カテゴリが存在するときだけ）
+export function suggestCandidateCategory(candidate, rules, categories) {
+  if (candidate.kind === 'bank_deposit' || candidate.kind === 'card_billing') return null
+  const rule = findMatchingRule(rules, candidate.suspected_label || candidate.raw_subject, 'expense')
+  if (!rule) return null
+  return (categories || []).some(category => category.type === 'expense' && category.name === rule.category) ? rule.category : null
+}
+
+// 確認待ちを「確認が必要なもの」と「定期支出と一致（記録不要）」に分ける。
+// 確実に一致したものだけ分け、可能性があるだけのものは確認待ちに残して目印（possibleRecurring）を付ける
+export function triageCandidates(candidates, { schedules = [], transactions = [] } = {}) {
+  const review = []
+  const recurring = []
+  for (const candidate of candidates || []) {
+    const match = matchRecurringSchedule(candidate, schedules)
+    if (match?.strength === 'strong') {
+      recurring.push({ candidate, schedule: match.schedule })
+      continue
+    }
+    review.push({
+      candidate,
+      duplicate: findDuplicateTransaction(candidate, transactions),
+      possibleRecurring: match ? match.schedule : null,
+    })
+  }
+  return { review, recurring }
+}

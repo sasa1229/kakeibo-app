@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { findDuplicateTransaction, matchRecurringSchedule, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+
+const schedules = [
+  { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
+  { id: 's2', name: 'ジム', amount: 8000, credit_card: null, is_active: true },
+  { id: 's3', name: '昔のサービス', amount: 500, credit_card: '三井住友カード', is_active: false },
+]
+const usage = (extra = {}) => ({ id: 'c', kind: 'card_usage', suspected_card_name: '三井住友カード', suspected_label: 'NETFLIX.COM', suspected_amount: 1490, suspected_date: '2026-12-12', raw_subject: 'ご利用のお知らせ', ...extra })
+
+const strength = (candidate) => matchRecurringSchedule(candidate, schedules)?.strength ?? null
+
+test('名前・金額・カードが同じなら確実（大文字小文字・全角半角は無視）', () => {
+  assert.equal(matchRecurringSchedule(usage(), schedules)?.schedule.id, 's1')
+  assert.equal(strength(usage()), 'strong')
+  assert.equal(strength(usage({ suspected_label: 'ＮＥＴＦＬＩＸ' })), 'strong')
+})
+
+test('金額が違う・わからない場合は名前が同じでも「可能性」止まり', () => {
+  assert.equal(strength(usage({ suspected_amount: 2000 })), 'weak')
+  assert.equal(strength(usage({ suspected_amount: null })), 'weak')
+})
+
+test('名前が同じでもカードが違えば確実とはしない', () => {
+  assert.equal(strength(usage({ suspected_card_name: '楽天カード' })), 'weak')
+})
+
+test('名前が違っても同じカード・同じ金額なら「可能性」止まり（たまたま同額の買い物を隠さない）', () => {
+  assert.equal(strength(usage({ suspected_label: 'ABC' })), 'weak')
+  assert.equal(strength(usage({ suspected_label: 'ABC', suspected_card_name: '楽天カード' })), null)
+})
+
+test('無効な定期支出・請求額・入金は対象外', () => {
+  assert.equal(strength(usage({ suspected_label: '昔のサービス', suspected_amount: 500 })), null)
+  assert.equal(strength(usage({ kind: 'card_billing' })), null)
+  assert.equal(strength(usage({ kind: 'bank_deposit' })), null)
+})
+
+test('短すぎる名前では一致させない', () => {
+  assert.equal(matchRecurringSchedule(usage({ suspected_label: 'A', suspected_amount: 100, suspected_card_name: null }), [{ name: 'A', amount: 100 }]), null)
+})
+
+test('既存の明細と同額・前後1日なら重複の可能性', () => {
+  const transactions = [{ id: 't1', amount: 3200, date: '2026-12-11' }, { id: 't2', amount: 3200, date: '2026-12-01' }]
+  const candidate = usage({ suspected_label: '店', suspected_amount: 3200, suspected_date: '2026-12-12' })
+  assert.equal(findDuplicateTransaction(candidate, transactions)?.id, 't1')
+  assert.equal(findDuplicateTransaction({ ...candidate, suspected_date: '2026-12-14' }, transactions), null)
+  assert.equal(findDuplicateTransaction({ ...candidate, suspected_date: null }, transactions), null)
+  assert.equal(findDuplicateTransaction({ ...candidate, suspected_amount: null }, transactions), null)
+})
+
+test('仕分け：確実な一致だけ分け、可能性は残して目印、重複も目印', () => {
+  const normal = usage({ id: 'n', suspected_label: '店', suspected_amount: 3200, suspected_card_name: null })
+  const maybe = usage({ id: 'm', suspected_amount: 1600 })
+  const result = triageCandidates([usage(), normal, maybe], { schedules, transactions: [{ id: 't', amount: 3200, date: '2026-12-12' }] })
+  assert.deepEqual(result.recurring.map(item => item.candidate.id), ['c'])
+  assert.deepEqual(result.review.map(item => item.candidate.id), ['n', 'm'])
+  assert.equal(result.review[0].duplicate.id, 't')
+  assert.equal(result.review[0].possibleRecurring, null)
+  assert.equal(result.review[1].possibleRecurring.id, 's1')
+})
+
+test('カテゴリはルールに当たり、カテゴリが存在するときだけ', () => {
+  const rules = [{ keyword: 'セブン', type: 'expense', category: 'コンビニ', sort_order: 0 }]
+  const categories = [{ type: 'expense', name: 'コンビニ' }]
+  assert.equal(suggestCandidateCategory(usage({ suspected_label: 'セブンイレブン' }), rules, categories), 'コンビニ')
+  assert.equal(suggestCandidateCategory(usage({ suspected_label: 'セブンイレブン' }), rules, []), null)
+  assert.equal(suggestCandidateCategory(usage({ kind: 'bank_deposit', suspected_label: 'セブン' }), rules, categories), null)
+})
