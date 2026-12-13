@@ -14,7 +14,7 @@ import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
 import { orderServices } from '../lib/paymentServices'
 import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
-import { learnedMerchantKey, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
+import { learnedMerchantKey, planBatchRecords, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -237,6 +237,39 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     window.dispatchEvent(new Event('plannedPaymentsChanged'))
   }
 
+  // 迷う余地のない候補（登録済みカード・ルールでカテゴリ決定・重複や定期支出の目印なし）を、まとめて記録する
+  const batchPlans = planBatchRecords(triaged.review, { services, rules, categories })
+
+  function askBatchRecord() {
+    if (!isOnline) return setNotice(offlineNotice('記録できません'))
+    const lines = batchPlans.map(({ payload }) => `・${shortDate(payload.date)} ${payload.memo} ${yen(payload.amount)}（${payload.credit_card}・${payload.category}）`)
+    setDialog({
+      title: `${batchPlans.length}件をまとめて記録しますか？`,
+      message: `${lines.join('\n')}\n\n記録すると明細と請求額に反映されます。`,
+      confirmLabel: `${batchPlans.length}件を記録する`,
+      onConfirm: doBatchRecord,
+    })
+  }
+
+  async function doBatchRecord() {
+    const failed = []
+    const done = []
+    for (const { candidate, payload } of batchPlans) {
+      const { error } = await supabase.from('transactions').insert({ ...payload, user_id: session.user.id })
+      if (error) { failed.push(candidate); continue }
+      // 明細は保存済み。候補を「記録済み」にできなくても、重複の目印で気づけるので続ける
+      await supabase.from('email_payment_candidates').update({ status: 'confirmed' }).eq('id', candidate.id).eq('user_id', session.user.id)
+      done.push(candidate.id)
+    }
+    setEmailCandidates(current => current.filter(item => !done.includes(item.id)))
+    window.dispatchEvent(new Event('plannedPaymentsChanged'))
+    if (failed.length > 0) {
+      setNotice({ type: 'error', title: `${failed.length}件を記録できませんでした`, message: `${done.length}件は記録しました。残りは確認待ちに残っています。もう一度お試しください。` })
+    } else {
+      setNotice({ type: 'success', title: `${done.length}件を記録しました`, message: '明細で確認できます。' })
+    }
+  }
+
   async function dismissRecurringCandidates(items = triaged.recurring) {
     const ids = items.map(item => item.candidate.id)
     if (ids.length === 0) return
@@ -357,7 +390,12 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
         {/* メールから検出した候補（確認待ち）。確認して記録するまでは残高・明細に反映されない */}
         {triaged.review.length > 0 && (
           <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: '800', padding: '0 4px 6px' }}>メールから検出（{triaged.review.length}件）</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 4px 6px' }}>
+              <span style={{ flex: 1, fontSize: '15px', fontWeight: '800' }}>メールから検出（{triaged.review.length}件）</span>
+              {batchPlans.length >= 2 && (
+                <button className="compact" onClick={askBatchRecord} style={{ flexShrink: 0, padding: '6px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>{batchPlans.length}件をまとめて記録</button>
+              )}
+            </div>
             <div style={listStyle}>
               {triaged.review.map(({ candidate, duplicate, possibleRecurring }, index) => {
                 const status = candidateStatus(candidate, duplicate, possibleRecurring)

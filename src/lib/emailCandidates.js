@@ -130,3 +130,40 @@ export function reconcileBilling(candidate, transactions) {
   const difference = amount - appAmount
   return difference === 0 ? { status: 'match', appAmount, difference } : { status: 'diff', appAmount, difference }
 }
+
+// 「まとめて記録」できる候補を選び、そのまま保存できる明細（payload。user_id は呼び出し側で足す）を作る。
+// 迷う余地がないものだけ：カード利用で、金額・利用日がわかり、登録済みのカード・後払い（引き落とし先つき）と一致し、
+// 自動分類ルールでカテゴリが決まり、「記録済みかも」「定期支出かも」の目印がないもの。
+// それ以外は、これまでどおり1件ずつ確認して記録する。請求月は追加画面の初期値と同じ「利用月の翌月」
+export function planBatchRecords(reviewItems, { services = [], rules = [], categories = [] } = {}) {
+  const plans = []
+  for (const { candidate, duplicate, possibleRecurring } of reviewItems || []) {
+    if (duplicate || possibleRecurring || candidate.kind !== 'card_usage') continue
+    const amount = Number(candidate.suspected_amount)
+    const date = String(candidate.suspected_date || '').slice(0, 10)
+    if (!(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+    const service = services.find(item => item.name === candidate.suspected_card_name)
+    if (!service || !service.billing_asset_id || !['credit_card', 'deferred'].includes(service.kind || 'deferred')) continue
+    const category = suggestCandidateCategory(candidate, rules, categories)
+    if (!category) continue
+    const memo = String(candidate.suspected_label || '').trim()
+    if (!memo) continue
+    const [year, month] = date.split('-').map(Number)
+    const next = new Date(Date.UTC(year, month, 1))
+    const isCard = service.kind === 'credit_card'
+    plans.push({
+      candidate,
+      service,
+      payload: {
+        type: isCard ? 'credit' : 'deferred',
+        ...(isCard ? { is_credit: true } : {}),
+        amount, date, category, memo,
+        credit_card: service.name,
+        billing_month: `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`,
+        is_paid: false,
+        asset_id: service.billing_asset_id,
+      },
+    })
+  }
+  return plans
+}

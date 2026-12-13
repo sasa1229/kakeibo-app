@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+import { planBatchRecords, findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
 
 const schedules = [
   { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
@@ -106,4 +106,37 @@ test('覚えた利用先：カードと利用先の名前が同じなら、金�
   assert.equal(result.recurring.length, 1)
   assert.equal(result.recurring[0].schedule.learned, true)
   assert.deepEqual(result.review.map(item => item.candidate.id), ['x'])
+})
+
+test('まとめて記録：迷う余地のない候補だけを、記録できる形にする', () => {
+  const services = [
+    { name: '三井住友カード', kind: 'credit_card', billing_asset_id: 'a1' },
+    { name: 'ペイディ', kind: 'deferred', billing_asset_id: 'a2' },
+    { name: '引き落とし先なし', kind: 'credit_card', billing_asset_id: null },
+  ]
+  const rules = [{ keyword: 'セブン', type: 'expense', category: 'コンビニ', sort_order: 0 }]
+  const categories = [{ type: 'expense', name: 'コンビニ' }]
+  const base = { kind: 'card_usage', suspected_card_name: '三井住友カード', suspected_label: 'セブンイレブン', suspected_amount: 480, suspected_date: '2026-12-31' }
+  const item = (extra = {}, flags = {}) => ({ candidate: { id: 'c', ...base, ...extra }, duplicate: null, possibleRecurring: null, ...flags })
+  const plan = (items) => planBatchRecords(items, { services, rules, categories })
+
+  const [credit] = plan([item()])
+  assert.deepEqual(credit.payload, {
+    type: 'credit', is_credit: true, amount: 480, date: '2026-12-31', category: 'コンビニ', memo: 'セブンイレブン',
+    credit_card: '三井住友カード', billing_month: '2027-01', is_paid: false, asset_id: 'a1',
+  })
+  const [deferred] = plan([item({ suspected_card_name: 'ペイディ', suspected_date: '2026-12-13' })])
+  assert.equal(deferred.payload.type, 'deferred')
+  assert.equal('is_credit' in deferred.payload, false)
+  assert.equal(deferred.payload.billing_month, '2027-01')
+
+  // 対象外：ルールに当たらない・金額/日付なし・未登録カード・引き落とし先なし・請求額・目印つき
+  assert.equal(plan([item({ suspected_label: '謎の店' })]).length, 0)
+  assert.equal(plan([item({ suspected_amount: null })]).length, 0)
+  assert.equal(plan([item({ suspected_date: null })]).length, 0)
+  assert.equal(plan([item({ suspected_card_name: '楽天カード' })]).length, 0)
+  assert.equal(plan([item({ suspected_card_name: '引き落とし先なし' })]).length, 0)
+  assert.equal(plan([item({ kind: 'card_billing' })]).length, 0)
+  assert.equal(plan([item({}, { duplicate: { id: 't' } })]).length, 0)
+  assert.equal(plan([item({}, { possibleRecurring: { name: 'x' } })]).length, 0)
 })
