@@ -47,6 +47,21 @@ export function matchRecurringSchedule(candidate, schedules) {
   return weak
 }
 
+// 「この利用先は定期支出」と覚えさせた利用先に当たるか。カードと利用先の名前が（表記ゆれを除いて）同じときだけ。
+// 覚えさせた利用先は、金額が毎月変わるもの（電気代など）も含めて「記録不要」にする
+export function learnedMerchantKey(candidate) {
+  if (!RECURRING_KINDS.includes(candidate.kind)) return null
+  const key = normalizeText(candidate.suspected_label)
+  return key.length >= 2 ? key : null
+}
+
+export function matchLearnedMerchant(candidate, merchants) {
+  const key = learnedMerchantKey(candidate)
+  if (!key) return null
+  const card = normalizeText(candidate.suspected_card_name)
+  return (merchants || []).find(merchant => merchant.label_key === key && normalizeText(merchant.card_name) === card) || null
+}
+
 // 既存の明細に、同じ金額で日付が近いものがあれば、その明細を返す（利用日がわからない候補は照合しない）
 export function findDuplicateTransaction(candidate, transactions) {
   if (!['card_usage', 'bank_withdrawal'].includes(candidate.kind)) return null
@@ -71,13 +86,18 @@ export function suggestCandidateCategory(candidate, rules, categories) {
 // 確認待ちを「確認が必要なもの」「定期支出と一致（記録不要）」「請求額が一致（照合済み）」に分ける。
 // 確実に一致したものだけ分け、可能性があるだけのものは確認待ちに残して目印（possibleRecurring）を付ける。
 // 請求額のお知らせは、アプリ内の請求額と一致したら照合済みにし、ずれたときだけ確認待ちに残す
-export function triageCandidates(candidates, { schedules = [], transactions = [], billingTransactions = null } = {}) {
+export function triageCandidates(candidates, { schedules = [], transactions = [], billingTransactions = null, learnedMerchants = [] } = {}) {
   const review = []
   const recurring = []
   const reconciled = []
   for (const candidate of candidates || []) {
     if (billingTransactions && candidate.kind === 'card_billing' && reconcileBilling(candidate, billingTransactions).status === 'match') {
       reconciled.push({ candidate })
+      continue
+    }
+    const learned = matchLearnedMerchant(candidate, learnedMerchants)
+    if (learned) {
+      recurring.push({ candidate, schedule: { name: candidate.suspected_label, learned: true }, learned })
       continue
     }
     const match = matchRecurringSchedule(candidate, schedules)

@@ -14,7 +14,7 @@ import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
 import { orderServices } from '../lib/paymentServices'
 import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
-import { reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
+import { learnedMerchantKey, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -55,6 +55,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const [schedules, setSchedules] = useState([])
   const [recentTransactions, setRecentTransactions] = useState([])
   const [billingTransactions, setBillingTransactions] = useState([])
+  const [learnedMerchants, setLearnedMerchants] = useState([])
   const [rules, setRules] = useState([])
   const [showRecurringCandidates, setShowRecurringCandidates] = useState(false)
   const [categories, setCategories] = useState([])
@@ -86,7 +87,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   async function fetchAll() {
     const userId = session.user.id
     const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }, { data: scheduleData }, { data: transactionData }, { data: ruleData }, { data: billingData }] = await Promise.all([
+    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }, { data: scheduleData }, { data: transactionData }, { data: ruleData }, { data: billingData }, { data: merchantData }] = await Promise.all([
       supabase.from('planned_payments').select('*').eq('user_id', userId),
       supabase.from('categories').select('*').eq('user_id', userId).eq('type', 'expense').order('sort_order').order('created_at'),
       supabase.from('assets').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
@@ -98,8 +99,10 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       supabase.from('categorization_rules').select('*').eq('user_id', userId).order('sort_order'),
       // 請求額メールの照合用：クレカ・後払いの明細
       supabase.from('transactions').select('id,amount,type,is_credit,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']),
+      supabase.from('email_recurring_merchants').select('*').eq('user_id', userId),
     ])
     setBillingTransactions(billingData || [])
+    setLearnedMerchants(merchantData || [])
     setSchedules(scheduleData || [])
     setRecentTransactions(transactionData || [])
     setRules(ruleData || [])
@@ -214,7 +217,25 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   }
 
   // 定期支出と一致した候補（月初に一括記録済みなので記録不要）と、確認が必要な候補に分ける
-  const triaged = triageCandidates(emailCandidates, { schedules, transactions: recentTransactions, billingTransactions })
+  const triaged = triageCandidates(emailCandidates, { schedules, transactions: recentTransactions, billingTransactions, learnedMerchants })
+
+  // 「この利用先は定期支出」と覚えさせる（次から同じカード・同じ利用先のメールは「記録不要」に分かれる）
+  async function learnMerchant(candidate) {
+    const key = learnedMerchantKey(candidate)
+    if (!key) return
+    const { data, error } = await supabase.from('email_recurring_merchants')
+      .insert({ user_id: session.user.id, card_name: candidate.suspected_card_name || null, label_key: key }).select().single()
+    if (error) return setNotice({ type: 'error', title: '覚えられませんでした', message: getUserErrorMessage(error) })
+    setLearnedMerchants(current => [...current, data])
+    window.dispatchEvent(new Event('plannedPaymentsChanged'))
+  }
+
+  async function forgetMerchant(merchant) {
+    const { error } = await supabase.from('email_recurring_merchants').delete().eq('id', merchant.id).eq('user_id', session.user.id)
+    if (error) return setNotice({ type: 'error', title: '解除できませんでした', message: getUserErrorMessage(error) })
+    setLearnedMerchants(current => current.filter(item => item.id !== merchant.id))
+    window.dispatchEvent(new Event('plannedPaymentsChanged'))
+  }
 
   async function dismissRecurringCandidates(items = triaged.recurring) {
     const ids = items.map(item => item.candidate.id)
@@ -382,12 +403,13 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
             </div>
             {showRecurringCandidates && (
               <div style={listStyle}>
-                {triaged.recurring.map(({ candidate, schedule }, index) => (
+                {triaged.recurring.map(({ candidate, schedule, learned }, index) => (
                   <div key={candidate.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: '14px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[candidate.suspected_card_name, candidate.suspected_label].filter(Boolean).join('・') || candidate.raw_subject}</div>
-                      <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{candidateSummary(candidate)}・定期支出「{schedule.name}」</div>
+                      <div style={{ fontSize: '12px', color: muted, marginTop: '2px' }}>{candidateSummary(candidate)}・{learned ? '定期支出として覚えた利用先' : `定期支出「${schedule.name}」`}</div>
                     </div>
+                    {learned && <button className="compact" onClick={() => forgetMerchant(learned)} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>覚えを解除</button>}
                     <button className="compact" onClick={() => recordEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>記録する</button>
                     <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>消す</button>
                   </div>
@@ -522,6 +544,9 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                 <summary style={{ color: muted, cursor: 'pointer' }}>メール本文を見る</summary>
                 <div style={{ marginTop: '8px', maxHeight: '180px', overflowY: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: muted, fontSize: '13px' }}>{candidate.raw_body.slice(0, 1500)}</div>
               </details>
+            )}
+            {learnedMerchantKey(candidate) && (
+              <button className="pressable" onClick={() => { close(); learnMerchant(candidate) }} style={{ width: '100%', marginTop: '14px', padding: '11px', border: `1px solid ${accent}`, borderRadius: '12px', background: 'none', color: accent, fontSize: '14px', fontWeight: '700', cursor: 'pointer' }}>この利用先は定期支出にする（次から記録不要）</button>
             )}
             <button className="pressable" onClick={() => { close(); isBilling ? dismissEmailCandidate(candidate) : recordEmailCandidate(candidate) }} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>{isBilling ? '確認した' : '記録する'}</button>
             <button className="pressable" onClick={() => { close(); dismissEmailCandidate(candidate) }} style={{ width: '100%', marginTop: '8px', padding: '12px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>{isBilling ? '閉じる（無視）' : '無視する'}</button>
