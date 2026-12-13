@@ -70,10 +70,10 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   const [type, setType] = useState(() => {
     const quickType = sessionStorage.getItem('quickAddType')
     if (quickType) sessionStorage.removeItem('quickAddType')
-    return quickType || 'expense'
+    return quickType || location.state?.prefillType || 'expense'
   })
   const [amount, setAmount] = useState(() => location.state?.prefillAmount ? String(location.state.prefillAmount) : '')
-  const [date, setDate] = useState(format(baseDate, 'yyyy-MM-dd'))
+  const [date, setDate] = useState(location.state?.prefillDate || format(baseDate, 'yyyy-MM-dd'))
   const [category, setCategory] = useState('')
   const [memo, setMemo] = useState(() => location.state?.prefillMemo || '')
   const [cardName, setCardName] = useState('')

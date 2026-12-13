@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createRunLog } from '../_shared/runLog.js'
-import { guessAmount, guessCardName, guessDate, pickText, stripHtml, toAmount } from '../_shared/emailParsing.js'
+import { classifyEmail, guessAmount, guessCardName, guessDate, pickText, stripHtml, toAmount } from '../_shared/emailParsing.js'
 
 // カード会社からのメールを、外部の受信サービス（Parseurなど）経由で受け取るWebhook。
 // URLの ?token= で利用者を見分ける（設定画面で発行する email_import_token と照合）。
@@ -57,16 +57,37 @@ async function handle(req: Request, run: ReturnType<typeof createRunLog> & { rea
       .from('payment_services').select('name').eq('user_id', userId)
     const cardNames = (services ?? []).map(s => s.name)
 
-    const candidate = {
+    // Parseurなどが金額を個別項目で送ってきた場合はそれを優先（従来の動き）。
+    // そうでなければ送信元・件名から種別を判定し、対応外のメール（認証コード・お知らせなど）は保存しない。
+    const structuredAmount = toAmount(pickText(payload, ['amount', 'price', 'total']))
+    const classified = structuredAmount ? null : classifyEmail({ subject, from, body: bodyText })
+    if (!structuredAmount && !classified) {
+      run.count('skipped')
+      return json({ ok: true, skipped: true })
+    }
+
+    const candidate = classified ? {
       user_id: userId,
       status: 'pending',
+      kind: classified.kind,
+      raw_from: from || null,
+      raw_subject: subject || null,
+      raw_body: bodyText || null,
+      suspected_card_name: (classified.cardName && cardNames.find(name => classified.cardName.includes(name) || name.includes(classified.cardName))) || classified.cardName || null,
+      suspected_label: classified.label || null,
+      suspected_amount: classified.amount || null,
+      suspected_date: classified.date || null,
+      due_date: classified.dueDate || null,
+    } : {
+      user_id: userId,
+      status: 'pending',
+      kind: 'card_usage',
       raw_from: from || null,
       raw_subject: subject || null,
       raw_body: bodyText || null,
       suspected_card_name: pickText(payload, ['card', 'card_name', 'service'])
         || guessCardName(`${subject} ${from} ${bodyText}`, cardNames),
-      suspected_amount: toAmount(pickText(payload, ['amount', 'price', 'total']))
-        || guessAmount(`${subject}\n${bodyText}`),
+      suspected_amount: structuredAmount || guessAmount(`${subject}\n${bodyText}`),
       suspected_date: pickText(payload, ['date', 'used_on']) || guessDate(`${subject}\n${bodyText}`),
     }
 
