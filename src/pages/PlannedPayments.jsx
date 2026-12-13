@@ -14,7 +14,7 @@ import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
 import { orderServices } from '../lib/paymentServices'
 import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
-import { learnedMerchantKey, planBatchRecords, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
+import { billingSinceMonth, learnedMerchantKey, planBatchRecords, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -87,6 +87,8 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   async function fetchAll() {
     const userId = session.user.id
     const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    // 請求額の照合に使う明細は直近の請求月だけ（全件だと1回の取得上限で切れて、ずれと誤判定するため）
+    const billingSince = billingSinceMonth()
     const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }, { data: scheduleData }, { data: transactionData }, { data: ruleData }, { data: billingData }, { data: merchantData }] = await Promise.all([
       supabase.from('planned_payments').select('*').eq('user_id', userId),
       supabase.from('categories').select('*').eq('user_id', userId).eq('type', 'expense').order('sort_order').order('created_at'),
@@ -98,7 +100,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       supabase.from('transactions').select('id,amount,date').eq('user_id', userId).gte('date', since),
       supabase.from('categorization_rules').select('*').eq('user_id', userId).order('sort_order'),
       // 請求額メールの照合用：クレカ・後払いの明細
-      supabase.from('transactions').select('id,amount,type,is_credit,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']),
+      supabase.from('transactions').select('id,amount,type,is_credit,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']).gte('billing_month', billingSince),
       supabase.from('email_recurring_merchants').select('*').eq('user_id', userId),
     ])
     setBillingTransactions(billingData || [])

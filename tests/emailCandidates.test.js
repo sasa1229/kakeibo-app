@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planBatchRecords, findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+import { billingSinceMonth, planBatchRecords, findDuplicateTransaction, learnedMerchantKey, matchLearnedMerchant, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
 
 const schedules = [
   { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
@@ -139,4 +139,9 @@ test('まとめて記録：迷う余地のない候補だけを、記録でき�
   assert.equal(plan([item({ kind: 'card_billing' })]).length, 0)
   assert.equal(plan([item({}, { duplicate: { id: 't' } })]).length, 0)
   assert.equal(plan([item({}, { possibleRecurring: { name: 'x' } })]).length, 0)
+})
+
+test('請求額の照合に使う明細は、3か月前の月初から（年またぎも）', () => {
+  assert.equal(billingSinceMonth(new Date(2026, 11, 13)), '2026-09')
+  assert.equal(billingSinceMonth(new Date(2027, 1, 5)), '2026-11')
 })

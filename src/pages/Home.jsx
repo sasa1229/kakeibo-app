@@ -22,7 +22,7 @@ import { offlineWriteError } from '../lib/offlinePolicy'
 import HmIcn from '../components/HmIcn'
 import { useCountUp } from '../hooks/useCountUp'
 import { goalAmount, monthSavings } from '../lib/goalSavings'
-import { triageCandidates } from '../lib/emailCandidates'
+import { billingSinceMonth, triageCandidates } from '../lib/emailCandidates'
 
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
@@ -108,7 +108,7 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
           .eq('user_id', session.user.id).eq('status', 'pending'),
         rawSupabase.from('recurring_schedules').select('id,name,amount,credit_card,is_active').eq('user_id', session.user.id),
         rawSupabase.from('transactions').select('amount,type,is_credit,billing_month,credit_card')
-          .eq('user_id', session.user.id).in('type', ['credit', 'deferred']),
+          .eq('user_id', session.user.id).in('type', ['credit', 'deferred']).gte('billing_month', billingSinceMonth()),
         rawSupabase.from('email_recurring_merchants').select('card_name,label_key').eq('user_id', session.user.id),
       ])
       const fromEmail = triageCandidates(candidates || [], { schedules: schedules || [], billingTransactions: billingTransactions || [], learnedMerchants: learnedMerchants || [] }).review.length
