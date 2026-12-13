@@ -65,6 +65,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   const [showForm, setShowForm] = useState(false)
   // 行を押した時に出す小窓（くわしい内容と「記録する」）
   const [detail, setDetail] = useState(null)
+  const [emailDetail, setEmailDetail] = useState(null)
   const [showDone, setShowDone] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -197,6 +198,21 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
     return `${amount}${candidate.suspected_date ? `・${shortDate(candidate.suspected_date)}` : ''}`
   }
 
+  // 一覧は「いちばん大事な状態」を1つだけ短く出す。詳しい説明は詳細の小窓で見せる
+  function candidateStatus(candidate, duplicate, possibleRecurring) {
+    if (candidate.kind === 'card_billing') {
+      const result = reconcileBilling(candidate, billingTransactions)
+      if (result.status === 'diff') return { short: 'ずれあり', full: `アプリの記録（${yen(result.appAmount)}）と${yen(Math.abs(result.difference))}ずれています。記録漏れがないか確認してください。`, color: '#b91c1c', bg: '#fee2e2' }
+      if (result.status === 'match') return { short: '一致', full: 'アプリの記録と一致しています。', color: '#047857', bg: '#d1fae5' }
+    }
+    if (duplicate) return { short: '記録済みかも', full: '同じ金額・日付の明細がすでにあります。二重に記録しないよう確認してください。', color: '#b45309', bg: '#fef3c7' }
+    if (possibleRecurring) return { short: '定期支出かも', full: `定期支出「${possibleRecurring.name}」と同じ内容の可能性があります。`, color: '#1d4ed8', bg: '#dbeafe' }
+    return null
+  }
+  function candidateTitle(candidate) {
+    return candidate.suspected_label || candidate.suspected_card_name || candidate.raw_subject || '内容不明のメール'
+  }
+
   // 定期支出と一致した候補（月初に一括記録済みなので記録不要）と、確認が必要な候補に分ける
   const triaged = triageCandidates(emailCandidates, { schedules, transactions: recentTransactions, billingTransactions })
 
@@ -322,33 +338,25 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
           <div style={{ marginBottom: '16px' }}>
             <div style={{ fontSize: '15px', fontWeight: '800', padding: '0 4px 6px' }}>メールから検出（{triaged.review.length}件）</div>
             <div style={listStyle}>
-              {triaged.review.map(({ candidate, duplicate, possibleRecurring }, index) => (
-                <div key={candidate.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <span style={{ fontSize: '11px', fontWeight: '800', padding: '2px 7px', borderRadius: '999px', background: accentLight, color: accent, marginRight: '6px' }}>{CANDIDATE_KINDS[candidate.kind] || '利用'}</span>
-                      {[candidate.suspected_card_name, candidate.suspected_label].filter(Boolean).join('・') || candidate.raw_subject || '内容不明のメール'}
+              {triaged.review.map(({ candidate, duplicate, possibleRecurring }, index) => {
+                const status = candidateStatus(candidate, duplicate, possibleRecurring)
+                const isBilling = candidate.kind === 'card_billing'
+                return (
+                  <div key={candidate.id} className="pressable" onClick={() => setEmailDetail({ candidate, status })} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none', cursor: 'pointer' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '12px', fontWeight: '700', color: accent }}>
+                        {CANDIDATE_KINDS[candidate.kind] || '利用'}{candidate.suspected_card_name && candidate.suspected_label ? `・${candidate.suspected_card_name}` : ''}
+                      </div>
+                      <div style={{ fontSize: '15px', fontWeight: '700', marginTop: '1px', overflowWrap: 'anywhere' }}>{candidateTitle(candidate)}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', fontSize: '13px', color: muted, marginTop: '2px' }}>
+                        <span>{candidateSummary(candidate)}</span>
+                        {status && <span style={{ fontSize: '11px', fontWeight: '800', color: status.color, background: status.bg, padding: '2px 7px', borderRadius: '999px' }}>{status.short}</span>}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>
-                      {candidateSummary(candidate)}
-                      {candidate.kind === 'card_billing' && (() => {
-                        const result = reconcileBilling(candidate, billingTransactions)
-                        if (result.status === 'match') return <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#047857', background: '#d1fae5', padding: '2px 7px', borderRadius: '999px' }}>アプリの記録と一致</span>
-                        if (result.status === 'diff') return <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#b91c1c', background: '#fee2e2', padding: '2px 7px', borderRadius: '999px' }}>アプリの記録（{yen(result.appAmount)}）と{yen(Math.abs(result.difference))}ずれています</span>
-                        return null
-                      })()}
-                      {possibleRecurring && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#1d4ed8', background: '#dbeafe', padding: '2px 7px', borderRadius: '999px' }}>定期支出「{possibleRecurring.name}」かも</span>}
-                      {duplicate && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#b45309', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>記録済みの可能性</span>}
-                    </div>
+                    <button className="compact" onClick={event => { event.stopPropagation(); isBilling ? dismissEmailCandidate(candidate) : recordEmailCandidate(candidate) }} style={{ flexShrink: 0, padding: '8px 14px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>{isBilling ? '確認した' : '記録する'}</button>
                   </div>
-                  <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>無視</button>
-                  {candidate.kind === 'card_billing' ? (
-                    <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>確認した</button>
-                  ) : (
-                    <button className="compact" onClick={() => recordEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         )}
@@ -489,6 +497,37 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
           </div>
         </>
       ))}
+
+      {/* メールから検出した候補の詳細（一覧では省略した内容を全部見せる） */}
+      {emailDetail && (() => {
+        const { candidate, status } = emailDetail
+        const isBilling = candidate.kind === 'card_billing'
+        const close = () => setEmailDetail(null)
+        return modal(close, (
+          <>
+            <div style={{ fontSize: '12px', fontWeight: '700', color: accent }}>{CANDIDATE_KINDS[candidate.kind] || '利用'}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: '17px', fontWeight: '800', overflowWrap: 'anywhere' }}>{candidateTitle(candidate)}</span>
+              <span style={{ fontSize: '20px', fontWeight: '800', flexShrink: 0 }}>{candidate.suspected_amount ? yen(candidate.suspected_amount) : '金額なし'}</span>
+            </div>
+            {!candidate.suspected_amount && <div style={{ fontSize: '13px', color: muted, marginBottom: '6px' }}>このメールには金額が書かれていません。記録するときに入力してください。</div>}
+            {status && <div style={{ fontSize: '13px', fontWeight: '700', color: status.color, background: status.bg, borderRadius: '10px', padding: '8px 10px', margin: '8px 0' }}>{status.full}</div>}
+            {candidate.suspected_card_name && detailRow(candidate.kind.startsWith('bank') ? '銀行' : 'カード', candidate.suspected_card_name)}
+            {candidate.suspected_label && detailRow('内容', candidate.suspected_label)}
+            {candidate.suspected_date && detailRow(isBilling ? 'メールの日付' : '日付', longDate(candidate.suspected_date))}
+            {candidate.due_date && detailRow('引き落とし日', longDate(candidate.due_date))}
+            {candidate.raw_subject && detailRow('メールの件名', candidate.raw_subject)}
+            {candidate.raw_body && (
+              <details style={{ borderTop: `1px solid ${border}`, padding: '10px 0', fontSize: '14px' }}>
+                <summary style={{ color: muted, cursor: 'pointer' }}>メール本文を見る</summary>
+                <div style={{ marginTop: '8px', maxHeight: '180px', overflowY: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: muted, fontSize: '13px' }}>{candidate.raw_body.slice(0, 1500)}</div>
+              </details>
+            )}
+            <button className="pressable" onClick={() => { close(); isBilling ? dismissEmailCandidate(candidate) : recordEmailCandidate(candidate) }} style={{ width: '100%', marginTop: '14px', padding: '13px', border: 'none', borderRadius: '12px', background: accent, color: '#fff', fontSize: '15px', fontWeight: '700', cursor: 'pointer' }}>{isBilling ? '確認した' : '記録する'}</button>
+            <button className="pressable" onClick={() => { close(); dismissEmailCandidate(candidate) }} style={{ width: '100%', marginTop: '8px', padding: '12px', border: `1px solid ${border}`, borderRadius: '12px', background: surface, color: muted, fontSize: '15px', cursor: 'pointer' }}>{isBilling ? '閉じる（無視）' : '無視する'}</button>
+          </>
+        ))
+      })()}
 
       {/* 追加・編集 */}
       {showForm && modal(closeForm, (
