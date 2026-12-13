@@ -98,9 +98,14 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
   useEffect(() => {
     if (!session) return
     async function fetchPlannedCount() {
-      const { count } = await rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true })
-        .eq('user_id', session.user.id).eq('is_done', false)
-      setPlannedCount(count || 0)
+      // 未記録の予定に、メールから検出した確認待ちも足す（どちらも「今後の支払い予定」画面で処理する）
+      const [{ count: planned }, { count: fromEmail }] = await Promise.all([
+        rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true })
+          .eq('user_id', session.user.id).eq('is_done', false),
+        rawSupabase.from('email_payment_candidates').select('id', { count: 'exact', head: true })
+          .eq('user_id', session.user.id).eq('status', 'pending'),
+      ])
+      setPlannedCount((planned || 0) + (fromEmail || 0))
     }
     fetchPlannedCount()
     window.addEventListener('plannedPaymentsChanged', fetchPlannedCount)
