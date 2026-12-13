@@ -121,6 +121,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
   const [paymentServices, setPaymentServices] = useState([])
   const [assets, setAssets] = useState([])
   const [cardDayInput, setCardDayInput] = useState('')
+  const [cardClosingInput, setCardClosingInput] = useState('')
   const [cardAssetId, setCardAssetId] = useState('')
   const [cardSaving, setCardSaving] = useState(false)
   const isOnline = useOnlineStatus()
@@ -197,6 +198,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
 
   function openCard(service) {
     setCardDayInput(service.billing_day ?? '')
+    setCardClosingInput(service.closing_day ?? '')
     setCardAssetId(service.billing_asset_id || '')
     setCardError('')
     navigate('/profile', { state: { settingsSub: 'card', settingsCardId: service.id } })
@@ -209,13 +211,19 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
       setCardError('引き落とし日は1〜31で入力してください')
       return
     }
+    const rawClosing = String(cardClosingInput).trim()
+    const closing = rawClosing === '' ? null : Number(rawClosing)
+    if (closing !== null && !(Number.isInteger(closing) && closing >= 1 && closing <= 31)) {
+      setCardError('締め日は1〜31で入力してください')
+      return
+    }
     if (!isOnline) {
       setCardError('オフラインのため保存できません。通信できる状態になってから、もう一度お試しください。')
       return
     }
     setCardSaving(true)
     const { error } = await rawSupabase.from('payment_services')
-      .update({ billing_day: day, billing_asset_id: cardAssetId || null })
+      .update({ billing_day: day, closing_day: closing, billing_asset_id: cardAssetId || null })
       .eq('id', service.id).eq('user_id', user.id)
     if (error) {
       setCardSaving(false)
@@ -588,7 +596,7 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
             <div style={{ fontSize: '15px', color: muted, padding: '16px', textAlign: 'center' }}>カードはまだありません（カテゴリ管理から追加）</div>
           ) : <div className="rise-stagger">{paymentServices.map(service => (
             <PickerRow key={service.id} label={service.name}
-              value={[service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
+              value={[service.closing_day ? `${service.closing_day === 31 ? '月末' : `${service.closing_day}日`}締め` : '', service.billing_day ? `毎月${service.billing_day}日` : '', cardAssetName(service.billing_asset_id)].filter(Boolean).join(' · ')}
               placeholder="未設定" onClick={() => openCard(service)} colors={subPageColors} />
           ))}</div>}
         </SubPage>
@@ -605,6 +613,22 @@ export default function Profile({ session, darkMode, toggleDarkMode, setAppAccen
                 </div>
                 <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
                   <input type="text" inputMode="numeric" aria-label="引き落とし日" value={cardDayInput} onChange={e => setCardDayInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={numInputStyle} />
+                  <span style={unitStyle}>日</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card-in" style={sectionStyle}>
+            <div style={sectionHeaderStyle}><SectionIcon type="card" />締め日</div>
+            <div style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '15px', color: ink }}>毎月の締め日</div>
+                  <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>入れると請求月を自動で決めます。空欄なら「利用月の翌月」・31日は月末</div>
+                </div>
+                <div style={{ ...unitInputWrapStyle, width: '96px', flexShrink: 0 }}>
+                  <input type="text" inputMode="numeric" aria-label="締め日" value={cardClosingInput} onChange={e => setCardClosingInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="未設定" style={numInputStyle} />
                   <span style={unitStyle}>日</span>
                 </div>
               </div>

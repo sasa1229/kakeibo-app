@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseOffline'
+import { billingMonthFor } from '../lib/billingMonth'
 import { format, addDays, addMonths, subDays } from 'date-fns'
 import CategoryManager from '../components/CategoryManager'
 import { OptionList, PickerRow, SubPage } from '../components/FormPicker'
@@ -368,9 +369,15 @@ export default function Add({ session, darkMode, accentColor = 'rose', initialDa
   function handleCustomDate(value) {
     if (!value) return
     setDate(value)
-    const [y, m, d] = value.split('-').map(Number)
-    setBillingMonth(format(addMonths(new Date(y, m - 1, d), 1), 'yyyy-MM'))
   }
+
+  // 請求月は、利用日とカードの締め日・引き落とし日から自動で決める（締め日が未設定なら利用月の翌月）。手で直した値は、日付かカードを変えるまで残る
+  const billingService = paymentServices.find(item => item.name === cardName)
+  const billingClosingDay = billingService?.closing_day
+  const billingPayDay = billingService?.billing_day
+  useEffect(() => {
+    setBillingMonth(billingMonthFor(date, billingClosingDay, billingPayDay))
+  }, [date, billingClosingDay, billingPayDay])
 
   async function handleSubmit(options) {
     if (!amount || parseInt(amount) <= 0) return notify('金額を入力してください')
