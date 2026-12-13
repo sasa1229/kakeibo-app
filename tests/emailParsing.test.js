@@ -112,3 +112,18 @@ test('認証コード・注意喚起・一定金額到達などは保存しな�
   assert.equal(classifyEmail({ subject: '一定金額到達のお知らせ【三井住友カード】', from: 'statement@vpass.ne.jp', body: '92904円', now: NOW }), null)
   assert.equal(classifyEmail({ subject: 'こんにちは', from: 'someone@example.com', body: '', now: NOW }), null)
 })
+
+test('ペイディ：利用確定のお知らせを取り込む（複数行・1行どちらの本文でも）', () => {
+  const lines = 'ペイディのご利用が確定しました。\n\nご利用の確定\n\n2026年12月13日\n\n1,231円\n\nテスト商店 (テストショウテン)\n\nアプリで確認する\n\nお支払いまでの流れ\n\nご利用の確定（本メール）'
+  const expected = { kind: 'card_usage', cardName: 'ペイディ', label: 'テスト商店 (テストショウテン)', amount: 1231, date: '2026-12-13' }
+  assert.deepEqual(classifyEmail({ subject: 'ご利用確定のお知らせ', from: 'ペイディ <noreply@paidy.com>', body: lines }), expected)
+  const oneLine = 'ペイディのご利用が確定しました。 ご利用の確定 2026年12月13日 1,231円 テスト商店 (テストショウテン) アプリで確認する お支払いまでの流れ'
+  assert.deepEqual(classifyEmail({ subject: 'ご利用確定のお知らせ', from: 'noreply@paidy.com', body: oneLine }), expected)
+})
+
+test('ペイディ：未確定の確認・支払い完了・宣伝メールは取り込まない', () => {
+  const from = 'noreply@paidy.com'
+  assert.equal(classifyEmail({ subject: 'ご利用の確認（未確定）', from, body: 'ご利用の確認（未確定） 2026年12月13日 1231円' }), null)
+  assert.equal(classifyEmail({ subject: 'お支払いが完了しました', from, body: 'お支払い完了 3375円' }), null)
+  assert.equal(classifyEmail({ subject: '【ストア】ホリデーギフトのお買い物をペイディで', from, body: 'キャンペーン' }), null)
+})

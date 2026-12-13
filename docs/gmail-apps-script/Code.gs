@@ -9,7 +9,7 @@
  */
 
 // 取り込むメールの送信元（ドメインの一部）。増やしたいときはここに足します
-const SENDERS = ['vpass.ne.jp', 'netbk.co.jp', 'hokkokubank.co.jp', 'hokugin.co.jp', 'apple.com']
+const SENDERS = ['vpass.ne.jp', 'netbk.co.jp', 'hokkokubank.co.jp', 'hokugin.co.jp', 'apple.com', 'paidy.com']
 const SENT_LABEL = '家計簿送信済み'
 const LOOKBACK = 'newer_than:3d' // 取りこぼし防止に、直近3日分を毎回見る（送信済みは除く）
 const MAX_BODY = 10000
