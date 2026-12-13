@@ -93,9 +93,6 @@ export default function Onboarding({ session, darkMode, accentColor, setAccentCo
             <div style={{ fontSize: '16px', color: muted, lineHeight: 1.7, marginBottom: '28px' }}>
               使っていい金額を決めておくと、ホーム画面で残りが一目でわかります。あとで「予算」タブからいつでも設定できます。
             </div>
-            <button onClick={() => { setPendingGoTo('/setup'); setStep(s => s + 1) }} style={{ width: '100%', padding: '15px', marginBottom: '10px', background: pendingGoTo === '/setup' ? accent : 'transparent', border: `1px solid ${accent}`, color: pendingGoTo === '/setup' ? '#fff' : accent, borderRadius: '12px', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}>
-              {pendingGoTo === '/setup' ? '✓ 案内が終わったら口座・カードの設定を開きます' : '口座・カードを設定する'}
-            </button>
             <button onClick={() => { setPendingGoTo('/budget'); setStep(s => s + 1) }} style={{ width: '100%', padding: '15px', background: pendingGoTo === '/budget' ? accent : 'transparent', border: `1px solid ${accent}`, color: pendingGoTo === '/budget' ? '#fff' : accent, borderRadius: '12px', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}>
               {pendingGoTo === '/budget' ? '✓ 案内が終わったら予算画面を開きます' : '今すぐ予算を決める'}
             </button>
