@@ -51,7 +51,7 @@ export function toAmount(value) {
 // ---- メールの種別判定 -------------------------------------------------------
 // 送信元・件名・本文から「何のメールか」を判定し、わかった項目だけを返す。
 // 対応外のメール（認証コード・お知らせ・キャンペーンなど）は null を返し、保存しない。
-//   card_usage      … クレカ・電子マネーの利用通知（金額あり）
+//   card_usage      … クレカ・電子マネー・後払い（ペイディ）の利用通知（金額あり）
 //   card_billing    … クレカの支払い金額のお知らせ（今月の請求額と引き落とし日）
 //   bank_deposit    … 銀行の入金通知（金額が書かれていないメールが多い）
 //   bank_withdrawal … 銀行の出金・振込・デビット引落とし通知
@@ -160,6 +160,18 @@ export function classifyEmail({ subject = '', from = '', body = '', now = new Da
       return { kind: 'bank_withdrawal', cardName: bank, label: to ? `振込 ${to.trim()}` : '振込', amount, date }
     }
     return null
+  }
+  // ペイディ：「ご利用確定のお知らせ」だけを取り込む（実メールで書式を確認済み）。
+  // 「ご利用の確認（未確定）」は請求確定ではない通知、「お支払いが完了しました」は残高の支払い通知なので対象外
+  if (f.includes('paidy.com') && s.includes('ご利用確定のお知らせ')) {
+    const match = b.match(/ご利用の確定\s+(\d{4})年(\d{1,2})月(\d{1,2})日\s+([\d,]+)円\s+(.+?)\s*(?:アプリで確認する|\n|$)/)
+    return {
+      kind: 'card_usage',
+      cardName: 'ペイディ',
+      label: match ? match[5].trim() : null,
+      amount: match ? yenIn(`${match[4]}円`) : null,
+      date: match ? toIsoDate(match[1], match[2], match[3]) : today,
+    }
   }
   // Apple：領収書（実メールでの確認はまだ。金額は「合計」付近を使う）
   if (f.includes('apple.com') && /領収書|ご請求|receipt|invoice/i.test(s)) {
