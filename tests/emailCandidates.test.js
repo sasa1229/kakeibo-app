@@ -161,3 +161,18 @@ test('カテゴリの自動学習：自分で選んだカード利用だけ、�
   // すでに当たるルールがあれば、別のカテゴリを選んでも変えない
   assert.equal(ruleToLearn({ ...base, label: 'セブンイレブン', category: '日用品' }), null)
 })
+
+test('planCardPayments: 引き落とし日が過ぎた未払いのカード・月だけ拾う', async () => {
+  const { planCardPayments } = await import('../src/lib/emailCandidates.js')
+  const reconciled = [{ candidate: { id: 'a', suspected_card_name: '楽天カード', due_date: '2026-12-10' } },
+    { candidate: { id: 'b', suspected_card_name: '三井', due_date: '2026-12-20' } }]
+  const txs = [
+    { id: 1, amount: 1000, credit_card: '楽天カード', billing_month: '2026-12', is_paid: false },
+    { id: 2, amount: 500, credit_card: '楽天カード', billing_month: '2026-12', is_paid: true },
+    { id: 3, amount: 700, credit_card: '三井', billing_month: '2026-12', is_paid: false },
+  ]
+  const plans = planCardPayments(reconciled, txs, '2026-12-11')
+  assert.equal(plans.length, 1)
+  assert.equal(plans[0].total, 1000)
+  assert.equal(planCardPayments(reconciled, txs, '2026-12-10').length, 0)
+})
