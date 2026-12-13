@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findDuplicateTransaction, matchRecurringSchedule, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
+import { findDuplicateTransaction, matchRecurringSchedule, reconcileBilling, suggestCandidateCategory, triageCandidates } from '../src/lib/emailCandidates.js'
 
 const schedules = [
   { id: 's1', name: 'Netflix', amount: 1490, credit_card: '三井住友カード', is_active: true },
@@ -67,4 +67,28 @@ test('カテゴリはルールに当たり、カテゴリが存在するとき�
   assert.equal(suggestCandidateCategory(usage({ suspected_label: 'セブンイレブン' }), rules, categories), 'コンビニ')
   assert.equal(suggestCandidateCategory(usage({ suspected_label: 'セブンイレブン' }), rules, []), null)
   assert.equal(suggestCandidateCategory(usage({ kind: 'bank_deposit', suspected_label: 'セブン' }), rules, categories), null)
+})
+
+test('請求額メールとアプリ内の請求額を照合する', () => {
+  const billing = { kind: 'card_billing', suspected_card_name: '三井住友カード', suspected_amount: 12100, due_date: '2026-12-10' }
+  const transactions = [
+    { type: 'credit', amount: 10000, billing_month: '2026-12', credit_card: '三井住友カード' },
+    { type: 'credit', amount: 2500, billing_month: '2026-12', credit_card: '三井住友カード', is_paid: false },
+    { type: 'credit', amount: -400, billing_month: '2026-12', credit_card: '三井住友カード' },
+    { type: 'credit', amount: 999, billing_month: '2027-01', credit_card: '三井住友カード' },
+    { type: 'credit', amount: 999, billing_month: '2026-12', credit_card: '楽天カード' },
+    { type: 'expense', amount: 999, billing_month: '2026-12', credit_card: '三井住友カード' },
+  ]
+  assert.deepEqual(reconcileBilling(billing, transactions), { status: 'match', appAmount: 12100, difference: 0 })
+  assert.deepEqual(reconcileBilling({ ...billing, suspected_amount: 13000 }, transactions), { status: 'diff', appAmount: 12100, difference: 900 })
+  assert.equal(reconcileBilling({ ...billing, due_date: null }, transactions).status, 'unknown')
+  assert.equal(reconcileBilling({ ...billing, kind: 'card_usage' }, transactions).status, 'unknown')
+})
+
+test('仕分け：請求額が一致したものは照合済み、ずれたものは確認待ちに残す', () => {
+  const tx = [{ type: 'credit', amount: 12100, billing_month: '2026-12', credit_card: '三井住友カード' }]
+  const billing = (id, amount) => ({ id, kind: 'card_billing', suspected_card_name: '三井住友カード', suspected_amount: amount, due_date: '2026-12-10' })
+  const result = triageCandidates([billing('ok', 12100), billing('ng', 13000)], { billingTransactions: tx })
+  assert.deepEqual(result.reconciled.map(item => item.candidate.id), ['ok'])
+  assert.deepEqual(result.review.map(item => item.candidate.id), ['ng'])
 })

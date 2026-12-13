@@ -68,12 +68,18 @@ export function suggestCandidateCategory(candidate, rules, categories) {
   return (categories || []).some(category => category.type === 'expense' && category.name === rule.category) ? rule.category : null
 }
 
-// 確認待ちを「確認が必要なもの」と「定期支出と一致（記録不要）」に分ける。
-// 確実に一致したものだけ分け、可能性があるだけのものは確認待ちに残して目印（possibleRecurring）を付ける
-export function triageCandidates(candidates, { schedules = [], transactions = [] } = {}) {
+// 確認待ちを「確認が必要なもの」「定期支出と一致（記録不要）」「請求額が一致（照合済み）」に分ける。
+// 確実に一致したものだけ分け、可能性があるだけのものは確認待ちに残して目印（possibleRecurring）を付ける。
+// 請求額のお知らせは、アプリ内の請求額と一致したら照合済みにし、ずれたときだけ確認待ちに残す
+export function triageCandidates(candidates, { schedules = [], transactions = [], billingTransactions = null } = {}) {
   const review = []
   const recurring = []
+  const reconciled = []
   for (const candidate of candidates || []) {
+    if (billingTransactions && candidate.kind === 'card_billing' && reconcileBilling(candidate, billingTransactions).status === 'match') {
+      reconciled.push({ candidate })
+      continue
+    }
     const match = matchRecurringSchedule(candidate, schedules)
     if (match?.strength === 'strong') {
       recurring.push({ candidate, schedule: match.schedule })
@@ -85,5 +91,22 @@ export function triageCandidates(candidates, { schedules = [], transactions = []
       possibleRecurring: match ? match.schedule : null,
     })
   }
-  return { review, recurring }
+  return { review, recurring, reconciled }
+}
+
+// カード会社の「今月のお支払い金額のお知らせ」と、アプリ内のそのカード・その請求月の合計を照合する。
+//   status: 'match'（一致）／'diff'（ずれ。difference＝メール − アプリ）／'unknown'（照合できない）
+// 請求月は引き落とし日の月（追加画面の請求月と同じ考え方）。カード名が合う後払い・クレカの明細だけを足す
+export function reconcileBilling(candidate, transactions) {
+  const amount = Number(candidate.suspected_amount) || 0
+  const card = normalizeText(candidate.suspected_card_name)
+  if (candidate.kind !== 'card_billing' || !amount || !candidate.due_date || !card) return { status: 'unknown' }
+  const billingMonth = String(candidate.due_date).slice(0, 7)
+  const appAmount = (transactions || [])
+    .filter(transaction => (transaction.type === 'credit' || transaction.type === 'deferred' || transaction.is_credit === true)
+      && String(transaction.billing_month || '').trim() === billingMonth
+      && normalizeText(transaction.credit_card) === card)
+    .reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+  const difference = amount - appAmount
+  return difference === 0 ? { status: 'match', appAmount, difference } : { status: 'diff', appAmount, difference }
 }

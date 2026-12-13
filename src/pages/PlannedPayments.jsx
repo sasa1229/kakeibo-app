@@ -14,7 +14,7 @@ import AssetBadge from '../components/AssetBadge'
 import { useCountUp } from '../hooks/useCountUp'
 import { orderServices } from '../lib/paymentServices'
 import { groupByPayMonth, isOverdue, payInfo } from '../lib/plannedPayments'
-import { suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
+import { reconcileBilling, suggestCandidateCategory, triageCandidates } from '../lib/emailCandidates'
 
 const EMPTY_FORM = { memo: '', amount: '', category: '', payMethod: '', dueType: 'date', due_date: '', due_month: '' }
 
@@ -54,6 +54,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   // 候補の仕分けに使う：定期支出・直近の明細・自動分類ルール
   const [schedules, setSchedules] = useState([])
   const [recentTransactions, setRecentTransactions] = useState([])
+  const [billingTransactions, setBillingTransactions] = useState([])
   const [rules, setRules] = useState([])
   const [showRecurringCandidates, setShowRecurringCandidates] = useState(false)
   const [categories, setCategories] = useState([])
@@ -84,7 +85,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   async function fetchAll() {
     const userId = session.user.id
     const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }, { data: scheduleData }, { data: transactionData }, { data: ruleData }] = await Promise.all([
+    const [{ data: paymentData }, { data: categoryData }, { data: assetData }, { data: serviceData }, { data: cardData }, { data: candidateData }, { data: scheduleData }, { data: transactionData }, { data: ruleData }, { data: billingData }] = await Promise.all([
       supabase.from('planned_payments').select('*').eq('user_id', userId),
       supabase.from('categories').select('*').eq('user_id', userId).eq('type', 'expense').order('sort_order').order('created_at'),
       supabase.from('assets').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
@@ -94,7 +95,10 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
       supabase.from('recurring_schedules').select('id,name,amount,credit_card,is_active').eq('user_id', userId),
       supabase.from('transactions').select('id,amount,date').eq('user_id', userId).gte('date', since),
       supabase.from('categorization_rules').select('*').eq('user_id', userId).order('sort_order'),
+      // 請求額メールの照合用：クレカ・後払いの明細
+      supabase.from('transactions').select('id,amount,type,is_credit,billing_month,credit_card').eq('user_id', userId).in('type', ['credit', 'deferred']),
     ])
+    setBillingTransactions(billingData || [])
     setSchedules(scheduleData || [])
     setRecentTransactions(transactionData || [])
     setRules(ruleData || [])
@@ -194,10 +198,10 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   }
 
   // 定期支出と一致した候補（月初に一括記録済みなので記録不要）と、確認が必要な候補に分ける
-  const triaged = triageCandidates(emailCandidates, { schedules, transactions: recentTransactions })
+  const triaged = triageCandidates(emailCandidates, { schedules, transactions: recentTransactions, billingTransactions })
 
-  async function dismissRecurringCandidates() {
-    const ids = triaged.recurring.map(item => item.candidate.id)
+  async function dismissRecurringCandidates(items = triaged.recurring) {
+    const ids = items.map(item => item.candidate.id)
     if (ids.length === 0) return
     const { error } = await supabase.from('email_payment_candidates').update({ status: 'dismissed' }).in('id', ids).eq('user_id', session.user.id)
     if (error) setNotice({ type: 'error', title: '削除できませんでした', message: getUserErrorMessage(error) })
@@ -327,6 +331,12 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                     </div>
                     <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>
                       {candidateSummary(candidate)}
+                      {candidate.kind === 'card_billing' && (() => {
+                        const result = reconcileBilling(candidate, billingTransactions)
+                        if (result.status === 'match') return <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#047857', background: '#d1fae5', padding: '2px 7px', borderRadius: '999px' }}>アプリの記録と一致</span>
+                        if (result.status === 'diff') return <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#b91c1c', background: '#fee2e2', padding: '2px 7px', borderRadius: '999px' }}>アプリの記録（{yen(result.appAmount)}）と{yen(Math.abs(result.difference))}ずれています</span>
+                        return null
+                      })()}
                       {possibleRecurring && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#1d4ed8', background: '#dbeafe', padding: '2px 7px', borderRadius: '999px' }}>定期支出「{possibleRecurring.name}」かも</span>}
                       {duplicate && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: '800', color: '#b45309', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>記録済みの可能性</span>}
                     </div>
@@ -343,6 +353,16 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
           </div>
         )}
 
+        {/* 請求額のお知らせがアプリ内の請求額と一致：照合済み（ずれたものだけ上の確認待ちに残る） */}
+        {triaged.reconciled.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 4px 16px' }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: '14px', fontWeight: '700', color: muted }}>
+              カード請求額のお知らせ {triaged.reconciled.length}件は、アプリの記録と一致しています
+            </span>
+            <button className="compact" onClick={() => dismissRecurringCandidates(triaged.reconciled)} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>消す</button>
+          </div>
+        )}
+
         {/* 定期支出と一致した候補：月初にまとめて記録している分なので、記録は不要（念のため残して、まとめて消せる） */}
         {triaged.recurring.length > 0 && (
           <div style={{ marginBottom: '16px' }}>
@@ -350,7 +370,7 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
               <button onClick={() => setShowRecurringCandidates(open => !open)} style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 'none', background: 'none', color: muted, fontSize: '14px', fontWeight: '700', cursor: 'pointer', padding: 0 }}>
                 定期支出と一致（記録不要・{triaged.recurring.length}件） {showRecurringCandidates ? '▲' : '▼'}
               </button>
-              <button className="compact" onClick={dismissRecurringCandidates} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>まとめて消す</button>
+              <button className="compact" onClick={() => dismissRecurringCandidates()} style={{ flexShrink: 0, padding: '6px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>まとめて消す</button>
             </div>
             {showRecurringCandidates && (
               <div style={listStyle}>
