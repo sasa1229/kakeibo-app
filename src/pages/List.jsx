@@ -373,6 +373,18 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
     })
   }
 
+  // 同じ内容（種類・カテゴリ・支払い方法・メモ・金額）で追加画面を開く。日付は今日
+  function copyTransaction(t) {
+    const isCard = t.type === 'credit' || t.type === 'deferred' || t.is_credit
+    navigate('/add', {
+      state: {
+        prefillType: t.type === 'income' ? 'income' : 'expense',
+        prefillAmount: Math.abs(t.amount), prefillMemo: t.memo || '', prefillCategory: t.category,
+        prefillPayMethod: isCard ? (t.credit_card ? `c:${t.credit_card}` : null) : (t.asset_id ? `a:${t.asset_id}` : null),
+      },
+    })
+  }
+
   async function handleDelete(id) {
     const tx = transactions.find(t => t.id === id)
     if (!tx) { rowRefs.current[id]?.reset(); return }
@@ -936,6 +948,9 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             <button onClick={() => handleTogglePaid(t)} style={{ ...actionStyle, width: '100%', marginBottom: '8px', fontWeight: '700' }}>
               {t.is_paid ? '支払い済みを取り消す' : '支払い済みにする'}
             </button>
+          )}
+          {canEdit && !isDiscount && ['expense', 'income', 'credit', 'deferred'].includes(t.type) && (
+            <button onClick={() => copyTransaction(t)} style={{ ...actionStyle, width: '100%', marginBottom: '8px', fontWeight: '700' }}>同じ内容で追加</button>
           )}
           <div style={{ display: 'flex', gap: '8px' }}>
             {canEdit && <button onClick={() => openEdit(t)} style={actionStyle}>編集</button>}
