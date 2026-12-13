@@ -22,6 +22,7 @@ import { offlineWriteError } from '../lib/offlinePolicy'
 import HmIcn from '../components/HmIcn'
 import { useCountUp } from '../hooks/useCountUp'
 import { goalAmount, monthSavings } from '../lib/goalSavings'
+import { triageCandidates } from '../lib/emailCandidates'
 
 
 export default function Home({ session, darkMode, accentColor = 'rose' }) {
@@ -99,13 +100,16 @@ export default function Home({ session, darkMode, accentColor = 'rose' }) {
     if (!session) return
     async function fetchPlannedCount() {
       // 未記録の予定に、メールから検出した確認待ちも足す（どちらも「今後の支払い予定」画面で処理する）
-      const [{ count: planned }, { count: fromEmail }] = await Promise.all([
+      // 定期支出と一致して記録不要になった候補は、件数に入れない
+      const [{ count: planned }, { data: candidates }, { data: schedules }] = await Promise.all([
         rawSupabase.from('planned_payments').select('id', { count: 'exact', head: true })
           .eq('user_id', session.user.id).eq('is_done', false),
-        rawSupabase.from('email_payment_candidates').select('id', { count: 'exact', head: true })
+        rawSupabase.from('email_payment_candidates').select('id,kind,suspected_card_name,suspected_label,suspected_amount,raw_subject')
           .eq('user_id', session.user.id).eq('status', 'pending'),
+        rawSupabase.from('recurring_schedules').select('id,name,amount,credit_card,is_active').eq('user_id', session.user.id),
       ])
-      setPlannedCount((planned || 0) + (fromEmail || 0))
+      const fromEmail = triageCandidates(candidates || [], { schedules: schedules || [] }).review.length
+      setPlannedCount((planned || 0) + fromEmail)
     }
     fetchPlannedCount()
     window.addEventListener('plannedPaymentsChanged', fetchPlannedCount)
