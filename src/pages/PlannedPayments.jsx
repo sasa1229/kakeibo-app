@@ -151,14 +151,32 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
   // メールから検出した候補の「記録する」：わかった範囲で埋めた追加画面へ（カード名は登録済みの支払い方法と一致したときだけ）
   function recordEmailCandidate(candidate) {
     const matchedService = services.find(service => service.name === candidate.suspected_card_name)
+    const isBank = candidate.kind === 'bank_deposit' || candidate.kind === 'bank_withdrawal'
     navigate('/add', {
       state: {
         emailCandidateId: candidate.id,
-        prefillMemo: candidate.suspected_card_name || (candidate.raw_subject || '').slice(0, 40),
+        prefillMemo: candidate.suspected_label || candidate.suspected_card_name || (candidate.raw_subject || '').slice(0, 40),
         prefillAmount: candidate.suspected_amount || '',
-        prefillPayMethod: matchedService ? `c:${matchedService.name}` : null,
+        prefillType: candidate.kind === 'bank_deposit' ? 'income' : 'expense',
+        prefillDate: candidate.suspected_date || null,
+        prefillPayMethod: !isBank && matchedService ? `c:${matchedService.name}` : null,
       },
     })
+  }
+
+  // 種別ごとの表示。銀行メールは金額が書かれていないことが多いので、記録するときに金額を入れてもらう
+  const CANDIDATE_KINDS = {
+    card_usage: '利用',
+    card_billing: '請求額',
+    bank_deposit: '入金',
+    bank_withdrawal: '出金',
+  }
+  function candidateSummary(candidate) {
+    const amount = candidate.suspected_amount ? yen(candidate.suspected_amount) : '金額はメールにありません'
+    if (candidate.kind === 'card_billing') {
+      return `${amount}${candidate.due_date ? `・${shortDate(candidate.due_date)}に引き落とし` : ''}`
+    }
+    return `${amount}${candidate.suspected_date ? `・${shortDate(candidate.suspected_date)}` : ''}`
   }
 
   async function dismissEmailCandidate(candidate) {
@@ -273,14 +291,19 @@ export default function PlannedPayments({ session, darkMode, accentColor = 'rose
                 <div key={candidate.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderTop: index > 0 ? `1px solid ${border}` : 'none' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '15px', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {candidate.suspected_card_name || candidate.raw_subject || '内容不明のメール'}
+                      <span style={{ fontSize: '11px', fontWeight: '800', padding: '2px 7px', borderRadius: '999px', background: accentLight, color: accent, marginRight: '6px' }}>{CANDIDATE_KINDS[candidate.kind] || '利用'}</span>
+                      {[candidate.suspected_card_name, candidate.suspected_label].filter(Boolean).join('・') || candidate.raw_subject || '内容不明のメール'}
                     </div>
                     <div style={{ fontSize: '13px', color: muted, marginTop: '2px' }}>
-                      {candidate.suspected_amount ? yen(candidate.suspected_amount) : '金額不明'}{candidate.suspected_date ? `・${shortDate(candidate.suspected_date)}` : ''}
+                      {candidateSummary(candidate)}
                     </div>
                   </div>
                   <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 10px', border: `1px solid ${border}`, borderRadius: '999px', background: 'none', color: muted, fontSize: '13px', cursor: 'pointer' }}>無視</button>
-                  <button className="compact" onClick={() => recordEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+                  {candidate.kind === 'card_billing' ? (
+                    <button className="compact" onClick={() => dismissEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>確認した</button>
+                  ) : (
+                    <button className="compact" onClick={() => recordEmailCandidate(candidate)} style={{ flexShrink: 0, padding: '7px 12px', border: 'none', borderRadius: '999px', background: accent, color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}>記録する</button>
+                  )}
                 </div>
               ))}
             </div>
