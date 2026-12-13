@@ -661,7 +661,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
         typeLabel[t.type] || t.type,
         t.category || '',
         t.memo || '',
-        t.type === 'income' ? t.amount : -t.amount,
+        (t.type === 'income' || t.type === 'adjustment') ? t.amount : -t.amount,
         asset ? asset.name : '',
       ]
     })
@@ -838,6 +838,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       return `${destination || '貯蓄口座'} ＋¥${t.amount.toLocaleString()}`
     }
     if (!t.asset_id) return '口座残高への反映なし'
+    if (t.type === 'adjustment') return `残高 ${t.amount > 0 ? '＋' : '−'}¥${Math.abs(t.amount).toLocaleString()}（実際の残高に合わせた差額）`
     if (t.type === 'income') return `残高 ＋¥${t.amount.toLocaleString()}`
     if (t.type === 'expense' || t.type === 'payment') return `残高 −¥${t.amount.toLocaleString()}`
     if (t.type === 'credit' || t.type === 'deferred') return t.is_paid ? '支払い済み' : '支払い時に残高へ反映'
@@ -853,6 +854,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       credit: ['クレカ', dm ? '#fb923c' : '#ea580c'],
       deferred: ['後払い', dm ? '#c084fc' : '#9333ea'],
       payment: ['引き落とし', dm ? '#4ade80' : '#15803d'],
+      adjustment: ['残高調整', muted],
       transfer_out: ['振替', muted],
       transfer_in: ['振替', muted],
     }
@@ -869,7 +871,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
   function rowSummary(t) {
     const [typeLabel] = getTypeBadge(t)
     if (isTransfer(t.type)) return '振替'
-    if (t.type === 'payment' || t.type === 'saving') return [typeLabel, getBalanceImpact(t)].join(' · ')
+    if (t.type === 'payment' || t.type === 'saving' || t.type === 'adjustment') return [typeLabel, getBalanceImpact(t)].join(' · ')
     const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
     const method = isCard ? t.credit_card : assets.find(a => a.id === t.asset_id)?.name
     const title = t.memo || t.category
@@ -913,7 +915,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
       const isDiscount = isDiscountTx(t)
       const goal = goals.find(g => g.id === t.goal_id)
       const isCard = t.is_credit || t.type === 'credit' || t.type === 'deferred'
-      const canEdit = !isTransfer(t.type) && t.type !== 'payment' && !(t.type === 'saving' && t.saving_mode)
+      const canEdit = !isTransfer(t.type) && t.type !== 'payment' && t.type !== 'adjustment' && !(t.type === 'saving' && t.saving_mode)
       const fields = [
         ['日付', t.date],
         ['記録した日時', fmtJST(t.created_at, t.updated_at)],
@@ -1329,7 +1331,7 @@ export default function List({ session, darkMode, accentColor = 'rose' }) {
             </div>
             <div className="card-subtle" style={{ background: surface, border: `1px solid ${border}`, borderRadius: '16px', overflow: 'hidden' }}>
             {(grouped[date] || []).map((t, index) => {
-              const isIncome = t.type === 'income'
+              const isIncome = t.type === 'income' || (t.type === 'adjustment' && t.amount > 0)
               const isSaving = t.type === 'saving'
               const isTransferTx = isTransfer(t.type)
               const isDiscount = isDiscountTx(t)
